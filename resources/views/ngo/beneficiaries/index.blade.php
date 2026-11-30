@@ -90,9 +90,13 @@
 </div>
 
 @php
-    $f = $filters ?? ['q'=>$q ?? '', 'status'=>$status ?? '', 'gender'=>'', 'education'=>'', 'age_bracket'=>'', 'project_id'=>'', 'novo_dias'=>'', 'consent'=>''];
-    $fo = $filterOptions ?? ['genders'=>[], 'educations'=>[], 'ageBrackets'=>[], 'novoDias'=>[], 'projects'=>collect()];
+    $f = ($filters ?? []) + ['q'=>$q ?? '', 'status'=>$status ?? '', 'gender'=>'', 'education'=>'', 'age_bracket'=>'', 'project_id'=>'', 'novo_dias'=>'', 'consent'=>'', 'race_color'=>'', 'neighborhood'=>''];
+    $fo = ($filterOptions ?? []) + ['genders'=>[], 'educations'=>[], 'ageBrackets'=>[], 'novoDias'=>[], 'projects'=>collect(), 'races'=>[]];
 @endphp
+
+@if(($profile['total'] ?? 0) > 0)
+    @include('ngo.beneficiaries.partials.profile')
+@endif
 
 <div class="vivensi-card" style="margin-bottom: 14px;">
     <form method="GET" action="{{ url('/ngo/beneficiaries') }}" style="display:flex; gap: 10px; flex-wrap: wrap; align-items: end;">
@@ -110,7 +114,7 @@
             </select>
         </div>
         @php
-            $advAtivos = collect(['age_bracket','gender','education','project_id','novo_dias','consent'])->filter(fn ($k) => ($f[$k] ?? '') !== '' && $f[$k] !== null)->count();
+            $advAtivos = collect(['age_bracket','gender','race_color','education','project_id','novo_dias','consent','neighborhood'])->filter(fn ($k) => ($f[$k] ?? '') !== '' && $f[$k] !== null)->count();
         @endphp
         <details class="ben-filters-adv" style="flex-basis: 100%; order: 3;" @if($advAtivos) open @endif>
             <summary><i class="fas fa-sliders-h me-1"></i> Mais filtros @if($advAtivos)({{ $advAtivos }} ativo{{ $advAtivos > 1 ? 's' : '' }})@endif</summary>
@@ -130,6 +134,15 @@
                 <option value="">Todos</option>
                 @foreach($fo['genders'] as $key => $label)
                     <option value="{{ $key }}" @if($f['gender']===$key) selected @endif>{{ $label }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="form-group" style="min-width: 170px; margin:0;">
+            <label>Cor ou raça</label>
+            <select class="form-control-vivensi" name="race_color">
+                <option value="">Todas</option>
+                @foreach($fo['races'] as $key => $label)
+                    <option value="{{ $key }}" @if($f['race_color']===$key) selected @endif>{{ $label }}</option>
                 @endforeach
             </select>
         </div>
@@ -169,6 +182,16 @@
                 <option value="sem_imagem" @selected(($f['consent'] ?? '') === 'sem_imagem')>Sem autorização de imagem</option>
             </select>
         </div>
+        @if($f['neighborhood'] !== '')
+        <div class="form-group" style="min-width: 200px; margin:0;">
+            <label>Bairro</label>
+            <input type="hidden" name="neighborhood" value="{{ $f['neighborhood'] }}">
+            <div class="form-control-vivensi" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span>{{ $f['neighborhood'] }}</span>
+                <a href="{{ url('/ngo/beneficiaries') . '?' . http_build_query(array_filter(\Illuminate\Support\Arr::except($f, ['neighborhood']), fn ($v) => $v !== '' && $v !== null)) }}" title="Remover filtro de bairro" style="color:var(--ds-text-muted);text-decoration:none;">&times;</a>
+            </div>
+        </div>
+        @endif
             </div>
         </details>
         <div style="display:flex; gap: 10px;">
@@ -200,7 +223,7 @@
     </div>
 </div>
 
-<div class="vivensi-card ben-table-wrap">
+<div class="vivensi-card ben-table-wrap" id="lista">
     <table style="width: 100%; border-collapse: collapse;">
         <thead style="background: var(--vv-surface-soft); border-bottom: 1px solid var(--ds-border);">
             <tr>

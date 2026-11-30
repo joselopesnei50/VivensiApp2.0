@@ -1,0 +1,116 @@
+<?php
+
+use App\Models\Beneficiary;
+use App\Models\Project;
+use App\Models\ProjectPerson;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Beneficiaries\BeneficiaryProfileService;
+use Illuminate\Support\Carbon;
+
+/*
+| Gráficos do perfil dos beneficiários (sexo, cor ou raça, idade, escolaridade,
+| bairros e novos cadastros) na tela de Beneficiários.
+*/
+
+beforeEach(function () {
+    Carbon::setTestNow('2026-11-30 10:00:00');
+    $this->tenant = Tenant::factory()->create(['subscription_status' => 'active', 'type' => 'ngo']);
+    $this->user = User::factory()->create(['tenant_id' => $this->tenant->id, 'role' => 'ngo', 'email' => 'ngo_' . uniqid() . '@example.com']);
+    $this->actingAs($this->user);
+});
+
+afterEach(fn () => Carbon::setTestNow());
+
+function benef(array $a): Beneficiary
+{
+    return Beneficiary::create($a + ['tenant_id' => test()->tenant->id, 'name' => 'Pessoa ' . uniqid(), 'status' => 'active']);
+}
+
+function seedPerfil(): void
+{
+    benef(['gender' => 'feminino',  'race_color' => 'parda',  'birth_date' => '2016-01-10', 'education' => 'fundamental_incompleto', 'address_neighborhood' => 'Jardim Paulistano']);
+    benef(['gender' => 'feminino',  'race_color' => 'preta',  'birth_date' => '2010-05-20', 'address_neighborhood' => ' Jardim Paulistano ']);
+    benef(['gender' => 'masculino', 'race_color' => 'branca', 'birth_date' => '1990-03-03', 'education' => 'medio_completo', 'address_neighborhood' => 'Centro']);
+    benef(['gender' => 'masculino', 'race_color' => 'parda',  'birth_date' => '1950-07-07', 'status' => 'inactive']);
+    benef(['gender' => null,        'race_color' => null,     'birth_date' => null]);
+}
+
+it('conta sexo, cor ou raça, faixa etária, escolaridade e bairros', function () {
+    seedPerfil();
+    $p = app(BeneficiaryProfileService::class)->build($this->tenant->id);
+
+    $by = fn ($rows) => collect($rows)->pluck('value', 'label')->all();
+
+    expect($p['total'])->toBe(5)
+        ->and($by($p['sexo']))->toMatchArray(['Feminino' => 2, 'Masculino' => 2, 'Não informado' => 1])
+        ->and($by($p['cor']))->toMatchArray(['Parda' => 2, 'Preta' => 1, 'Branca' => 1, 'Não informado' => 1])
+        ->and($by($p['idade']))->toMatchArray(['0–6' => 0, '7–14' => 1, '15–17' => 1, '18–29' => 0, '30–59' => 1, '60+' => 1])
+        ->and($p['destaques'])->toMatchArray(['mulheres' => 40, 'negras' => 60, 'ate17' => 40, 'idade_sem_data' => 1])
+        ->and($p['bairros'][0])->toMatchArray(['label' => 'Jardim Paulistano', 'value' => 2])
+        ->and(collect($p['escolaridade'])->firstWhere('key', 'medio_completo')['value'])->toBe(1)
+        ->and(collect($p['meses'])->last())->toMatchArray(['label' => 'nov', 'value' => 5])
+        ->and($p['meses'])->toHaveCount(12);
+});
+
+it('respeita a situação e o projeto escolhidos', function () {
+    seedPerfil();
+    $proj = Project::factory()->create(['tenant_id' => $this->tenant->id]);
+    $b = Beneficiary::where('race_color', 'branca')->first();
+    ProjectPerson::create(['tenant_id' => $this->tenant->id, 'project_id' => $proj->id, 'name' => $b->name, 'beneficiary_id' => $b->id]);
+
+    $svc = app(BeneficiaryProfileService::class);
+    expect($svc->build($this->tenant->id, null, 'active')['total'])->toBe(4)
+        ->and($svc->build($this->tenant->id, $proj->id)['total'])->toBe(1);
+});
+
+it('nunca conta beneficiários de outra organização', function () {
+    seedPerfil();
+    $outro = Tenant::factory()->create(['subscription_status' => 'active', 'type' => 'ngo']);
+    Beneficiary::create(['tenant_id' => $outro->id, 'name' => 'De fora', 'status' => 'active', 'gender' => 'feminino']);
+
+    expect(app(BeneficiaryProfileService::class)->build($this->tenant->id)['total'])->toBe(5)
+        ->and(app(BeneficiaryProfileService::class)->build($outro->id)['total'])->toBe(1);
+});
+
+it('a tela mostra os gráficos com links para a lista filtrada', function () {
+    seedPerfil();
+
+    $this->get('/ngo/beneficiaries')
+        ->assertOk()
+        ->assertSee('Perfil dos beneficiários')
+        ->assertSee('Cor ou raça (categorias do IBGE)')
+        ->assertSee('Bairros com mais cadastros')
+        ->assertSee('race_color=parda#lista', false)
+        ->assertSee('age_bracket=crianca#lista', false)
+        ->assertSee('neighborhood=Jardim+Paulistano#lista', false);
+});
+
+it('organização sem beneficiários não vê a seção', function () {
+    $this->get('/ngo/beneficiaries')->assertOk()->assertDontSee('Perfil dos beneficiários');
+});
+
+it('o clique em cor/raça e em bairro filtra a lista', function () {
+    seedPerfil();
+
+    $this->get('/ngo/beneficiaries?race_color=preta')
+        ->assertOk()
+        ->assertViewHas('beneficiaries', fn ($page) => $page->total() === 1 && $page->first()->race_color === 'preta');
+
+    $this->get('/ngo/beneficiaries?neighborhood=' . urlencode('Jardim Paulistano'))
+        ->assertOk()
+        ->assertViewHas('beneficiaries', fn ($page) => $page->total() === 2)
+        ->assertSee('Remover filtro de bairro', false);
+});
+
+it('o recorte por projeto vale também para os gráficos', function () {
+    seedPerfil();
+    $proj = Project::factory()->create(['tenant_id' => $this->tenant->id, 'name' => 'Escolinha']);
+    $b = Beneficiary::where('race_color', 'branca')->first();
+    ProjectPerson::create(['tenant_id' => $this->tenant->id, 'project_id' => $proj->id, 'name' => $b->name, 'beneficiary_id' => $b->id]);
+
+    $this->get('/ngo/beneficiaries?project_id=' . $proj->id)
+        ->assertOk()
+        ->assertSee('Projeto Escolinha')
+        ->assertViewHas('profile', fn ($p) => $p['total'] === 1);
+});

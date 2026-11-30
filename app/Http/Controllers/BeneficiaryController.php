@@ -215,6 +215,8 @@ class BeneficiaryController extends Controller
             'project_id'  => trim((string) $request->get('project_id', '')),
             'novo_dias'   => trim((string) $request->get('novo_dias', '')),
             'consent'     => trim((string) $request->get('consent', '')),
+            'race_color'  => trim((string) $request->get('race_color', '')),
+            'neighborhood'=> mb_substr(trim((string) $request->get('neighborhood', '')), 0, 120),
         ];
     }
 
@@ -233,6 +235,12 @@ class BeneficiaryController extends Controller
         }
         if (!empty($inputs['gender']) && isset(self::GENDER_OPTIONS[$inputs['gender']])) {
             $query->where('gender', $inputs['gender']);
+        }
+        if (!empty($inputs['race_color']) && isset(\App\Services\Beneficiaries\BeneficiaryProfileService::RACE_OPTIONS[$inputs['race_color']])) {
+            $query->where('race_color', $inputs['race_color']);
+        }
+        if (!empty($inputs['neighborhood'])) {
+            $query->whereRaw('TRIM(address_neighborhood) = ?', [$inputs['neighborhood']]);
         }
         if (!empty($inputs['education']) && isset(self::EDUCATION_OPTIONS[$inputs['education']])) {
             $query->where('education', $inputs['education']);
@@ -308,7 +316,15 @@ class BeneficiaryController extends Controller
             ->orderBy('name')
             ->get(['id', 'name']);
 
+        // Gráficos do perfil: seguem o projeto e a situação escolhidos no filtro
+        $profile = app(\App\Services\Beneficiaries\BeneficiaryProfileService::class)->build(
+            $tenantId,
+            $filters['project_id'] !== '' ? (int) $filters['project_id'] : null,
+            in_array($filters['status'], ['active', 'inactive', 'graduated'], true) ? $filters['status'] : null,
+        );
+
         $filterOptions = [
+            'races'        => \App\Services\Beneficiaries\BeneficiaryProfileService::RACE_OPTIONS,
             'genders'      => self::GENDER_OPTIONS,
             'educations'   => self::EDUCATION_OPTIONS,
             'ageBrackets'  => self::AGE_BRACKET_LABELS,
@@ -320,7 +336,7 @@ class BeneficiaryController extends Controller
         $q = $filters['q'];
         $status = $filters['status'];
 
-        return view('ngo.beneficiaries.index', compact('beneficiaries', 'q', 'status', 'stats', 'filters', 'filterOptions'));
+        return view('ngo.beneficiaries.index', compact('beneficiaries', 'q', 'status', 'stats', 'filters', 'filterOptions', 'profile'));
     }
 
     public function create()
