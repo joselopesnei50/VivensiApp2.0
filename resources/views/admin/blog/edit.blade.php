@@ -369,7 +369,7 @@
                 <div class="mb-2">
                     <label class="field-label">Título da capa</label>
                     <input type="text" form="cover-form" name="cover_title" maxlength="80" required class="form-control seo-input"
-                           value="{{ old('cover_title', $cm['title'] ?? $post->title) }}">
+                           value="{{ old('cover_title', $cm['title'] ?? \Illuminate\Support\Str::limit($post->title, 77)) }}">
                 </div>
                 <div class="mb-2">
                     <label class="field-label">Subtítulo</label>

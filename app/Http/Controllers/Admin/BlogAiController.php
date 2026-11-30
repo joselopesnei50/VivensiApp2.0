@@ -73,6 +73,11 @@ class BlogAiController extends Controller
             'cover_title'        => ['required', 'string', 'max:80'],
             'cover_subtitle'     => ['nullable', 'string', 'max:90'],
             'cover_illustration' => ['required', Rule::in(array_keys(BlogCoverService::ILLUSTRATIONS))],
+        ], [], [
+            'cover_category'     => 'categoria da capa',
+            'cover_title'        => 'título da capa',
+            'cover_subtitle'     => 'subtítulo da capa',
+            'cover_illustration' => 'ilustração',
         ]);
 
         $post->cover_meta = array_merge((array) $post->cover_meta, [
