@@ -86,8 +86,12 @@
 document.getElementById('aiDraftForm')?.addEventListener('submit', function() {
     const btn = document.getElementById('aiDraftSubmit');
     btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Gerando (~10s)...';
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Enviando...';
 });
+@if($posts->contains(fn ($p) => $p->ai_status === 'gerando'))
+// Há post sendo escrito pela IA: atualiza a lista a cada 20 s
+setTimeout(function () { window.location.reload(); }, 20000);
+@endif
 </script>
 @endpush
 
@@ -181,7 +185,7 @@ document.getElementById('aiDraftForm')?.addEventListener('submit', function() {
                                 <div class="d-flex align-items-center gap-3">
                                     @if($post->image)
                                         <img loading="lazy" src="{{ $post->image }}" alt=""
-                                             style="width:52px;height:40px;border-radius:8px;object-fit:cover;flex-shrink:0;">
+                                             style="width:64px;height:32px;border-radius:6px;object-fit:cover;flex-shrink:0;">
                                     @else
                                         <div style="width:52px;height:40px;border-radius:8px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
                                             <i class="fas fa-image" style="color:#cbd5e1;font-size:.85rem;"></i>
@@ -194,7 +198,17 @@ document.getElementById('aiDraftForm')?.addEventListener('submit', function() {
                                 </div>
                             </td>
                             <td class="py-3">
-                                @if($post->is_published)
+                                @if($post->ai_status === 'gerando')
+                                    <span class="status-pill pill-draft"><i class="fas fa-spinner fa-spin" style="font-size:.6rem;"></i> Gerando com IA</span>
+                                @elseif($post->ai_status === 'erro')
+                                    <span class="status-pill" style="background:#fef2f2;color:#b91c1c;" title="{{ $post->ai_notes }}"><i class="fas fa-circle-exclamation" style="font-size:.6rem;"></i> Falhou</span>
+                                    @if(!empty($post->cover_meta['theme']))
+                                        <form action="{{ route('admin.blog.ai-retry', $post->id) }}" method="POST" class="d-inline">
+                                            @csrf
+                                            <button type="submit" class="btn btn-link btn-sm p-0 ms-1" style="font-size:.75rem;">Tentar de novo</button>
+                                        </form>
+                                    @endif
+                                @elseif($post->is_published)
                                     <span class="status-pill pill-published"><i class="fas fa-circle" style="font-size:.45rem;"></i> Publicado</span>
                                 @else
                                     <span class="status-pill pill-draft"><i class="fas fa-circle" style="font-size:.45rem;"></i> Rascunho</span>

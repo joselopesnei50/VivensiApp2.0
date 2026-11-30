@@ -17,11 +17,15 @@ class Post extends Model
         'excerpt',
         'meta_description',
         'tags',
+        'cover_meta',
+        'ai_status',
+        'ai_notes',
     ];
 
     protected $casts = [
         'is_published' => 'boolean',
         'published_at' => 'datetime',
+        'cover_meta'   => 'array',
     ];
 
     public function getContentHtmlAttribute(): string

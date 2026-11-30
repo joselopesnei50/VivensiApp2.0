@@ -148,6 +148,12 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('/blog/ai-draft', [App\Http\Controllers\Admin\BlogAiController::class, 'store'])
             ->name('admin.blog.ai-draft')
             ->middleware('throttle:6,1');
+        Route::post('/blog/{post}/ai-retry', [App\Http\Controllers\Admin\BlogAiController::class, 'retry'])
+            ->name('admin.blog.ai-retry')
+            ->middleware('throttle:6,1');
+        Route::post('/blog/{post}/capa', [App\Http\Controllers\Admin\BlogAiController::class, 'cover'])
+            ->name('admin.blog.cover')
+            ->middleware('throttle:20,1');
 
         // CMS Páginas
         Route::resource('/pages', App\Http\Controllers\Admin\PageController::class)->only(['index', 'edit', 'update'])->names([

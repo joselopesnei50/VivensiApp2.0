@@ -211,6 +211,16 @@
     </div>
 </div>
 
+@if(session('success'))
+    <div class="alert alert-success border-0 shadow-sm rounded-4 mb-4">{{ session('success') }}</div>
+@endif
+@if(session('error'))
+    <div class="alert alert-danger border-0 shadow-sm rounded-4 mb-4">{{ session('error') }}</div>
+@endif
+@if($errors->any())
+    <div class="alert alert-danger border-0 shadow-sm rounded-4 mb-4">{{ $errors->first() }}</div>
+@endif
+
 <form action="{{ route('admin.blog.update', $post->id) }}" method="POST" enctype="multipart/form-data" id="blog-form">
     @csrf
     @method('PUT')
@@ -329,9 +339,60 @@
                 </div>
             </div>
 
+            {{-- Revisão da IA --}}
+            @if($post->ai_status === 'gerando')
+                <div class="side-card" style="border:1px solid #c7d2fe;background:#eef2ff;">
+                    <h6><i class="fas fa-spinner fa-spin me-2" style="color:#4f46e5;"></i>A IA está escrevendo</h6>
+                    <p class="mb-0" style="font-size:.82rem;color:#4338ca;">Leva de 2 a 4 minutos. Volte para a lista do blog e abra o post quando ele aparecer pronto.</p>
+                </div>
+            @elseif($post->ai_notes)
+                <div class="side-card" style="border:1px solid {{ $post->ai_status === 'erro' ? '#fecaca' : '#fde68a' }};background:{{ $post->ai_status === 'erro' ? '#fef2f2' : '#fffbeb' }};">
+                    <h6><i class="fas fa-list-check me-2" style="color:#d97706;"></i>{{ $post->ai_status === 'erro' ? 'A geração falhou' : 'Confira antes de publicar' }}</h6>
+                    <ul class="mb-0 ps-3" style="font-size:.8rem;color:#78350f;">
+                        @foreach(preg_split('/\R/', $post->ai_notes) as $note)
+                            @if(trim($note) !== '')<li class="mb-1">{{ $note }}</li>@endif
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
+            {{-- Capa automática (formulário próprio, ligado pelo atributo form=) --}}
+            @php($cm = (array) ($post->cover_meta ?? []))
+            <div class="side-card">
+                <h6><i class="fas fa-image me-2" style="color:#2563eb;"></i>Capa automática</h6>
+                <p style="font-size:.76rem;color:#64748b;">Gera a capa no padrão da Vivensi (1200 × 600). A imagem atual é substituída.</p>
+                <div class="mb-2">
+                    <label class="field-label">Categoria</label>
+                    <input type="text" form="cover-form" name="cover_category" maxlength="32" required class="form-control seo-input"
+                           value="{{ old('cover_category', $cm['category'] ?? '') }}" placeholder="Captação de recursos">
+                </div>
+                <div class="mb-2">
+                    <label class="field-label">Título da capa</label>
+                    <input type="text" form="cover-form" name="cover_title" maxlength="80" required class="form-control seo-input"
+                           value="{{ old('cover_title', $cm['title'] ?? $post->title) }}">
+                </div>
+                <div class="mb-2">
+                    <label class="field-label">Subtítulo</label>
+                    <input type="text" form="cover-form" name="cover_subtitle" maxlength="90" class="form-control seo-input"
+                           value="{{ old('cover_subtitle', $cm['subtitle'] ?? '') }}">
+                </div>
+                <div class="mb-3">
+                    <label class="field-label">Ilustração</label>
+                    <select form="cover-form" name="cover_illustration" class="form-select seo-input">
+                        @foreach(\App\Services\Blog\BlogCoverService::ILLUSTRATIONS as $key => $label)
+                            <option value="{{ $key }}" @selected(old('cover_illustration', $cm['illustration'] ?? 'passos') === $key)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <button type="submit" form="cover-form" class="btn btn-outline-primary w-100 fw-bold rounded-3" style="font-size:.85rem;">
+                    <i class="fas fa-wand-magic-sparkles me-1"></i> Gerar capa
+                </button>
+            </div>
+
         </div>
     </div>
 </form>
+<form id="cover-form" action="{{ route('admin.blog.cover', $post->id) }}" method="POST" class="d-none">@csrf</form>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/quill/1.3.7/quill.min.js"></script>
 <script>

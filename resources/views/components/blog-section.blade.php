@@ -11,7 +11,7 @@
         <div class="blog-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 30px; margin-top: 50px;">
             @foreach($posts as $post)
             <div class="blog-card aos" style="background: #111; border: 1px solid rgba(255,255,255,0.07); border-radius: 20px; overflow: hidden; transition: all 0.3s ease; display: flex; flex-direction: column;">
-                <div class="blog-img" style="height: 200px; overflow: hidden; position: relative;">
+                <div class="blog-img" style="aspect-ratio: 2 / 1; overflow: hidden; position: relative;">
                     @if($post->image)
                         <img loading="lazy" src="{{ $post->image }}" alt="{{ $post->title }}" style="width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s ease;">
                     @else

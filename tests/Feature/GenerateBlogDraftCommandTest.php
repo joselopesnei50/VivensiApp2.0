@@ -12,14 +12,24 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     SystemSetting::setValue('deepseek_api_key', 'sk-test-cmd', 'api');
     Cache::flush();
+    \Illuminate\Support\Facades\Storage::fake('public');
 });
 
 function mockDeepSeekCmdOk(array $draft): void
 {
-    app()->instance(DeepSeekService::class, Mockery::mock(DeepSeekService::class, function (MockInterface $m) use ($draft) {
-        $m->shouldReceive('chat')->once()->andReturn([
-            'choices' => [['message' => ['content' => json_encode($draft, JSON_UNESCAPED_UNICODE)]]],
-        ]);
+    // as 3 etapas: roteiro (JSON), texto (HTML) e revisão (HTML + pontos a conferir)
+    $plan = [
+        'titulo' => $draft['title'], 'titulo_capa' => $draft['title'], 'subtitulo_capa' => 'Subtítulo',
+        'categoria' => 'Gestão', 'ilustracao' => 'pessoas',
+        'secoes' => [['titulo' => 'Seção', 'pontos' => ['ponto']]], 'perguntas' => ['a?', 'b?', 'c?'],
+        'resumo' => $draft['excerpt'], 'meta_description' => $draft['meta_description'], 'tags' => $draft['tags'],
+    ];
+    $html = $draft['content'] . str_repeat('<p>Parágrafo com orientação prática para a organização seguir.</p>', 50);
+    $answers = [json_encode($plan, JSON_UNESCAPED_UNICODE), $html, $html . "\n===CONFERIR===\n- nada a conferir"];
+    app()->instance(DeepSeekService::class, Mockery::mock(DeepSeekService::class, function (MockInterface $m) use ($answers) {
+        $m->shouldReceive('chat')->times(3)->andReturnUsing(function () use (&$answers) {
+            return ['choices' => [['message' => ['content' => array_shift($answers)]]]];
+        });
     }));
 }
 
@@ -37,7 +47,9 @@ it('comando gera rascunho com tema sorteado quando nao especificado', function (
     $post = Post::first();
     expect($post)->not->toBeNull()
         ->and($post->is_published)->toBeFalse()
-        ->and($post->title)->toBe('Voluntariado eficaz');
+        ->and($post->title)->toBe('Voluntariado eficaz')
+        ->and($post->image)->toStartWith('/storage/blog/capas/')
+        ->and($post->cover_meta['theme'])->not->toBeEmpty();
 });
 
 it('comando aceita --theme e usa tema informado', function () {
@@ -81,6 +93,19 @@ it('IA quebrada faz o comando retornar failure', function () {
 
     $this->artisan('blog:generate-draft', ['--theme' => 'lgpd-terceiro-setor'])->assertFailed();
     expect(Post::count())->toBe(0);
+});
+
+it('tema usado nos últimos 60 dias (pela chave) não é sorteado de novo', function () {
+    $themes = array_keys(\App\Services\Blog\BlogPostGeneratorService::themeChoices());
+    $free = array_pop($themes);
+    foreach ($themes as $key) {
+        Post::create(['title' => 'Título livre ' . $key, 'content' => 'x', 'slug' => 'livre-' . $key, 'is_published' => false, 'cover_meta' => ['theme' => $key]]);
+    }
+    mockDeepSeekCmdOk(['title' => 'Post do tema livre', 'excerpt' => 'x', 'content' => '<p>x</p>', 'meta_description' => 'y', 'tags' => 'a']);
+
+    $this->artisan('blog:generate-draft')->assertSuccessful();
+
+    expect(Post::latest('id')->first()->cover_meta['theme'])->toBe($free);
 });
 
 it('quando todos os temas foram usados recentemente, comando avisa e sai OK sem gravar', function () {
