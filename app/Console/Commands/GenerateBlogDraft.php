@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Post;
+use App\Services\Blog\BlogDraftWriter;
 use App\Services\Blog\BlogPostGeneratorService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
@@ -16,7 +17,7 @@ class GenerateBlogDraft extends Command
 
     protected $description = 'Gera rascunho de post do blog via IA. Escolhe tema curado nao usado nos ultimos 60 dias.';
 
-    public function handle(BlogPostGeneratorService $generator): int
+    public function handle(BlogPostGeneratorService $generator, BlogDraftWriter $writer): int
     {
         $themeKey = $this->option('theme');
         $themes   = BlogPostGeneratorService::themeChoices();
@@ -54,21 +55,18 @@ class GenerateBlogDraft extends Command
             $this->line("Excerpt: {$draft['excerpt']}");
             $this->line("Tags: {$draft['tags']}");
             $this->line('Content length: ' . mb_strlen($draft['content']));
+            $this->line('Capa: ' . json_encode($draft['cover'], JSON_UNESCAPED_UNICODE));
+            $this->line('Conferir: ' . implode(' | ', $draft['notes']));
             return self::SUCCESS;
         }
 
-        $post = Post::create([
-            'title'            => $draft['title'],
-            'excerpt'          => $draft['excerpt'],
-            'content'          => sanitize_user_html($draft['content']),
-            'meta_description' => $draft['meta_description'],
-            'tags'             => $draft['tags'],
-            'slug'             => $this->uniqueSlug(Str::slug($draft['title'])),
-            'is_published'     => false,
-            'published_at'     => null,
-        ]);
+        $post = new Post(['content' => '', 'is_published' => false, 'cover_meta' => ['theme' => $themeKey]]);
+        $post->title = $draft['title'];
+        $post->slug  = BlogDraftWriter::uniqueSlug(\Illuminate\Support\Str::slug($draft['title']));
+        $post->save();
+        $post = $writer->apply($post, $draft);
 
-        $this->info("Post rascunho #{$post->id} criado: /admin/blog/{$post->id}/edit");
+        $this->info("Post rascunho #{$post->id} criado: /admin/blog/{$post->id}/edit" . ($post->image ? ' (com capa)' : ' (sem capa)'));
         Log::info('blog:generate-draft criou rascunho', ['post_id' => $post->id, 'theme' => $themeKey]);
 
         return self::SUCCESS;
@@ -86,11 +84,18 @@ class GenerateBlogDraft extends Command
             ->map(fn($t) => Str::slug($t))
             ->all();
 
+        // posts novos guardam a chave do tema; os antigos só têm o título
+        $recentThemes = Post::where('created_at', '>=', now()->subDays(60))
+            ->get(['cover_meta'])
+            ->map(fn ($p) => $p->cover_meta['theme'] ?? null)
+            ->filter()
+            ->all();
+
         $fresh = [];
         foreach ($themes as $key => $label) {
             $labelSlug = Str::slug($label);
-            $collision = false;
-            foreach ($recentTitles as $t) {
+            $collision = in_array($key, $recentThemes, true);
+            foreach ($collision ? [] : $recentTitles as $t) {
                 if (str_contains($t, Str::slug($key)) || str_contains($labelSlug, $t) || str_contains($t, $labelSlug)) {
                     $collision = true;
                     break;
@@ -108,13 +113,4 @@ class GenerateBlogDraft extends Command
         return $fresh[array_rand($fresh)];
     }
 
-    private function uniqueSlug(string $base): string
-    {
-        $slug    = $base !== '' ? $base : 'post-' . uniqid();
-        $counter = 1;
-        while (Post::where('slug', $slug)->exists()) {
-            $slug = $base . '-' . (++$counter);
-        }
-        return $slug;
-    }
 }

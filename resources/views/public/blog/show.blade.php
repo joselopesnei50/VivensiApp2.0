@@ -1,6 +1,23 @@
 @extends('layouts.public')
 
 @section('title', $post->title . ' - Blog Vivensi')
+@section('meta_description', \Illuminate\Support\Str::limit(strip_tags($post->meta_description ?: ($post->excerpt ?: $post->content)), 160))
+
+@push('meta')
+    @php($shareImage = $post->image ? url($post->image) : asset('img/novalogo.png'))
+    <link rel="canonical" href="{{ route('public.blog.show', $post->slug) }}">
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Vivensi">
+    <meta property="og:title" content="{{ $post->title }}">
+    <meta property="og:description" content="{{ \Illuminate\Support\Str::limit(strip_tags($post->meta_description ?: ($post->excerpt ?: $post->content)), 200) }}">
+    <meta property="og:url" content="{{ route('public.blog.show', $post->slug) }}">
+    <meta property="og:image" content="{{ $shareImage }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="600">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="{{ $shareImage }}">
+    @if($post->published_at)<meta property="article:published_time" content="{{ \Carbon\Carbon::parse($post->published_at)->toIso8601String() }}">@endif
+@endpush
 
 @section('content')
 <article style="padding-bottom: 100px;">
@@ -22,7 +39,7 @@
 
     <!-- Featured Image -->
     <div style="max-width: 1000px; margin: 0 auto 60px; padding: 0 5%;">
-        <div style="width: 100%; height: 500px; border-radius: 30px; overflow: hidden; box-shadow: 0 40px 80px -20px rgba(0,0,0,0.15);">
+        <div style="width: 100%; aspect-ratio: 2 / 1; border-radius: 30px; overflow: hidden; box-shadow: 0 40px 80px -20px rgba(0,0,0,0.15);">
             <img loading="lazy" src="{{ $post->image ?: asset('images/blog-placeholder.jpg') }}" alt="{{ $post->title }}" style="width: 100%; height: 100%; object-fit: cover;">
         </div>
     </div>
