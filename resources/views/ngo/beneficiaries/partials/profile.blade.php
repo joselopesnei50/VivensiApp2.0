@@ -51,7 +51,10 @@
             <h4><i class="fas fa-chart-pie me-1" style="color:#4f46e5;"></i> Perfil dos beneficiários</h4>
             <div class="pb-sub">{{ number_format($T, 0, ',', '.') }} {{ $T === 1 ? 'cadastro' : 'cadastros' }} · {{ $scopeText }} · clique num item para ver a lista</div>
         </div>
-        <span class="pb-toggle"><span class="pb-hide">Ocultar gráficos</span><span class="pb-show">Mostrar gráficos</span></span>
+        <span class="pb-actions">
+            <button type="button" class="pb-pdf" data-url="{{ url('/ngo/beneficiaries/perfil/pdf') . ($scope ? '?' . http_build_query($scope) : '') }}" onclick="vvPerfilPdf(event, this)" title="Baixar estes gráficos em PDF, para reuniões, editais e prestação de contas"><i class="fas fa-file-pdf"></i> Baixar PDF</button>
+            <span class="pb-toggle"><span class="pb-hide">Ocultar gráficos</span><span class="pb-show">Mostrar gráficos</span></span>
+        </span>
     </summary>
 
     <div class="pb-hi">
@@ -189,4 +192,26 @@
             try { localStorage.setItem('vivensi-perfil-benef', el.open ? 'aberto' : 'fechado'); } catch (e) {}
         });
     })();
+
+    // PDF do perfil: gerado em fila, como os outros PDFs; acompanha até ficar pronto
+    function vvPerfilPdf(ev, btn) {
+        ev.preventDefault(); ev.stopPropagation();
+        if (btn.disabled) return;
+        var orig = btn.innerHTML;
+        var reset = function () { btn.innerHTML = orig; btn.disabled = false; };
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Gerando...';
+        var poll = function (url, n) {
+            if (n > 36) { reset(); alert('A geração do PDF demorou demais. Tente novamente.'); return; }
+            fetch(url, { headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (d) {
+                if (d.status === 'done' && d.download_url) { window.location.href = d.download_url; reset(); }
+                else if (d.status === 'failed') { reset(); alert('Não foi possível gerar o PDF. Tente novamente.'); }
+                else setTimeout(function () { poll(url, n + 1); }, n < 3 ? 1500 : 4000);
+            }).catch(function () { setTimeout(function () { poll(url, n + 1); }, 6000); });
+        };
+        fetch(btn.dataset.url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { if (d.status_url) poll(d.status_url, 0); else { reset(); alert('Erro ao iniciar a geração do PDF.'); } })
+            .catch(function () { reset(); alert('Falha na comunicação com o servidor.'); });
+    }
 </script>

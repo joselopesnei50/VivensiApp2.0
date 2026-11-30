@@ -114,3 +114,68 @@ it('o recorte por projeto vale também para os gráficos', function () {
         ->assertSee('Projeto Escolinha')
         ->assertViewHas('profile', fn ($p) => $p['total'] === 1);
 });
+
+it('gera o PDF do perfil em fila, no escopo escolhido', function () {
+    \Illuminate\Support\Facades\Storage::fake('local');
+    seedPerfil();
+
+    $res = $this->getJson('/ngo/beneficiaries/perfil/pdf?status=active')->assertOk()->json();
+    $report = \App\Models\GeneratedReport::findOrFail($res['report_id']);
+
+    expect($report->type)->toBe('beneficiary_profile')
+        ->and($report->tenant_id)->toBe($this->tenant->id)
+        ->and($report->params['status'])->toBe('active')
+        ->and($report->status)->toBe('done')
+        ->and($report->filename)->toStartWith('perfil-beneficiarios-');
+
+    $bytes = \Illuminate\Support\Facades\Storage::disk('local')->get($report->file_path);
+    expect(substr($bytes, 0, 4))->toBe('%PDF');
+
+    $this->getJson($res['status_url'])->assertOk()->assertJsonPath('status', 'done');
+});
+
+it('não aceita projeto de outra organização no PDF do perfil', function () {
+    $outra = Tenant::factory()->create(['subscription_status' => 'active', 'type' => 'ngo']);
+    $proj = Project::factory()->create(['tenant_id' => $outra->id]);
+
+    $this->getJson('/ngo/beneficiaries/perfil/pdf?project_id=' . $proj->id)->assertNotFound();
+    expect(\App\Models\GeneratedReport::count())->toBe(0);
+});
+
+it('o PDF do perfil traz os gráficos e nenhum nome de beneficiário', function () {
+    seedPerfil();
+    benef(['name' => 'Maria Sigilosa da Silva', 'gender' => 'feminino']);
+    $profile = app(BeneficiaryProfileService::class)->build($this->tenant->id);
+
+    $html = view('ngo.beneficiaries.perfil_pdf', [
+        'profile' => $profile, 'orgName' => 'ONG EXEMPLO', 'emitter' => 'Fulana',
+        'projectName' => 'Escolinha', 'status' => 'active', 'generatedAt' => '30/11/2026 10:00',
+    ])->render();
+
+    expect($html)->toContain('Projeto Escolinha · só ativos')
+        ->and($html)->toContain('mulheres e meninas')
+        ->and($html)->toContain('Jardim Paulistano')
+        ->and($html)->toContain('Novos cadastros nos últimos 12 meses')
+        ->and($html)->not->toContain('Maria Sigilosa')
+        ->and($html)->not->toContain('<svg');
+});
+
+it('o PDF do perfil avisa quando não há cadastros', function () {
+    $html = view('ngo.beneficiaries.perfil_pdf', [
+        'profile' => ['total' => 0], 'orgName' => 'ONG', 'emitter' => 'Fulana',
+        'projectName' => null, 'status' => null, 'generatedAt' => '30/11/2026 10:00',
+    ])->render();
+
+    expect($html)->toContain('Nenhum beneficiário cadastrado neste filtro.');
+});
+
+it('a tela de beneficiários mostra o botão de PDF com o filtro atual', function () {
+    seedPerfil();
+    $proj = Project::factory()->create(['tenant_id' => $this->tenant->id]);
+    ProjectPerson::create(['tenant_id' => $this->tenant->id, 'project_id' => $proj->id, 'beneficiary_id' => Beneficiary::first()->id, 'name' => 'x']);
+
+    $this->get('/ngo/beneficiaries?project_id=' . $proj->id)
+        ->assertOk()
+        ->assertSee('Baixar PDF')
+        ->assertSee('/ngo/beneficiaries/perfil/pdf?project_id=' . $proj->id, false);
+});
