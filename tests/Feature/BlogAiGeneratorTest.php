@@ -327,3 +327,24 @@ it('lista e editor abrem com posts gerando, com erro e com pontos a conferir', f
     $this->actingAs($admin)->get(route('admin.blog.edit', $g->id))->assertOk()->assertSee('A IA está escrevendo');
     $this->actingAs($admin)->get(route('admin.blog.edit', $e->id))->assertOk()->assertSee('A geração falhou');
 });
+
+it('post antigo com título longo vem com o título da capa já cortado em 80', function () {
+    $admin = makeSuperAdminForBlog();
+    $post = Post::create(['title' => str_repeat('Título muito longo de post antigo ', 5), 'slug' => 'antigo', 'content' => '<p>x</p>', 'is_published' => false]);
+
+    $html = $this->actingAs($admin)->get(route('admin.blog.edit', $post->id))->assertOk()->getContent();
+    preg_match('/name="cover_title"[^>]*value="([^"]*)"/s', $html, $m);
+
+    expect(mb_strlen(html_entity_decode($m[1])))->toBeLessThanOrEqual(80);
+});
+
+it('o erro de tamanho chama o campo de "título da capa"', function () {
+    $admin = makeSuperAdminForBlog();
+    $post = Post::create(['title' => 'Post', 'slug' => 'post', 'content' => '<p>x</p>', 'is_published' => false]);
+
+    $this->actingAs($admin)->post(route('admin.blog.cover', $post->id), [
+        'cover_category' => 'X', 'cover_title' => str_repeat('a', 81), 'cover_illustration' => 'passos',
+    ])->assertSessionHasErrors(['cover_title']);
+
+    expect(session('errors')->first('cover_title'))->toContain('título da capa')->not->toContain('cover');
+});
