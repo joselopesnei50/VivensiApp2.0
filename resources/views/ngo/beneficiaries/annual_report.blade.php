@@ -84,25 +84,7 @@
     @if($profile['total'] === 0)
         <p style="color: var(--ds-text-muted); margin:0;">Sem atendimentos no período.</p>
     @else
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 18px;">
-            @foreach(['gender' => 'Gênero', 'age' => 'Faixa etária', 'race' => 'Cor/raça'] as $key => $title)
-                <div>
-                    <p style="text-transform: uppercase; font-size: 0.75rem; color: var(--ds-text-muted); font-weight: 800; margin: 0 0 8px 0;">{{ $title }}</p>
-                    @foreach($profile[$key] as $row)
-                        @php $pct = $row['pct'] ?? 0; $ni = in_array($row['label'], [\App\Services\AudienceProfileService::NOT_INFORMED, 'Prefere não informar'], true); @endphp
-                        <div style="margin-bottom: 8px;">
-                            <div style="display:flex; justify-content:space-between; gap:8px; font-size: .88rem;">
-                                <span style="color: {{ $ni ? 'var(--ds-text-muted)' : 'var(--ds-text)' }};">{{ $row['label'] }}</span>
-                                <span style="white-space:nowrap;"><strong>{{ number_format($row['count']) }}</strong> <span style="color: var(--ds-text-muted);">· {{ number_format($pct, 1, ',', '.') }}%</span></span>
-                            </div>
-                            <div style="height: 6px; background: var(--vv-surface-soft); border-radius: 999px; overflow:hidden; margin-top: 3px;">
-                                <div style="height: 6px; width: {{ max(0, min(100, $pct)) }}%; background: {{ $ni ? '#94a3b8' : '#4f46e5' }}; border-radius: 999px;"></div>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-            @endforeach
-        </div>
+        @include('ngo.beneficiaries.partials.audience_profile_charts')
         @php
             $semInfo = collect(['gender','age','race'])->map(fn ($k) => collect($profile[$k])->firstWhere('label', \App\Services\AudienceProfileService::NOT_INFORMED)['count'] ?? 0)->max();
         @endphp

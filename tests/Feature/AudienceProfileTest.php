@@ -124,3 +124,48 @@ it('o PDF do relatório anual inclui o perfil', function () {
     expect($html)->toContain('Perfil do público atendido')
         ->and($html)->toContain('60 anos ou mais (pessoa idosa)');
 });
+
+it('a tela do relatório mostra os destaques e o gráfico de gênero', function () {
+    ($this->benef)(['gender' => 'feminino', 'race_color' => 'preta', 'birth_date' => '2015-01-01']);
+    ($this->benef)(['gender' => 'feminino', 'race_color' => 'parda', 'birth_date' => '1990-01-01']);
+    ($this->benef)(['gender' => 'masculino', 'race_color' => 'branca', 'birth_date' => '1980-01-01']);
+    ($this->benef)(['gender' => 'masculino', 'race_color' => 'branca', 'birth_date' => '1970-01-01']);
+
+    $this->actingAs($this->user)
+        ->get('/ngo/beneficiaries/reports/annual?year=2026')
+        ->assertOk()
+        ->assertSeeInOrder(['50%', 'são mulheres', '50%', 'são pessoas negras', '25%', 'são crianças'], false)
+        ->assertSee('<path', false)
+        ->assertSee('12–17');
+});
+
+it('calcula os destaques e deixa vazio quando não há ninguém', function () {
+    ($this->benef)(['gender' => 'feminino', 'race_color' => 'preta', 'birth_date' => '2015-01-01']);
+    ($this->benef)(['gender' => 'masculino', 'race_color' => 'amarela', 'birth_date' => '1990-01-01']);
+    ($this->benef)(['gender' => 'masculino', 'race_color' => 'branca', 'birth_date' => '1990-01-01']);
+
+    $p = app(AudienceProfileService::class)->build($this->tenant->id, '2026-01-01', '2026-12-31');
+    expect(AudienceProfileService::highlights($p))->toBe(['mulheres' => 33, 'negras' => 33, 'ate17' => 33]);
+
+    $vazio = app(AudienceProfileService::class)->build($this->tenant->id, '2025-01-01', '2025-12-31');
+    expect(AudienceProfileService::highlights($vazio))->toBe(['mulheres' => null, 'negras' => null, 'ate17' => null]);
+});
+
+it('o PDF gerado de verdade traz destaques e barras coloridas', function () {
+    ($this->benef)(['gender' => 'feminino', 'race_color' => 'parda', 'birth_date' => '2010-01-01']);
+    $profile = app(AudienceProfileService::class)->build($this->tenant->id, '2026-01-01', '2026-12-31');
+
+    $html = view('ngo.beneficiaries.annual_report_pdf', [
+        'year' => 2026, 'from' => '2026-01-01', 'to' => '2026-12-31', 'benefStatus' => '', 'type' => '',
+        'totalAttendances' => 1, 'uniqueFamilies' => 1, 'monthly' => array_fill(1, 12, 0),
+        'byType' => collect(), 'byUser' => collect(), 'topFamilies' => collect(),
+        'orgName' => 'ONG', 'generatedAt' => '09/11/2026', 'emitter' => 'Fulana', 'profile' => $profile,
+    ])->render();
+
+    expect($html)->toContain('100%</span> <span class="small">mulheres e meninas')
+        ->and($html)->toContain('background:#f59e0b')
+        ->and($html)->not->toContain('<svg');
+
+    $pdf = app('dompdf.wrapper')->loadHTML($html)->output();
+    expect(substr($pdf, 0, 4))->toBe('%PDF');
+});

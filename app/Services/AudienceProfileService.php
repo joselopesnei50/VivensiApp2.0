@@ -48,6 +48,33 @@ class AudienceProfileService
 
     public const NOT_INFORMED = 'Não informado';
 
+    /** Rótulo curto de cada faixa, para as colunas do gráfico. */
+    public const AGE_SHORT = ['0–5', '6–11', '12–17', '18–29', '30–59', '60+'];
+
+    /**
+     * Três números de destaque para a prestação de contas, em % do total:
+     * mulheres e meninas, pessoas negras (pretas + pardas, como soma o IBGE)
+     * e crianças e adolescentes (até 17 anos). null quando não há ninguém.
+     *
+     * @return array{mulheres:?int, negras:?int, ate17:?int}
+     */
+    public static function highlights(array $profile): array
+    {
+        $total = (int) ($profile['total'] ?? 0);
+        if ($total === 0) {
+            return ['mulheres' => null, 'negras' => null, 'ate17' => null];
+        }
+        $count = fn (string $dim, array $labels) => (int) collect($profile[$dim] ?? [])
+            ->whereIn('label', $labels)->sum('count');
+        $kids = array_slice(array_column(self::AGE_BANDS, 0), 0, 3);
+
+        return [
+            'mulheres' => (int) round($count('gender', [self::GENDERS['feminino']]) / $total * 100),
+            'negras'   => (int) round($count('race', [self::RACES['preta'], self::RACES['parda']]) / $total * 100),
+            'ate17'    => (int) round($count('age', $kids) / $total * 100),
+        ];
+    }
+
     /**
      * @return array{total:int, referenceDate:string, gender:array, age:array, race:array}
      *   Cada dimensão é uma lista de ['label' => string, 'count' => int, 'pct' => float|null].
