@@ -122,6 +122,7 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('/beneficiaries/bulk',     [App\Http\Controllers\BeneficiaryController::class, 'bulk'])->middleware('throttle:web_write');
         Route::get('/beneficiaries/export',    [App\Http\Controllers\BeneficiaryController::class, 'exportCsv'])->middleware('throttle:web_export');
         Route::get('/beneficiaries/print',     [App\Http\Controllers\BeneficiaryController::class, 'print']);
+        Route::get('/beneficiaries/perfil/pdf', [App\Http\Controllers\BeneficiaryController::class, 'profilePdf'])->middleware('throttle:web_export');
         Route::post('/beneficiaries',          [App\Http\Controllers\BeneficiaryController::class, 'store'])->middleware('throttle:web_write');
         Route::get('/beneficiaries/{id}',      [App\Http\Controllers\BeneficiaryController::class, 'show']);
         Route::delete('/beneficiaries/{id}',   [App\Http\Controllers\BeneficiaryController::class, 'destroy'])->middleware('can:delete-beneficiaries');

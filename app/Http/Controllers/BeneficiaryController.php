@@ -875,6 +875,48 @@ class BeneficiaryController extends Controller
         return redirect()->back()->with('success', count($found) . ' beneficiário(s) removido(s).');
     }
 
+    /**
+     * PDF do perfil dos beneficiários (os mesmos gráficos da tela), no escopo
+     * escolhido: projeto e situação. Só contagens agregadas. Gerado em fila,
+     * como os outros PDFs; a tela acompanha pelo reports.status.
+     */
+    public function profilePdf(Request $request)
+    {
+        $tenantId = auth()->user()->tenant_id;
+
+        $projectId = (int) $request->get('project_id', 0) ?: null;
+        $projectName = null;
+        if ($projectId) {
+            $projectName = \App\Models\Project::where('tenant_id', $tenantId)->where('id', $projectId)->value('name');
+            if ($projectName === null) {
+                abort(404);
+            }
+        }
+        $status = in_array($request->get('status'), ['active', 'inactive', 'graduated'], true) ? $request->get('status') : null;
+
+        AuditDownload::log('Beneficiaries:Profile', null, array_filter([
+            'format' => 'pdf', 'project_id' => $projectId, 'status' => $status,
+        ]));
+
+        $report = GeneratedReport::create([
+            'tenant_id' => $tenantId,
+            'user_id'   => auth()->id(),
+            'type'      => 'beneficiary_profile',
+            'params'    => [
+                'tenant_id'    => $tenantId,
+                'project_id'   => $projectId,
+                'project_name' => $projectName,
+                'status'       => $status,
+                'org_name'     => $this->orgName(),
+                'emitter'      => auth()->user()->name ?? '—',
+            ],
+        ]);
+
+        GeneratePdfJob::dispatch($report->id);
+
+        return response()->json(['report_id' => $report->id, 'status_url' => route('reports.status', $report->id)]);
+    }
+
     public function pdf(Request $request, $id)
     {
         $tenantId    = auth()->user()->tenant_id;

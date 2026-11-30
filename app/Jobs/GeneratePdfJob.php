@@ -35,6 +35,7 @@ class GeneratePdfJob implements ShouldQueue
                 'annual_report'             => $this->renderAnnualReport($report),
                 'annual_report_appendix'    => $this->renderAnnualReportAppendix($report),
                 'beneficiary_term'          => $this->renderBeneficiaryTerm($report),
+                'beneficiary_profile'       => $this->renderBeneficiaryProfile($report),
                 'project_report'            => $this->renderProjectReport($report),
                 default                     => throw new \InvalidArgumentException("Unknown PDF type: {$report->type}"),
             };
@@ -162,6 +163,26 @@ class GeneratePdfJob implements ShouldQueue
     }
 
     // ─── Beneficiary Term PDF ─────────────────────────────────────────────────
+
+    private function renderBeneficiaryProfile(GeneratedReport $report): void
+    {
+        $p = $report->params;
+        $profile = app(\App\Services\Beneficiaries\BeneficiaryProfileService::class)
+            ->build((int) $p['tenant_id'], $p['project_id'] ?? null, $p['status'] ?? null);
+
+        $pdf = app('dompdf.wrapper');
+        $pdf->setPaper('a4', 'portrait');
+        $pdf->loadView('ngo.beneficiaries.perfil_pdf', [
+            'profile'     => $profile,
+            'orgName'     => $p['org_name'],
+            'emitter'     => $p['emitter'],
+            'projectName' => $p['project_name'] ?? null,
+            'status'      => $p['status'] ?? null,
+            'generatedAt' => now()->format('d/m/Y H:i'),
+        ]);
+
+        $this->savePdf($report, $pdf, 'perfil-beneficiarios-' . now()->format('Y-m-d_His') . '.pdf');
+    }
 
     private function renderBeneficiaryTerm(GeneratedReport $report): void
     {
