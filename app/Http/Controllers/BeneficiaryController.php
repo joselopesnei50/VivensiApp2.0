@@ -67,6 +67,22 @@ class BeneficiaryController extends Controller
         'pos_graduacao'          => 'Pós-graduação',
     ];
 
+    public const SEM_ATEND_OPTIONS = [
+        30  => 'Sem atendimento há 30+ dias',
+        90  => 'Sem atendimento há 90+ dias',
+        180 => 'Sem atendimento há 180+ dias',
+    ];
+
+    /** Ordenações da lista (parâmetro "ordem"). */
+    public const LIST_ORDERS = [
+        'nome'     => 'Nome (A–Z)',
+        'ultimo'   => 'Atendidos mais recentemente',
+        'parados'  => 'Sem atendimento há mais tempo',
+        'recentes' => 'Cadastros mais recentes',
+    ];
+
+    public const LIST_PER_PAGE = 25;
+
     public const NOVO_DIAS_OPTIONS = [
         7  => 'Novos últimos 7 dias',
         30 => 'Novos últimos 30 dias',
@@ -217,6 +233,7 @@ class BeneficiaryController extends Controller
             'consent'     => trim((string) $request->get('consent', '')),
             'race_color'  => trim((string) $request->get('race_color', '')),
             'neighborhood'=> mb_substr(trim((string) $request->get('neighborhood', '')), 0, 120),
+            'sem_atend'   => trim((string) $request->get('sem_atend', '')),
         ];
     }
 
@@ -271,6 +288,18 @@ class BeneficiaryController extends Controller
         } elseif (($inputs['consent'] ?? '') === 'sem_imagem') {
             $query->whereNotNull('consent_at')->where('image_consent', false);
         }
+        // Sem atendimento há N dias: cadastro mais antigo que N dias e nenhum
+        // atendimento nesse período (inclui quem nunca foi atendido).
+        if (!empty($inputs['sem_atend']) && isset(self::SEM_ATEND_OPTIONS[(int) $inputs['sem_atend']])) {
+            $dias = (int) $inputs['sem_atend'];
+            $query->where('beneficiaries.created_at', '<=', now()->subDays($dias))
+                ->whereNotExists(function ($sub) use ($dias, $tenantId) {
+                    $sub->select(DB::raw(1))->from('attendances')
+                        ->whereColumn('attendances.beneficiary_id', 'beneficiaries.id')
+                        ->where('attendances.tenant_id', $tenantId)
+                        ->where('attendances.date', '>=', now()->subDays($dias)->toDateString());
+                });
+        }
         if (!empty($inputs['novo_dias'])) {
             $dias = (int) $inputs['novo_dias'];
             if ($dias > 0) {
@@ -284,13 +313,64 @@ class BeneficiaryController extends Controller
         $tenantId = auth()->user()->tenant_id;
         $filters  = $this->collectListFilters($request);
 
-        $beneficiariesQ = Beneficiary::where('tenant_id', $tenantId)
+        $ordem = array_key_exists((string) $request->get('ordem'), self::LIST_ORDERS) ? (string) $request->get('ordem') : 'nome';
+
+        $baseQ = Beneficiary::where('tenant_id', $tenantId);
+        $this->applyBeneficiaryListFilters($baseQ, $filters, $tenantId);
+
+        $beneficiariesQ = (clone $baseQ)
             ->withCount('attendances')
-            ->orderBy('name');
+            ->withMax('attendances', 'date');
+        match ($ordem) {
+            'ultimo'   => $beneficiariesQ->orderByDesc('attendances_max_date')->orderBy('name'),
+            'parados'  => $beneficiariesQ->orderBy('attendances_max_date')->orderBy('name'),
+            'recentes' => $beneficiariesQ->orderByDesc('created_at')->orderByDesc('id'),
+            default    => $beneficiariesQ->orderBy('name'),
+        };
 
-        $this->applyBeneficiaryListFilters($beneficiariesQ, $filters, $tenantId);
+        $beneficiaries = $beneficiariesQ->paginate(self::LIST_PER_PAGE)->appends($request->query());
 
-        $beneficiaries = $beneficiariesQ->paginate(15)->appends($request->query());
+        // Projetos de cada pessoa da página (uma consulta só)
+        $projectsByBenef = DB::table('project_people')
+            ->join('projects', 'projects.id', '=', 'project_people.project_id')
+            ->where('project_people.tenant_id', $tenantId)
+            ->whereIn('project_people.beneficiary_id', $beneficiaries->pluck('id'))
+            ->orderBy('projects.name')
+            ->get(['project_people.beneficiary_id', 'projects.name'])
+            ->groupBy('beneficiary_id')
+            ->map(fn ($rows) => $rows->pluck('name')->unique()->values()->all())
+            ->all();
+
+        // Índice A–Z (só na ordem por nome): quantas pessoas por letra e em que página cada letra começa
+        $letters = [];
+        if ($ordem === 'nome') {
+            $raw = (clone $baseQ)->toBase()
+                ->selectRaw('UPPER(SUBSTR(TRIM(name), 1, 1)) as l, COUNT(*) as c')
+                ->groupBy(DB::raw('UPPER(SUBSTR(TRIM(name), 1, 1))'))
+                ->pluck('c', 'l');
+            $counts = [];
+            foreach ($raw as $l => $c) {
+                $k = \App\Support\BeneficiaryListView::letter((string) $l);
+                $counts[$k] = ($counts[$k] ?? 0) + (int) $c;
+            }
+            $before = 0;
+            foreach (array_merge(['#'], range('A', 'Z')) as $l) {
+                $c = $counts[$l] ?? 0;
+                $letters[$l] = ['count' => $c, 'page' => intdiv($before, self::LIST_PER_PAGE) + 1];
+                $before += $c;
+            }
+        }
+
+        // Atalhos do topo da lista (contagens da organização inteira)
+        $shortcuts = [
+            'sem_atend' => (int) (function () use ($tenantId) {
+                $q = Beneficiary::where('tenant_id', $tenantId)->where('status', 'active');
+                $this->applyBeneficiaryListFilters($q, ['sem_atend' => '90'], $tenantId);
+                return $q->count();
+            })(),
+            'termo'     => (int) Beneficiary::where('tenant_id', $tenantId)->whereNull('consent_at')->count(),
+            'novos'     => (int) Beneficiary::where('tenant_id', $tenantId)->where('created_at', '>=', now()->subDays(30))->count(),
+        ];
 
         $statsRows = DB::table('beneficiaries')
             ->where('tenant_id', $tenantId)
@@ -336,7 +416,10 @@ class BeneficiaryController extends Controller
         $q = $filters['q'];
         $status = $filters['status'];
 
-        return view('ngo.beneficiaries.index', compact('beneficiaries', 'q', 'status', 'stats', 'filters', 'filterOptions', 'profile'));
+        $listOrders = self::LIST_ORDERS;
+
+        return view('ngo.beneficiaries.index', compact('beneficiaries', 'q', 'status', 'stats', 'filters', 'filterOptions', 'profile',
+            'ordem', 'listOrders', 'projectsByBenef', 'letters', 'shortcuts'));
     }
 
     public function create()
