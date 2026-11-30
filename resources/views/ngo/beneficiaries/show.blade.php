@@ -490,6 +490,11 @@
         el.style.display = show ? 'block' : 'none';
     }
 
+    // Vindo da lista com "+ Atendimento": já abre o formulário
+    document.addEventListener('DOMContentLoaded', function () {
+        if (location.hash === '#novo-atendimento') { try { openAttendanceForm(); } catch (e) {} }
+    });
+
     function openAttendanceForm() {
         const box = document.getElementById('attendanceForm');
         if (!box) return;
