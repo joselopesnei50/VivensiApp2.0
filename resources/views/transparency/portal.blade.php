@@ -165,6 +165,11 @@
             .portal-split { grid-template-columns: 1fr !important; }
             .portal-nav { border-radius: 20px; flex-direction: column; }
             header { padding: 40px 0 80px; }
+            /* No celular o card de 40px + células de 15px cortavam a coluna de valor */
+            .section-card { padding: 22px 14px; border-radius: 20px; }
+            table { font-size: .85rem; }
+            th, td { padding: 10px 6px; }
+            #last-expenses td:last-child { white-space: nowrap; }
         }
 
         /* ── Territórios atendidos (aba Impacto Social) ───────────── */

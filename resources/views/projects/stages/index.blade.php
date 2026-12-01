@@ -72,7 +72,7 @@
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
         <div>
             <div style="opacity: .6; font-size: .75rem; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase;">Etapas do Projeto</div>
-            <h1 style="margin: 4px 0 0; font-weight: 950; font-size: 2.2rem; letter-spacing: -1px;">{{ $project->name }}</h1>
+            <h1 style="margin: 4px 0 0; color: #fff; font-weight: 950; font-size: 2.2rem; letter-spacing: -1px;">{{ $project->name }}</h1>
         </div>
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
             <a href="{{ $basePath . '/projects/' . $project->id }}" style="background: rgba(255,255,255,.08); color: white; padding: 10px 16px; border-radius: 12px; font-weight: 800; text-decoration: none;">
@@ -113,7 +113,7 @@
 @if($calculatedBudget !== null)
     <div style="margin-bottom: 20px; padding: 14px 18px; background: #ecfdf5; border: 1px solid #86efac; border-radius: 14px; display: flex; align-items: center; gap: 10px; font-weight: 700; color: #065f46;">
         <i class="fas fa-info-circle"></i>
-        Orcamento calculado pelas etapas: <strong>R$ {{ number_format($calculatedBudget, 2, ',', '.') }}</strong> (soma de planned_value das etapas nao canceladas)
+        Orçamento calculado pelas etapas: <strong>R$ {{ number_format($calculatedBudget, 2, ',', '.') }}</strong> (soma do valor previsto das etapas, sem contar as canceladas)
     </div>
 @endif
 
