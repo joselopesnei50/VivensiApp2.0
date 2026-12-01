@@ -369,7 +369,12 @@ class MetaSocialPublisherService
 
         // ── FLUXO 1: post com imagem — 2 fases (upload + attach) ──
         if ($mediaUrl && $post->media_type === 'image') {
-            return $this->publishFacebookPhotoPost($post, $pageId, $token, $mediaUrl);
+            // Várias imagens (carrossel): post com todas as fotos anexadas (até 10)
+            $urls = array_values(array_filter(array_map(
+                fn ($it) => ($it['type'] ?? 'image') === 'image' ? $this->absoluteMediaUrl($it['url'] ?? null) : null,
+                $post->mediaList()
+            )));
+            return $this->publishFacebookPhotoPost($post, $pageId, $token, count($urls) > 1 ? array_slice($urls, 0, 10) : [$mediaUrl]);
         }
 
         // ── FLUXO 2: vídeo — endpoint /videos ──
@@ -395,38 +400,42 @@ class MetaSocialPublisherService
      * Fase 1: /photos published=false → media_fbid
      * Fase 2: /feed attached_media=[{media_fbid}] → post_id real
      */
-    private function publishFacebookPhotoPost(ScheduledPost $post, string $pageId, string $token, string $mediaUrl): array
+    private function publishFacebookPhotoPost(ScheduledPost $post, string $pageId, string $token, array $mediaUrls): array
     {
-        // Fase 1: upload da foto SEM publicar (só cria o media_fbid)
-        $uploadRes = Http::post(
-            "https://graph.facebook.com/{$this->graphVersion}/{$pageId}/photos",
-            [
-                'url'          => $mediaUrl,
-                'published'    => false,
-                'access_token' => $token,
-            ]
-        );
+        // Fase 1: upload de cada foto SEM publicar (só cria o media_fbid)
+        $attached = [];
+        foreach ($mediaUrls as $mediaUrl) {
+            $uploadRes = Http::post(
+                "https://graph.facebook.com/{$this->graphVersion}/{$pageId}/photos",
+                [
+                    'url'          => $mediaUrl,
+                    'published'    => false,
+                    'access_token' => $token,
+                ]
+            );
 
-        if (!$uploadRes->successful()) {
-            $err = (array) ($uploadRes->json('error') ?? []);
-            Log::error('FB photo upload (unpublished) failed', [
-                'post_id' => $post->id, 'status' => $uploadRes->status(), 'error' => $err,
-            ]);
-            return ['id' => null, 'error' => $this->friendlyError($err)];
+            if (!$uploadRes->successful()) {
+                $err = (array) ($uploadRes->json('error') ?? []);
+                Log::error('FB photo upload (unpublished) failed', [
+                    'post_id' => $post->id, 'status' => $uploadRes->status(), 'error' => $err,
+                ]);
+                return ['id' => null, 'error' => $this->friendlyError($err)];
+            }
+
+            $mediaFbid = $uploadRes->json('id');
+            if (!$mediaFbid) {
+                return ['id' => null, 'error' => 'Meta não retornou id da foto no upload.'];
+            }
+            $attached[] = ['media_fbid' => $mediaFbid];
         }
 
-        $mediaFbid = $uploadRes->json('id');
-        if (!$mediaFbid) {
-            return ['id' => null, 'error' => 'Meta não retornou id da foto no upload.'];
-        }
-
-        // Fase 2: cria post no feed com a foto anexada
+        // Fase 2: cria post no feed com as fotos anexadas
         // Meta espera attached_media como JSON string na v22
         $feedRes = Http::post(
             "https://graph.facebook.com/{$this->graphVersion}/{$pageId}/feed",
             [
                 'message'        => $post->caption,
-                'attached_media' => json_encode([['media_fbid' => $mediaFbid]]),
+                'attached_media' => json_encode($attached),
                 'access_token'   => $token,
             ]
         );

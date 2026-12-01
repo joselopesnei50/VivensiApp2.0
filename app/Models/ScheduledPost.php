@@ -13,11 +13,14 @@ class ScheduledPost extends Model
         'tenant_id', 'social_account_id', 'user_id', 'platform', 'format',
         'caption', 'media_url', 'media_items', 'media_type', 'scheduled_at',
         'status', 'facebook_post_id', 'instagram_post_id', 'error_message',
+        'origin', 'ai_meta', 'approved_by', 'approved_at',
     ];
 
     protected $casts = [
         'scheduled_at' => 'datetime',
         'media_items'  => 'array',
+        'ai_meta'      => 'array',
+        'approved_at'  => 'datetime',
     ];
 
     public function account()  { return $this->belongsTo(SocialAccount::class, 'social_account_id'); }

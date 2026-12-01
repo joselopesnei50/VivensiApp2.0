@@ -184,6 +184,15 @@ class Kernel extends ConsoleKernel
         // Blog: rascunho semanal via IA — segunda 08:00, tema sorteado dentre os
         // curados (evita repetir tema usado nos últimos 60 dias). NUNCA publica
         // sozinho: sempre is_published=false pra revisão do super admin.
+        // Redes sociais (Super Admin): gera os posts que faltam na pauta dos
+        // próximos dias. NUNCA publica sozinho: ficam aguardando aprovação.
+        $schedule->command('social:auto-plan')
+                 ->dailyAt('06:40')
+                 ->withoutOverlapping()
+                 ->onFailure(function () {
+                     \Illuminate\Support\Facades\Log::error('❌ social:auto-plan falhou no scheduler.');
+                 });
+
         $schedule->command('blog:generate-draft')
                  ->weeklyOn(1, '08:00')
                  ->withoutOverlapping()
