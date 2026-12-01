@@ -242,6 +242,7 @@
                 @php
                     $statusLabels = [
                         'scheduled' => ['Agendado', 'calendar-check'],
+                        'publishing'=> ['Publicando', 'spinner'],
                         'published' => ['Publicado', 'check-circle'],
                         'failed'    => ['Falhou',    'triangle-exclamation'],
                         'draft'     => ['Rascunho',  'file-lines'],

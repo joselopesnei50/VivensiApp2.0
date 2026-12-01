@@ -317,3 +317,56 @@ it('ia:destravar libera post parado em "gerando" e não mexe no que acabou de co
         ->and($blogVelho->fresh()->ai_status)->toBe('erro')
         ->and($blogNovo->fresh()->ai_status)->toBe('gerando');
 });
+
+it('publicar: reserva o post, não publica duas vezes e não repete a rede que já recebeu', function () {
+    $mk = fn () => ScheduledPost::withoutGlobalScopes()->create([
+        'tenant_id' => $this->tenant->id, 'social_account_id' => $this->account->id, 'user_id' => $this->admin->id,
+        'platform' => 'both', 'format' => 'feed', 'caption' => 'Oi', 'media_type' => 'image',
+        'media_url' => 'https://cdn.test/1.jpg', 'scheduled_at' => now()->subMinute(), 'status' => 'scheduled',
+    ]);
+
+    // Facebook sai, Instagram falha → falhou, mas guarda o id do Facebook
+    Http::fake([
+        '*/photos'            => Http::response(['id' => 'f1']),
+        '*/feed'              => Http::response(['id' => 'pg1_1']),
+        '*/ig1/media'         => Http::sequence()->push(['error' => ['message' => 'falhou', 'code' => 9004]], 400)->push(['id' => 'c1']),
+        '*/ig1/media_publish' => Http::response(['id' => 'ig_9']),
+        'graph.facebook.com/*/c1*' => Http::response(['status_code' => 'FINISHED']),
+    ]);
+    $post = $mk();
+    (new \App\Jobs\PublishScheduledPostJob($post->id))->handle(app(MetaSocialPublisherService::class));
+    $post->refresh();
+    expect($post->status)->toBe('failed')->and($post->facebook_post_id)->toBe('pg1_1');
+
+    // job repetido para um post que já não está "scheduled" não faz nada
+    $sent = count(Http::recorded());
+    (new \App\Jobs\PublishScheduledPostJob($post->id))->handle(app(MetaSocialPublisherService::class));
+    expect(count(Http::recorded()))->toBe($sent);
+
+    // nova tentativa: só o Instagram
+    $post->update(['status' => 'scheduled']);
+    (new \App\Jobs\PublishScheduledPostJob($post->id))->handle(app(MetaSocialPublisherService::class));
+    $post->refresh();
+    expect($post->status)->toBe('published')->and($post->error_message)->toBeNull()->and($post->instagram_post_id)->toBe('ig_9');
+    $after = collect(Http::recorded())->slice($sent)->map(fn ($pair) => $pair[0]->url());
+    expect($after->filter(fn ($u) => str_contains($u, '/photos') || str_contains($u, '/feed'))->all())->toBe([]);
+});
+
+it('publicação interrompida vira falha com aviso e pode tentar de novo pela tela', function () {
+    Queue::fake();
+    session(['2fa_verified' => true]);
+    ($this->cfg)();
+    $post = app(SocialAutoPlanner::class)->createOne('dica', now()->addDay());
+    $post->update(['status' => 'publishing', 'facebook_post_id' => 'pg1_7']);
+    ScheduledPost::withoutGlobalScopes()->whereKey($post->id)->update(['updated_at' => now()->subMinutes(20)]);
+
+    $this->artisan('ia:destravar')->assertSuccessful();
+    expect($post->fresh()->status)->toBe('failed')->and($post->fresh()->error_message)->toContain('Confira');
+
+    (new \App\Jobs\PublishScheduledPostJob($post->id))->failed(new RuntimeException('x')); // não mexe em quem não está "publishing"
+    expect($post->fresh()->status)->toBe('failed');
+
+    $this->actingAs($this->admin)->post("/admin/redes-automaticas/{$post->id}/publicar-de-novo")
+        ->assertSessionHas('success', fn ($m) => str_contains($m, 'Já saiu no Facebook'));
+    expect($post->fresh()->status)->toBe('scheduled')->and($post->fresh()->facebook_post_id)->toBe('pg1_7');
+});

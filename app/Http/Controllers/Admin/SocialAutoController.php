@@ -205,6 +205,17 @@ class SocialAutoController extends Controller
         return back()->with('success', 'O post voltou para a aprovação e não será publicado até ser aprovado de novo.');
     }
 
+    /** Post automático que falhou ao publicar: agenda de novo para daqui a pouco. */
+    public function republish(int $post)
+    {
+        $p = $this->find($post);
+        abort_unless($p->status === 'failed', 422, 'Só dá para tentar de novo um post que falhou.');
+        $p->update(['status' => 'scheduled', 'scheduled_at' => now()->addMinute(), 'error_message' => null]);
+        $done = array_filter([$p->facebook_post_id ? 'Facebook' : null, $p->instagram_post_id ? 'Instagram' : null]);
+        return back()->with('success', 'Vai tentar publicar de novo em até 5 minutos.'
+            . ($done ? ' Já saiu no ' . implode(' e ', $done) . ', que não recebe o post de novo.' : ''));
+    }
+
     public function discard(int $post)
     {
         $p = $this->find($post);

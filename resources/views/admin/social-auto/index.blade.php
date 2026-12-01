@@ -234,8 +234,11 @@
                         <div class="fw-bold small">{{ $p->scheduled_at->format('d/m H:i') }}
                             @if($p->status === 'published')<span class="text-success">· publicado</span>@else<span class="text-danger">· falhou</span>@endif
                         </div>
-                        <div class="text-muted small text-truncate">{{ $p->status === 'failed' ? $p->error_message : \Illuminate\Support\Str::before($p->caption, "\n") }}</div>
+                        <div class="text-muted small" style="{{ $p->status === 'failed' ? '' : 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }}">{{ $p->status === 'failed' ? $p->error_message : \Illuminate\Support\Str::before($p->caption, "\n") }}</div>
                     </div>
+                    @if($p->status === 'failed')
+                        <form method="POST" action="{{ route('admin.social-auto.republish', $p->id) }}" class="m-0">@csrf<button class="btn btn-sm btn-outline-primary rounded-3">Tentar de novo</button></form>
+                    @endif
                 </div>
             @empty
                 <div class="text-muted small">Nada publicado ainda.</div>

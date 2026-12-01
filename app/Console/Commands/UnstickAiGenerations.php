@@ -14,7 +14,7 @@ use Illuminate\Console\Command;
 class UnstickAiGenerations extends Command
 {
     protected $signature   = 'ia:destravar {--minutos=15}';
-    protected $description = 'Marca como erro as gerações com IA (redes sociais e blog) paradas há muito tempo.';
+    protected $description = 'Marca como erro as gerações com IA (redes sociais e blog) e as publicações paradas há muito tempo.';
 
     public function handle(): int
     {
@@ -35,8 +35,19 @@ class UnstickAiGenerations extends Command
                 'ai_notes'  => 'A geração demorou demais e foi interrompida. Clique em "Tentar de novo".',
             ]);
 
-        if ($social || $blog) {
-            $this->info("Destravados: {$social} post(s) de redes sociais, {$blog} do blog.");
+        // publicação interrompida no meio (qualquer organização): vira falha,
+        // com aviso para conferir na rede antes de tentar de novo
+        $pub = ScheduledPost::withoutGlobalScopes()
+            ->where('status', 'publishing')
+            ->where('updated_at', '<', $limit)
+            ->update([
+                'status'        => 'failed',
+                'error_message' => 'A publicação foi interrompida. Confira no Facebook/Instagram se o post saiu antes de tentar de novo.',
+                'updated_at'    => now(),
+            ]);
+
+        if ($social || $blog || $pub) {
+            $this->info("Destravados: {$social} post(s) automático(s), {$blog} do blog, {$pub} publicação(ões) interrompida(s).");
         }
         return self::SUCCESS;
     }
