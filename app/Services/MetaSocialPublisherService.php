@@ -29,7 +29,12 @@ class MetaSocialPublisherService
         // estável pela Meta pra third-parties, então pulamos silenciosamente
         // quando format=story mesmo se o gestor marcou "Ambos" (a UI já
         // avisa isso).
-        if (in_array($post->platform, ['facebook', 'both']) && !$isStory) {
+        // Nova tentativa de um post que já saiu numa das redes: não publica de
+        // novo onde já foi (evita post duplicado no Facebook quando só o
+        // Instagram tinha falhado).
+        if ($post->facebook_post_id && in_array($post->platform, ['facebook', 'both'])) {
+            $success = true;
+        } elseif (in_array($post->platform, ['facebook', 'both']) && !$isStory) {
             $fb = $this->publishToFacebook($post, $account->page_id, $token);
             if (!empty($fb['id'])) {
                 $post->facebook_post_id = $fb['id'];
@@ -41,7 +46,9 @@ class MetaSocialPublisherService
         }
 
         // Publicar no Instagram
-        if (in_array($post->platform, ['instagram', 'both']) && $account->instagram_business_id) {
+        if ($post->instagram_post_id && in_array($post->platform, ['instagram', 'both'])) {
+            $success = true;
+        } elseif (in_array($post->platform, ['instagram', 'both']) && $account->instagram_business_id) {
             $ig = $this->publishToInstagram($post, $account->instagram_business_id, $token);
             if (!empty($ig['id'])) {
                 $post->instagram_post_id = $ig['id'];
@@ -54,6 +61,7 @@ class MetaSocialPublisherService
 
         if ($success) {
             $post->status = 'published';
+            $post->error_message = null;   // limpa o motivo de uma tentativa anterior
             $post->save();
         }
 

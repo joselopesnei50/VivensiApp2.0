@@ -224,7 +224,7 @@ class ScheduledPostController extends Controller
     public function calendar()
     {
         $posts = ScheduledPost::with(['account', 'metrics'])
-            ->whereIn('status', ['draft', 'scheduled', 'published', 'failed', 'pending_approval'])
+            ->whereIn('status', ['draft', 'scheduled', 'publishing', 'published', 'failed', 'pending_approval'])
             ->get()
             ->map(function ($p) {
                 $fbUrl = ($p->status === 'published' && $p->facebook_post_id && $p->account)

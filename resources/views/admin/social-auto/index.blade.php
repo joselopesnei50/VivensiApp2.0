@@ -7,6 +7,8 @@
     $dt = fn ($d) => $d ? $d->translatedFormat('D, d/m \à\s H:i') : '';
     $mainAccount = $accounts->firstWhere('id', $cfg['account_id']) ?? $accounts->first();
     $platformLabel = ['both' => 'Facebook e Instagram', 'instagram' => 'Só Instagram', 'facebook' => 'Só Facebook'];
+    $styles = \App\Services\Social\SocialArtService::STYLES;
+    $visualOptions = collect($styles)->map(fn ($st) => $st['label'])->all() + ['alternar' => 'Alternar entre os 3 (um por post)'];
 @endphp
 
 <style>
@@ -169,6 +171,18 @@
                         <span class="sa-type"><i class="fas {{ $typeIcon[$type] }}"></i> {{ $typeLabel[$type] ?? $type }}@if(count($items) > 1) · {{ count($items) }} imagens @endif</span>
                         <span class="text-muted small">{{ $m['theme_label'] ?? '' }}</span>
                     </div>
+                    @if(!empty($m['art']))
+                        <div class="d-flex flex-wrap align-items-center gap-2 small">
+                            <span class="text-muted">Visual:</span>
+                            @foreach($styles as $key => $st)
+                                @if(($m['visual'] ?? 'azul') === $key)
+                                    <span class="sa-chip ok" style="padding:3px 10px">{{ $st['label'] }}</span>
+                                @else
+                                    <button class="btn btn-sm btn-outline-secondary rounded-pill" formaction="{{ route('admin.social-auto.restyle', $p->id) }}" formnovalidate name="visual" value="{{ $key }}" title="Redesenha a arte neste visual, sem mudar o texto">{{ $st['label'] }}</button>
+                                @endif
+                            @endforeach
+                        </div>
+                    @endif
                     @if(!empty($m['conferir']))
                         <div class="sa-check"><strong><i class="fas fa-magnifying-glass me-1"></i> Confira antes de aprovar</strong>
                             <ul>@foreach($m['conferir'] as $c)<li>{{ $c }}</li>@endforeach</ul>
@@ -234,8 +248,11 @@
                         <div class="fw-bold small">{{ $p->scheduled_at->format('d/m H:i') }}
                             @if($p->status === 'published')<span class="text-success">· publicado</span>@else<span class="text-danger">· falhou</span>@endif
                         </div>
-                        <div class="text-muted small text-truncate">{{ $p->status === 'failed' ? $p->error_message : \Illuminate\Support\Str::before($p->caption, "\n") }}</div>
+                        <div class="text-muted small" style="{{ $p->status === 'failed' ? '' : 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }}">{{ $p->status === 'failed' ? $p->error_message : \Illuminate\Support\Str::before($p->caption, "\n") }}</div>
                     </div>
+                    @if($p->status === 'failed')
+                        <form method="POST" action="{{ route('admin.social-auto.republish', $p->id) }}" class="m-0">@csrf<button class="btn btn-sm btn-outline-primary rounded-3">Tentar de novo</button></form>
+                    @endif
                 </div>
             @empty
                 <div class="text-muted small">Nada publicado ainda.</div>
@@ -257,6 +274,10 @@
             <div class="col-md-4">
                 <label class="form-label fw-bold small" for="one-when">Publicar em</label>
                 <input type="datetime-local" class="form-control" id="one-when" name="scheduled_at" required value="{{ old('scheduled_at', now()->addDay()->setTime(9, 0)->format('Y-m-d\TH:i')) }}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-bold small" for="one-visual">Visual</label>
+                <select class="form-select" id="one-visual" name="visual">@foreach($styles as $k => $st)<option value="{{ $k }}" @selected(old('visual', in_array($cfg['visual'] ?? '', array_keys($styles), true) ? $cfg['visual'] : 'azul') === $k)>{{ $st['label'] }}</option>@endforeach</select>
             </div>
             <div class="col-md-12">
                 <label class="form-label fw-bold small" for="one-tema">Assunto <span class="text-muted fw-normal">(opcional)</span></label>
@@ -305,6 +326,11 @@
                     <select class="form-select" id="cfg-account" name="account_id">@foreach($accounts as $a)<option value="{{ $a->id }}" @selected(($cfg['account_id'] ?? $accounts->first()->id) == $a->id)>{{ $a->page_name }}@if($a->instagram_username) · {{ '@' . $a->instagram_username }}@endif</option>@endforeach</select>
                 </div>
             @endif
+        </div>
+        <div class="mb-3" style="max-width:420px">
+            <label class="form-label fw-bold" for="cfg-visual">Visual da arte</label>
+            <select class="form-select" id="cfg-visual" name="visual">@foreach($visualOptions as $k => $lbl)<option value="{{ $k }}" @selected(($cfg['visual'] ?? 'azul') === $k)>{{ $lbl }}</option>@endforeach</select>
+            <div class="form-text">"Alternar" ajuda a descobrir qual visual tem mais curtidas e alcance. Em cada post dá para trocar antes de aprovar.</div>
         </div>
         <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" id="cfg-dates" name="dates" value="1" @checked($cfg['dates'])>

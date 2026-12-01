@@ -35,17 +35,23 @@ class SocialArtService
 
     public const ICONS = ['pessoas', 'coracao', 'calendario', 'documento', 'grafico'];
 
-    private const BG     = [8, 52, 122];
-    private const SHADOW = [5, 34, 84];
-    private const ACCENT = [96, 165, 250];
-    private const STEP   = [86, 150, 245];
-    private const NAVY   = [12, 50, 118];
-    private const PALE   = [232, 240, 252];
-    private const PALE2  = [186, 211, 245];
-    private const SUB    = [214, 226, 246];
-    private const WHITE  = [255, 255, 255];
-    private const GREEN  = [16, 185, 129];
+    /** Visuais (paletas) disponíveis. "ponto" = bolinha no fim do título, como no reels. */
+    public const STYLES = [
+        'azul'  => ['label' => 'Azul Vivensi (escuro)', 'ponto' => false,
+            'bg' => [8, 52, 122], 'shadow' => [5, 34, 84], 'accent' => [96, 165, 250], 'step' => [86, 150, 245],
+            'navy' => [12, 50, 118], 'pale' => [232, 240, 252], 'pale2' => [186, 211, 245], 'sub' => [214, 226, 246],
+            'title' => [255, 255, 255], 'on' => [255, 255, 255], 'btn_text' => [8, 52, 122], 'green' => [16, 185, 129]],
+        'claro' => ['label' => 'Claro com ponto azul', 'ponto' => true,
+            'bg' => [248, 250, 253], 'shadow' => [221, 229, 241], 'accent' => [37, 109, 222], 'step' => [47, 124, 232],
+            'navy' => [12, 50, 118], 'pale' => [255, 255, 255], 'pale2' => [205, 220, 243], 'sub' => [71, 85, 105],
+            'title' => [15, 23, 42], 'on' => [255, 255, 255], 'btn_text' => [255, 255, 255], 'green' => [16, 185, 129]],
+        'indigo' => ['label' => 'Índigo com amarelo', 'ponto' => false,
+            'bg' => [67, 56, 202], 'shadow' => [46, 38, 140], 'accent' => [252, 211, 77], 'step' => [79, 70, 229],
+            'navy' => [49, 46, 129], 'pale' => [255, 255, 255], 'pale2' => [199, 210, 254], 'sub' => [224, 231, 255],
+            'title' => [255, 255, 255], 'on' => [255, 255, 255], 'btn_text' => [49, 46, 129], 'green' => [16, 185, 129]],
+    ];
 
+    private array $p = self::STYLES['azul'];
     private $im;
     private string $fonts;
     private array $colors = [];
@@ -65,11 +71,12 @@ class SocialArtService
      *
      * @return string[]
      */
-    public function render(string $type, array $d): array
+    public function render(string $type, array $d, string $visual = 'azul'): array
     {
         if (!self::available()) {
             throw new RuntimeException('GD com FreeType não está disponível no servidor.');
         }
+        $this->p = self::STYLES[$visual] ?? self::STYLES['azul'];
         return match ($type) {
             'dica'      => [$this->slide(fn () => $this->drawDica($d))],
             'frase'     => [$this->slide(fn () => $this->drawFrase($d))],
@@ -98,21 +105,21 @@ class SocialArtService
         $this->frame((string) ($d['categoria'] ?? ''));
         [$lines, $size] = $this->fit((string) ($d['titulo'] ?? ''), [80, 72, 64, 58, 52], 'Bold', self::W - 2 * self::M, 5);
         $y = 250;
-        $y = $this->paragraph($lines, self::M, $y, $size, 'Bold', self::WHITE, 1.16);
+        $y = $this->titleBlock($lines, self::M, $y, $size, 1.16);
         $sub = trim((string) ($d['subtitulo'] ?? ''));
         if ($sub !== '') {
-            $this->paragraph(array_slice($this->wrap($sub, 30, 'Regular', self::W - 2 * self::M), 0, 3), self::M, $y + 34, 30, 'Regular', self::SUB, 1.4);
+            $this->paragraph(array_slice($this->wrap($sub, 30, 'Regular', self::W - 2 * self::M), 0, 3), self::M, $y + 34, 30, 'Regular', $this->p['sub'], 1.4);
         }
         // pilha de cartões numerados (sugere "arraste")
         $x0 = 520; $y0 = 880;
-        foreach ([[2, self::PALE2], [1, [208, 225, 249]], [0, self::PALE]] as [$k, $col]) {
+        foreach ([[2, $this->p['pale2']], [1, [208, 225, 249]], [0, $this->p['pale']]] as [$k, $col]) {
             $ox = $x0 + $k * 56; $oy = $y0 - $k * 46;
-            $this->rrect($ox + 14, $oy + 16, $ox + 400 + 14, $oy + 250 + 16, 30, self::SHADOW);
+            $this->rrect($ox + 14, $oy + 16, $ox + 400 + 14, $oy + 250 + 16, 30, $this->p['shadow']);
             $this->rrect($ox, $oy, $ox + 400, $oy + 250, 30, $col);
         }
-        $this->circle($x0 + 70, $y0 + 70, 34, self::STEP);
-        $this->text('01', $x0 + 70, $y0 + 82, 30, 'Bold', self::WHITE, 'm');
-        $this->rrect($x0 + 124, $y0 + 52, $x0 + 350, $y0 + 70, 9, self::PALE2);
+        $this->circle($x0 + 70, $y0 + 70, 34, $this->p['step']);
+        $this->text('01', $x0 + 70, $y0 + 82, 30, 'Bold', $this->p['on'], 'm');
+        $this->rrect($x0 + 124, $y0 + 52, $x0 + 350, $y0 + 70, 9, $this->p['pale2']);
         $this->rrect($x0 + 124, $y0 + 86, $x0 + 290, $y0 + 102, 8, [208, 225, 249]);
         $this->rrect($x0 + 46, $y0 + 150, $x0 + 350, $y0 + 166, 8, [208, 225, 249]);
         $this->rrect($x0 + 46, $y0 + 186, $x0 + 300, $y0 + 202, 8, [208, 225, 249]);
@@ -122,9 +129,9 @@ class SocialArtService
     private function drawPasso(array $p, int $n, int $of, int $page, int $total, string $categoria): void
     {
         $this->frame('Passo ' . $n . ' de ' . $of);
-        $this->text(str_pad((string) $n, 2, '0', STR_PAD_LEFT), self::M - 6, 360, 190, 'Bold', self::ACCENT);
+        $this->text(str_pad((string) $n, 2, '0', STR_PAD_LEFT), self::M - 6, 360, 190, 'Bold', $this->p['accent']);
         [$lines, $size] = $this->fit((string) ($p['titulo'] ?? ''), [68, 62, 56, 50], 'Bold', self::W - 2 * self::M, 3);
-        $y = $this->paragraph($lines, self::M, 440, $size, 'Bold', self::WHITE, 1.18);
+        $y = $this->titleBlock($lines, self::M, 440, $size, 1.18);
         $texto = trim((string) ($p['texto'] ?? ''));
         $viv = trim((string) ($p['vivensi'] ?? ''));
         $maxLines = $viv !== '' ? 7 : 10;
@@ -132,14 +139,14 @@ class SocialArtService
             $tl = $this->wrap($texto, $ts, 'Regular', self::W - 2 * self::M);
             if (count($tl) <= $maxLines) break;
         }
-        $y = $this->paragraph($this->ellipsis(array_slice($tl, 0, $maxLines), count($tl) > $maxLines), self::M, $y + 30, $ts, 'Regular', self::SUB, 1.45);
+        $y = $this->paragraph($this->ellipsis(array_slice($tl, 0, $maxLines), count($tl) > $maxLines), self::M, $y + 30, $ts, 'Regular', $this->p['sub'], 1.45);
         if ($viv !== '') {
             $vl = array_slice($this->wrap($viv, 30, 'Medium', self::W - 2 * self::M - 80), 0, 2);
             $h = 92 + count($vl) * 43;
             $top = max($y + 50, 1350 - 150 - $h);
             $this->card(self::M, $top, self::W - self::M, $top + $h);
-            $this->text('NO VIVENSI', self::M + 40, $top + 52, 20, 'SemiBold', self::STEP);
-            $this->paragraph($vl, self::M + 40, $top + 68, 30, 'Medium', self::NAVY, 1.4);
+            $this->text('NO VIVENSI', self::M + 40, $top + 52, 20, 'SemiBold', $this->p['step']);
+            $this->paragraph($vl, self::M + 40, $top + 68, 30, 'Medium', $this->p['navy'], 1.4);
         }
         $this->swipe($total, $page);
     }
@@ -148,7 +155,7 @@ class SocialArtService
     {
         $this->frame('Vivensi');
         [$lines, $size] = $this->fit((string) ($f['titulo'] ?? 'Sua organização mais organizada em 2027.'), [64, 58, 52, 48], 'Bold', self::W - 2 * self::M, 4);
-        $y = $this->paragraph($lines, self::M, 250, $size, 'Bold', self::WHITE, 1.18);
+        $y = $this->titleBlock($lines, self::M, 250, $size, 1.18);
         $itens = array_values(array_filter(array_map(fn ($i) => trim((string) $i), (array) ($f['itens'] ?? []))));
         $itens = array_slice($itens ?: ['Projetos e metas', 'Beneficiários e atendimentos', 'Financeiro e prestação de contas'], 0, 5);
         $h = 70 + count($itens) * 84;
@@ -156,16 +163,16 @@ class SocialArtService
         $this->card(self::M, $top, self::W - self::M, $top + $h);
         foreach ($itens as $i => $it) {
             $cy = $top + 72 + $i * 84;
-            $this->circle(self::M + 66, $cy, 24, self::GREEN);
-            $this->line(self::M + 55, $cy + 1, self::M + 63, $cy + 10, 6, self::WHITE);
-            $this->line(self::M + 63, $cy + 10, self::M + 79, $cy - 9, 6, self::WHITE);
-            $this->text($this->cutTo($it, 28, 'SemiBold', self::W - 2 * self::M - 160), self::M + 116, $cy + 11, 28, 'SemiBold', self::NAVY);
+            $this->circle(self::M + 66, $cy, 24, $this->p['green']);
+            $this->line(self::M + 55, $cy + 1, self::M + 63, $cy + 10, 6, $this->p['on']);
+            $this->line(self::M + 63, $cy + 10, self::M + 79, $cy - 9, 6, $this->p['on']);
+            $this->text($this->cutTo($it, 28, 'SemiBold', self::W - 2 * self::M - 160), self::M + 116, $cy + 11, 28, 'SemiBold', $this->p['navy']);
         }
         $botao = trim((string) ($f['botao'] ?? '')) ?: 'Conheça no link da bio';
         $bw = $this->width($botao, 30, 'Bold') + 96;
         $by = $top + $h + 70;
-        $this->rrect(self::M, $by, self::M + $bw, $by + 92, 46, self::ACCENT);
-        $this->text($botao, self::M + $bw / 2, $by + 57, 30, 'Bold', self::BG, 'm');
+        $this->rrect(self::M, $by, self::M + $bw, $by + 92, 46, $this->p['accent']);
+        $this->text($botao, self::M + $bw / 2, $by + 57, 30, 'Bold', $this->p['btn_text'], 'm');
         $this->pageNo($total, $total);
     }
 
@@ -184,17 +191,17 @@ class SocialArtService
             $need = count($lines) * $size * 1.18 + ($subL ? 30 + count($subL) * 28 * 1.4 : 0);
             if (count($lines) <= $max && $need <= $room) break;
         }
-        $y = $this->paragraph(array_slice($lines, 0, $max), self::M, 190, $size, 'Bold', self::WHITE, 1.18);
+        $y = $this->titleBlock(array_slice($lines, 0, $max), self::M, 190, $size, 1.18);
         if ($subL) {
-            $this->paragraph($subL, self::M, $y + 30, 28, 'Regular', self::SUB, 1.4);
+            $this->paragraph($subL, self::M, $y + 30, 28, 'Regular', $this->p['sub'], 1.4);
         }
         if ($itens) {
             $this->card(self::M, $cardTop, self::W - self::M, $cardTop + $h);
             foreach ($itens as $i => $it) {
                 $cy = $cardTop + 74 + $i * 92;
-                $this->circle(self::M + 66, $cy, 26, self::STEP);
-                $this->text((string) ($i + 1), self::M + 66, $cy + 10, 26, 'Bold', self::WHITE, 'm');
-                $this->text($this->cutTo($it, 28, 'SemiBold', self::W - 2 * self::M - 160), self::M + 118, $cy + 10, 28, 'SemiBold', self::NAVY);
+                $this->circle(self::M + 66, $cy, 26, $this->p['step']);
+                $this->text((string) ($i + 1), self::M + 66, $cy + 10, 26, 'Bold', $this->p['on'], 'm');
+                $this->text($this->cutTo($it, 28, 'SemiBold', self::W - 2 * self::M - 160), self::M + 118, $cy + 10, 28, 'SemiBold', $this->p['navy']);
             }
         }
     }
@@ -202,13 +209,13 @@ class SocialArtService
     private function drawFrase(array $d): void
     {
         $this->frame((string) ($d['categoria'] ?? 'Para refletir'));
-        $this->text('“', self::M - 10, 470, 300, 'Bold', self::ACCENT);
+        $this->text('“', self::M - 10, 470, 300, 'Bold', $this->p['accent']);
         [$lines, $size] = $this->fit((string) ($d['frase'] ?? ''), [66, 60, 54, 48, 44], 'Bold', self::W - 2 * self::M, 7);
-        $y = $this->paragraph($lines, self::M, 520, $size, 'Bold', self::WHITE, 1.22);
-        $this->rect(self::M, $y + 40, self::M + 110, $y + 48, self::ACCENT);
+        $y = $this->titleBlock($lines, self::M, 520, $size, 1.22);
+        $this->rect(self::M, $y + 40, self::M + 110, $y + 48, $this->p['accent']);
         $autor = trim((string) ($d['autor'] ?? ''));
         if ($autor !== '') {
-            $this->text($this->cutTo($autor, 28, 'Medium', self::W - 2 * self::M), self::M, $y + 110, 28, 'Medium', self::SUB);
+            $this->text($this->cutTo($autor, 28, 'Medium', self::W - 2 * self::M), self::M, $y + 110, 28, 'Medium', $this->p['sub']);
         }
     }
 
@@ -216,13 +223,13 @@ class SocialArtService
     {
         $this->frame((string) ($d['categoria'] ?? 'Data do terceiro setor'));
         $dia = (string) ($d['dia'] ?? '');
-        $this->text($dia, self::M - 6, 420, 220, 'Bold', self::WHITE);
+        $this->text($dia, self::M - 6, 420, 220, 'Bold', $this->p['title']);
         $dx = self::M + $this->width($dia, 220, 'Bold') + 28;
-        $this->spaced(mb_strtoupper('de ' . trim((string) ($d['mes'] ?? ''))), $dx, 400, 34, 'SemiBold', self::ACCENT, 3);
+        $this->spaced(mb_strtoupper('de ' . trim((string) ($d['mes'] ?? ''))), $dx, 400, 34, 'SemiBold', $this->p['accent'], 3);
         [$lines, $size] = $this->fit((string) ($d['nome'] ?? ''), [64, 58, 52, 46], 'Bold', self::W - 2 * self::M, 3);
-        $y = $this->paragraph($lines, self::M, 520, $size, 'Bold', self::WHITE, 1.18);
+        $y = $this->titleBlock($lines, self::M, 520, $size, 1.18);
         $txt = array_slice($this->wrap((string) ($d['texto'] ?? ''), 30, 'Regular', self::W - 2 * self::M), 0, 5);
-        $this->paragraph($txt, self::M, $y + 34, 30, 'Regular', self::SUB, 1.45);
+        $this->paragraph($txt, self::M, $y + 34, 30, 'Regular', $this->p['sub'], 1.45);
         $icon = in_array($d['icone'] ?? '', self::ICONS, true) ? $d['icone'] : 'calendario';
         $x0 = self::W - self::M - 330; $y0 = 1350 - 140 - 330;
         $this->card($x0, $y0, $x0 + 330, $y0 + 330);
@@ -233,7 +240,7 @@ class SocialArtService
 
     private function iconPessoas(float $cx, float $cy): void
     {
-        foreach ([[-80, 10, self::STEP], [80, 10, self::STEP], [0, -14, self::NAVY]] as [$dx, $dy, $c]) {
+        foreach ([[-80, 10, $this->p['step']], [80, 10, $this->p['step']], [0, -14, $this->p['navy']]] as [$dx, $dy, $c]) {
             $this->circle($cx + $dx, $cy - 52 + $dy, 34, $c);
             $this->rrect($cx + $dx - 52, $cy - 6 + $dy, $cx + $dx + 52, $cy + 100 + $dy, 44, $c);
         }
@@ -241,41 +248,41 @@ class SocialArtService
 
     private function iconCoracao(float $cx, float $cy): void
     {
-        $this->circle($cx - 46, $cy - 30, 56, self::STEP);
-        $this->circle($cx + 46, $cy - 30, 56, self::STEP);
-        $this->poly([[$cx - 100, $cy - 6], [$cx + 100, $cy - 6], [$cx, $cy + 96]], self::STEP);
+        $this->circle($cx - 46, $cy - 30, 56, $this->p['step']);
+        $this->circle($cx + 46, $cy - 30, 56, $this->p['step']);
+        $this->poly([[$cx - 100, $cy - 6], [$cx + 100, $cy - 6], [$cx, $cy + 96]], $this->p['step']);
         $this->circle($cx - 54, $cy - 44, 14, [150, 195, 252]);
     }
 
     private function iconCalendario(float $cx, float $cy): void
     {
-        $this->rrect($cx - 100, $cy - 80, $cx + 100, $cy + 100, 22, self::PALE2);
-        $this->rrect($cx - 100, $cy - 80, $cx + 100, $cy - 30, 22, self::STEP);
-        $this->rect($cx - 100, $cy - 50, $cx + 100, $cy - 30, self::STEP);
-        foreach ([-56, 56] as $dx) $this->rrect($cx + $dx - 9, $cy - 104, $cx + $dx + 9, $cy - 60, 9, self::NAVY);
+        $this->rrect($cx - 100, $cy - 80, $cx + 100, $cy + 100, 22, $this->p['pale2']);
+        $this->rrect($cx - 100, $cy - 80, $cx + 100, $cy - 30, 22, $this->p['step']);
+        $this->rect($cx - 100, $cy - 50, $cx + 100, $cy - 30, $this->p['step']);
+        foreach ([-56, 56] as $dx) $this->rrect($cx + $dx - 9, $cy - 104, $cx + $dx + 9, $cy - 60, 9, $this->p['navy']);
         for ($r = 0; $r < 3; $r++) for ($c = 0; $c < 4; $c++) {
             $x = $cx - 66 + $c * 44; $y = $cy - 2 + $r * 34;
-            $this->rrect($x - 13, $y - 11, $x + 13, $y + 11, 5, ($r === 1 && $c === 2) ? self::NAVY : self::WHITE);
+            $this->rrect($x - 13, $y - 11, $x + 13, $y + 11, 5, ($r === 1 && $c === 2) ? $this->p['navy'] : $this->p['on']);
         }
     }
 
     private function iconDocumento(float $cx, float $cy): void
     {
-        $this->rrect($cx - 80, $cy - 100, $cx + 80, $cy + 100, 18, self::WHITE);
-        $this->rrect($cx - 80, $cy - 100, $cx + 80, $cy + 100, 18, self::PALE2);
-        $this->rrect($cx - 72, $cy - 92, $cx + 72, $cy + 92, 14, self::WHITE);
-        foreach ([-56, -24, 8] as $i => $dy) $this->rrect($cx - 50, $cy + $dy - 7, $cx + ($i === 2 ? 20 : 50), $cy + $dy + 7, 7, self::PALE2);
-        $this->circle($cx + 44, $cy + 58, 36, self::GREEN);
-        $this->line($cx + 28, $cy + 58, $cx + 40, $cy + 70, 9, self::WHITE);
-        $this->line($cx + 40, $cy + 70, $cx + 62, $cy + 44, 9, self::WHITE);
+        $this->rrect($cx - 80, $cy - 100, $cx + 80, $cy + 100, 18, $this->p['on']);
+        $this->rrect($cx - 80, $cy - 100, $cx + 80, $cy + 100, 18, $this->p['pale2']);
+        $this->rrect($cx - 72, $cy - 92, $cx + 72, $cy + 92, 14, $this->p['on']);
+        foreach ([-56, -24, 8] as $i => $dy) $this->rrect($cx - 50, $cy + $dy - 7, $cx + ($i === 2 ? 20 : 50), $cy + $dy + 7, 7, $this->p['pale2']);
+        $this->circle($cx + 44, $cy + 58, 36, $this->p['green']);
+        $this->line($cx + 28, $cy + 58, $cx + 40, $cy + 70, 9, $this->p['on']);
+        $this->line($cx + 40, $cy + 70, $cx + 62, $cy + 44, 9, $this->p['on']);
     }
 
     private function iconGrafico(float $cx, float $cy): void
     {
         foreach ([[-78, 60], [-26, 110], [26, 80], [78, 160]] as $i => [$dx, $h]) {
-            $this->rrect($cx + $dx - 20, $cy + 90 - $h, $cx + $dx + 20, $cy + 90, 10, $i === 3 ? self::NAVY : self::STEP);
+            $this->rrect($cx + $dx - 20, $cy + 90 - $h, $cx + $dx + 20, $cy + 90, 10, $i === 3 ? $this->p['navy'] : $this->p['step']);
         }
-        $this->rrect($cx - 110, $cy + 92, $cx + 110, $cy + 100, 4, self::PALE2);
+        $this->rrect($cx - 110, $cy + 92, $cx + 110, $cy + 100, 4, $this->p['pale2']);
     }
 
     // ------------------------------------------------------------------ moldura
@@ -285,7 +292,7 @@ class SocialArtService
         $this->im = imagecreatetruecolor(self::W * self::S, self::H * self::S);
         imagealphablending($this->im, true);
         $this->colors = [];
-        $this->rect(0, 0, self::W, self::H, self::BG);
+        $this->rect(0, 0, self::W, self::H, $this->p['bg']);
         $draw();
         $out = imagecreatetruecolor(self::W, self::H);
         imagecopyresampled($out, $this->im, 0, 0, 0, 0, self::W, self::H, self::W * self::S, self::H * self::S);
@@ -299,12 +306,12 @@ class SocialArtService
 
     private function frame(string $categoria): void
     {
-        $this->rect(self::M, 0, self::M + 80, 10, self::ACCENT);
+        $this->rect(self::M, 0, self::M + 80, 10, $this->p['accent']);
         $cat = mb_strtoupper(trim($categoria));
         if ($cat !== '') {
-            $this->spaced($this->cutTo($cat, 21, 'SemiBold', self::W - 2 * self::M - 120), self::M, 122, 21, 'SemiBold', self::ACCENT, 5);
+            $this->spaced($this->cutTo($cat, 21, 'SemiBold', self::W - 2 * self::M - 120), self::M, 122, 21, 'SemiBold', $this->p['accent'], 5);
         }
-        $this->text('vivensi.app.br', self::M, self::H - 70, 22, 'SemiBold', self::ACCENT);
+        $this->text('vivensi.app.br', self::M, self::H - 70, 22, 'SemiBold', $this->p['accent']);
     }
 
     private function swipe(int $total, int $page): void
@@ -313,22 +320,22 @@ class SocialArtService
         $label = 'arraste para o lado';
         $w = $this->width($label, 22, 'SemiBold');
         $x = self::W - self::M - 56 - $w - 70;
-        $this->text($label, $x, self::H - 70, 22, 'SemiBold', self::SUB);
+        $this->text($label, $x, self::H - 70, 22, 'SemiBold', $this->p['sub']);
         $ax = $x + $w + 16; $ay = self::H - 78;
-        $this->line($ax, $ay, $ax + 34, $ay, 5, self::SUB);
-        $this->line($ax + 22, $ay - 11, $ax + 34, $ay, 5, self::SUB);
-        $this->line($ax + 22, $ay + 11, $ax + 34, $ay, 5, self::SUB);
+        $this->line($ax, $ay, $ax + 34, $ay, 5, $this->p['sub']);
+        $this->line($ax + 22, $ay - 11, $ax + 34, $ay, 5, $this->p['sub']);
+        $this->line($ax + 22, $ay + 11, $ax + 34, $ay, 5, $this->p['sub']);
     }
 
     private function pageNo(int $total, int $page): void
     {
-        $this->text($page . '/' . $total, self::W - self::M, self::H - 70, 22, 'SemiBold', self::ACCENT, 'r');
+        $this->text($page . '/' . $total, self::W - self::M, self::H - 70, 22, 'SemiBold', $this->p['accent'], 'r');
     }
 
     private function card(float $x0, float $y0, float $x1, float $y1): void
     {
-        $this->rrect($x0 + 14, $y0 + 16, $x1 + 14, $y1 + 16, 30, self::SHADOW);
-        $this->rrect($x0, $y0, $x1, $y1, 30, self::PALE);
+        $this->rrect($x0 + 14, $y0 + 16, $x1 + 14, $y1 + 16, 30, $this->p['shadow']);
+        $this->rrect($x0, $y0, $x1, $y1, 30, $this->p['pale']);
     }
 
     // ------------------------------------------------------------------ texto
@@ -354,6 +361,27 @@ class SocialArtService
             $this->text($ln, $x, $y - $lh * 0.24, $size, $w, $c);
         }
         return $y;
+    }
+
+    /** Título principal (Bold, cor de título). No visual "claro" ganha a bolinha azul no fim. */
+    private function titleBlock(array $lines, float $x, float $y, float $size, float $lead): float
+    {
+        $dot = !empty($this->p['ponto']) && $lines && !preg_match('/[?!…:]\s*$/u', (string) end($lines));
+        if ($dot) {
+            $lines[count($lines) - 1] = rtrim((string) end($lines), ' .'); // o ponto final vira a bolinha
+        }
+        $end = $this->paragraph($lines, $x, $y, $size, 'Bold', $this->p['title'], $lead);
+        if ($dot) {
+            $last = (string) end($lines);
+            $lh = $size * $lead;
+            $base = $end - $lh * 0.24;
+            $r = $size * 0.11;
+            $cx = $x + $this->width($last, $size, 'Bold') + $r * 1.5;
+            if ($cx + $r <= self::W - 40) {
+                $this->circle($cx, $base - $r, $r, $this->p['step']);
+            }
+        }
+        return $end;
     }
 
     private function ellipsis(array $lines, bool $cut): array

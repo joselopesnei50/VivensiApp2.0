@@ -186,6 +186,10 @@ class Kernel extends ConsoleKernel
         // sozinho: sempre is_published=false pra revisão do super admin.
         // Redes sociais (Super Admin): gera os posts que faltam na pauta dos
         // próximos dias. NUNCA publica sozinho: ficam aguardando aprovação.
+        // Gerações com IA paradas há muito tempo (trabalhador interrompido)
+        // viram "erro" com botão "Tentar de novo", em vez de "gerando" para sempre.
+        $schedule->command('ia:destravar')->everyTenMinutes()->withoutOverlapping();
+
         $schedule->command('social:auto-plan')
                  ->dailyAt('06:40')
                  ->withoutOverlapping()

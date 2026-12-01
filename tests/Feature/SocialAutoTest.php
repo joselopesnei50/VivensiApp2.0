@@ -138,7 +138,7 @@ it('o job escreve, revisa, desenha e deixa o post aguardando aprovação', funct
     $post = app(SocialAutoPlanner::class)->createOne('dica', now()->addDay()->setTime(12, 0));
     ($this->ai)($this->dica, array_merge($this->dica, ['titulo' => '5 passos para planejar o ano', 'conferir' => ['Confira as datas']]));
 
-    (new GenerateAutoSocialPostJob($post->id))->handle(app(SocialPostGeneratorService::class), new SocialArtService());
+    (new GenerateAutoSocialPostJob($post->id))->handle(app(SocialPostGeneratorService::class), app(\App\Services\Social\SocialArtStore::class));
     $post->refresh();
 
     expect($post->status)->toBe('pending_approval')
@@ -158,7 +158,7 @@ it('se a revisão vier quebrada, fica a primeira versão e pede conferência', f
     $post = app(SocialAutoPlanner::class)->createOne('dica', now()->addDay());
     ($this->ai)($this->dica, null);
 
-    (new GenerateAutoSocialPostJob($post->id))->handle(app(SocialPostGeneratorService::class), new SocialArtService());
+    (new GenerateAutoSocialPostJob($post->id))->handle(app(SocialPostGeneratorService::class), app(\App\Services\Social\SocialArtStore::class));
     $post->refresh();
     expect($post->status)->toBe('pending_approval')
         ->and($post->ai_meta['art']['titulo'])->toBe('5 passos para planejar 2027')
@@ -287,4 +287,125 @@ it('"Gerar um post" funciona mesmo antes de salvar a configuração', function (
     expect($post->status)->toBe('generating')->and($post->ai_meta['theme_label'])->toBe('assembleia anual')
         ->and($post->tenant_id)->toBe($this->tenant->id);
     Queue::assertPushed(GenerateAutoSocialPostJob::class, 1);
+});
+
+it('a geração vai para a fila "ai" (a "default" interrompe tarefa longa)', function () {
+    Queue::fake();
+    ($this->cfg)();
+    app(SocialAutoPlanner::class)->createOne('dica', now()->addDay());
+    Queue::assertPushedOn('ai', GenerateAutoSocialPostJob::class);
+    expect((new GenerateAutoSocialPostJob(1))->timeout)->toBeLessThan(300);
+
+    \App\Jobs\GenerateBlogPostJob::dispatch(1, 'tema');
+    Queue::assertPushedOn('ai', \App\Jobs\GenerateBlogPostJob::class);
+});
+
+it('ia:destravar libera post parado em "gerando" e não mexe no que acabou de começar', function () {
+    Queue::fake();
+    ($this->cfg)();
+    $velho = app(SocialAutoPlanner::class)->createOne('dica', now()->addDay());
+    $novo = app(SocialAutoPlanner::class)->createOne('frase', now()->addDays(2));
+    ScheduledPost::withoutGlobalScopes()->whereKey($velho->id)->update(['updated_at' => now()->subMinutes(20)]);
+    $blogVelho = \App\Models\Post::create(['title' => 'A', 'slug' => 'a', 'content' => '', 'is_published' => false, 'ai_status' => 'gerando']);
+    \App\Models\Post::whereKey($blogVelho->id)->update(['updated_at' => now()->subMinutes(30)]);
+    $blogNovo = \App\Models\Post::create(['title' => 'B', 'slug' => 'b', 'content' => '', 'is_published' => false, 'ai_status' => 'gerando']);
+
+    $this->artisan('ia:destravar')->assertSuccessful();
+
+    expect($velho->fresh()->status)->toBe('gen_error')->and($velho->fresh()->error_message)->toContain('Tentar de novo')
+        ->and($novo->fresh()->status)->toBe('generating')
+        ->and($blogVelho->fresh()->ai_status)->toBe('erro')
+        ->and($blogNovo->fresh()->ai_status)->toBe('gerando');
+});
+
+it('publicar: reserva o post, não publica duas vezes e não repete a rede que já recebeu', function () {
+    $mk = fn () => ScheduledPost::withoutGlobalScopes()->create([
+        'tenant_id' => $this->tenant->id, 'social_account_id' => $this->account->id, 'user_id' => $this->admin->id,
+        'platform' => 'both', 'format' => 'feed', 'caption' => 'Oi', 'media_type' => 'image',
+        'media_url' => 'https://cdn.test/1.jpg', 'scheduled_at' => now()->subMinute(), 'status' => 'scheduled',
+    ]);
+
+    // Facebook sai, Instagram falha → falhou, mas guarda o id do Facebook
+    Http::fake([
+        '*/photos'            => Http::response(['id' => 'f1']),
+        '*/feed'              => Http::response(['id' => 'pg1_1']),
+        '*/ig1/media'         => Http::sequence()->push(['error' => ['message' => 'falhou', 'code' => 9004]], 400)->push(['id' => 'c1']),
+        '*/ig1/media_publish' => Http::response(['id' => 'ig_9']),
+        'graph.facebook.com/*/c1*' => Http::response(['status_code' => 'FINISHED']),
+    ]);
+    $post = $mk();
+    (new \App\Jobs\PublishScheduledPostJob($post->id))->handle(app(MetaSocialPublisherService::class));
+    $post->refresh();
+    expect($post->status)->toBe('failed')->and($post->facebook_post_id)->toBe('pg1_1');
+
+    // job repetido para um post que já não está "scheduled" não faz nada
+    $sent = count(Http::recorded());
+    (new \App\Jobs\PublishScheduledPostJob($post->id))->handle(app(MetaSocialPublisherService::class));
+    expect(count(Http::recorded()))->toBe($sent);
+
+    // nova tentativa: só o Instagram
+    $post->update(['status' => 'scheduled']);
+    (new \App\Jobs\PublishScheduledPostJob($post->id))->handle(app(MetaSocialPublisherService::class));
+    $post->refresh();
+    expect($post->status)->toBe('published')->and($post->error_message)->toBeNull()->and($post->instagram_post_id)->toBe('ig_9');
+    $after = collect(Http::recorded())->slice($sent)->map(fn ($pair) => $pair[0]->url());
+    expect($after->filter(fn ($u) => str_contains($u, '/photos') || str_contains($u, '/feed'))->all())->toBe([]);
+});
+
+it('publicação interrompida vira falha com aviso e pode tentar de novo pela tela', function () {
+    Queue::fake();
+    session(['2fa_verified' => true]);
+    ($this->cfg)();
+    $post = app(SocialAutoPlanner::class)->createOne('dica', now()->addDay());
+    $post->update(['status' => 'publishing', 'facebook_post_id' => 'pg1_7']);
+    ScheduledPost::withoutGlobalScopes()->whereKey($post->id)->update(['updated_at' => now()->subMinutes(20)]);
+
+    $this->artisan('ia:destravar')->assertSuccessful();
+    expect($post->fresh()->status)->toBe('failed')->and($post->fresh()->error_message)->toContain('Confira');
+
+    (new \App\Jobs\PublishScheduledPostJob($post->id))->failed(new RuntimeException('x')); // não mexe em quem não está "publishing"
+    expect($post->fresh()->status)->toBe('failed');
+
+    $this->actingAs($this->admin)->post("/admin/redes-automaticas/{$post->id}/publicar-de-novo")
+        ->assertSessionHas('success', fn ($m) => str_contains($m, 'Já saiu no Facebook'));
+    expect($post->fresh()->status)->toBe('scheduled')->and($post->fresh()->facebook_post_id)->toBe('pg1_7');
+});
+
+it('desenha os 3 visuais e "Trocar visual" redesenha sem chamar a IA', function () {
+    $art = new SocialArtService();
+    foreach (array_keys(SocialArtService::STYLES) as $v) {
+        $jpg = $art->render('dica', $this->dica, $v)[0];
+        expect(getimagesizefromstring($jpg)[0])->toBe(1080);
+    }
+    // cores diferentes de verdade (pixel do fundo)
+    $px = fn ($v) => imagecolorat(imagecreatefromstring($art->render('frase', ['frase' => 'Teste.'], $v)[0]), 5, 600);
+    expect(count(array_unique([$px('azul'), $px('claro'), $px('indigo')])))->toBe(3);
+
+    Queue::fake();
+    ($this->cfg)(['visual' => 'claro']);
+    session(['2fa_verified' => true]);
+    $post = app(SocialAutoPlanner::class)->createOne('dica', now()->addDay());
+    expect($post->ai_meta['visual'])->toBe('claro');
+
+    // simula o post já gerado
+    app()->instance(DeepSeekService::class, Mockery::mock(DeepSeekService::class)); // não pode ser chamado
+    $store = app(\App\Services\Social\SocialArtStore::class);
+    $out = $store->store($post, 'dica', ['categoria' => 'X', 'titulo' => 'Título', 'subtitulo' => '', 'itens' => ['a', 'b']], 'claro');
+    $post->update(['status' => 'pending_approval', 'caption' => 'L', 'media_items' => $out['items'], 'media_url' => $out['items'][0]['url'],
+        'ai_meta' => $post->ai_meta + ['art' => ['categoria' => 'X', 'titulo' => 'Título', 'subtitulo' => '', 'itens' => ['a', 'b']], 'files' => $out['files']]]);
+    $old = $out['files'][0];
+
+    $this->actingAs($this->admin)->post("/admin/redes-automaticas/{$post->id}/visual", ['visual' => 'indigo', 'caption' => 'Legenda nova'])->assertRedirect();
+    $post->refresh();
+    expect($post->ai_meta['visual'])->toBe('indigo')->and($post->caption)->toBe('Legenda nova')->and($post->status)->toBe('pending_approval');
+    Storage::disk('public')->assertMissing($old);
+    Storage::disk('public')->assertExists($post->ai_meta['files'][0]);
+});
+
+it('"alternar" gira o visual a cada post', function () {
+    Queue::fake();
+    ($this->cfg)(['visual' => 'alternar']);
+    $p = app(SocialAutoPlanner::class);
+    $v = collect(range(1, 4))->map(fn ($i) => $p->createOne('frase', now()->addDays($i))->ai_meta['visual'])->all();
+    expect($v)->toBe(['azul', 'claro', 'indigo', 'azul']);
 });

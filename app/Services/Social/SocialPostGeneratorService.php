@@ -14,7 +14,7 @@ use RuntimeException;
 class SocialPostGeneratorService
 {
     public const MODEL = 'deepseek-v4-pro';
-    private const TIMEOUT = 180;
+    private const TIMEOUT = 140; // 2 chamadas: cabe no limite de 295 s do job
 
     /** Assuntos dos posts (o planejador escolhe um que não saiu há tempo). */
     public const PILLARS = [

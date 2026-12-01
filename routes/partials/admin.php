@@ -163,7 +163,9 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('/redes-automaticas/avulso', [App\Http\Controllers\Admin\SocialAutoController::class, 'createOne'])->name('admin.social-auto.create')->middleware('throttle:10,1');
         Route::post('/redes-automaticas/{post}/aprovar', [App\Http\Controllers\Admin\SocialAutoController::class, 'approve'])->whereNumber('post')->name('admin.social-auto.approve');
         Route::post('/redes-automaticas/{post}/nova-versao', [App\Http\Controllers\Admin\SocialAutoController::class, 'regenerate'])->whereNumber('post')->name('admin.social-auto.regenerate')->middleware('throttle:10,1');
+        Route::post('/redes-automaticas/{post}/visual', [App\Http\Controllers\Admin\SocialAutoController::class, 'restyle'])->whereNumber('post')->name('admin.social-auto.restyle')->middleware('throttle:20,1');
         Route::post('/redes-automaticas/{post}/desaprovar', [App\Http\Controllers\Admin\SocialAutoController::class, 'unapprove'])->whereNumber('post')->name('admin.social-auto.unapprove');
+        Route::post('/redes-automaticas/{post}/publicar-de-novo', [App\Http\Controllers\Admin\SocialAutoController::class, 'republish'])->whereNumber('post')->name('admin.social-auto.republish');
         Route::post('/redes-automaticas/{post}/descartar', [App\Http\Controllers\Admin\SocialAutoController::class, 'discard'])->whereNumber('post')->name('admin.social-auto.discard');
 
         // CMS Páginas
