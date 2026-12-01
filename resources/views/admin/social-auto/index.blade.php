@@ -51,9 +51,7 @@
     </div>
 </div>
 
-@foreach(['success' => 'success', 'error' => 'danger'] as $k => $cls)
-    @if(session($k))<div class="alert alert-{{ $cls }} rounded-3">{{ session($k) }}</div>@endif
-@endforeach
+{{-- avisos de sucesso/erro já aparecem no topo pelo layout --}}
 @if($errors->any())
     <div class="alert alert-danger rounded-3">{{ $errors->first() }}</div>
 @endif
