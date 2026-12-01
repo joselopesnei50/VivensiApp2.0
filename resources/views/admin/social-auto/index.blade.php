@@ -32,9 +32,20 @@
     .sa-row img{width:44px;height:55px;object-fit:cover;border-radius:6px;flex-shrink:0}
     .sa-gen{display:flex;align-items:center;gap:14px;padding:18px;border:1px dashed rgba(79,70,229,.35);border-radius:14px;background:rgba(79,70,229,.04)}
     .sa-slot td{vertical-align:middle}
+    /* nesta tela os botões secundários precisam parecer botão (o tema do painel tira a borda) */
+    .sa-page .btn-outline-primary,.sa-page .btn-outline-secondary,.sa-page .btn-outline-danger{border:1.5px solid !important;background:var(--ds-surface,#fff) !important;padding:.5rem 1rem}
+    .sa-page .btn-sm{padding:.3rem .75rem}
+    .sa-page .btn-outline-primary{border-color:#a5b4fc !important;color:#4338ca !important}
+    .sa-page .btn-outline-primary:hover{background:rgba(79,70,229,.08) !important}
+    .sa-page .btn-outline-secondary{border-color:#cbd5e1 !important;color:#334155 !important}
+    .sa-page .btn-outline-secondary:hover{background:rgba(148,163,184,.12) !important}
+    .sa-page .btn-outline-danger{border-color:#fca5a5 !important;color:#b91c1c !important}
+    .sa-page .btn-outline-danger:hover{background:rgba(239,68,68,.08) !important}
+    [data-theme="dark"] .sa-page .btn-outline-primary{color:#c7d2fe !important}[data-theme="dark"] .sa-page .btn-outline-secondary{color:#e2e8f0 !important}[data-theme="dark"] .sa-page .btn-outline-danger{color:#fca5a5 !important}
     [data-theme="dark"] .sa-chip.ok{color:#6ee7b7}[data-theme="dark"] .sa-type{color:#c7d2fe}[data-theme="dark"] .sa-check{color:#fcd34d}
 </style>
 
+<div class="sa-page">
 <div class="d-flex align-items-start gap-3 mb-4 flex-wrap sa-head">
     <div class="flex-1">
         <small>Admin / Redes sociais</small>
@@ -43,29 +54,42 @@
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap" style="margin-top:4px;">
         <a href="{{ route('social.posts.index') }}" class="btn btn-outline-secondary fw-bold rounded-3"><i class="fas fa-calendar-days me-1"></i> Agenda</a>
-        <button type="button" class="btn btn-outline-primary fw-bold rounded-3" data-bs-toggle="modal" data-bs-target="#saOneModal"><i class="fas fa-plus me-1"></i> Gerar um post</button>
+        <a href="#gerar-um-post" class="btn btn-outline-primary fw-bold rounded-3" onclick="document.getElementById('gerar-um-post').open = true"><i class="fas fa-plus me-1"></i> Gerar um post</a>
         <form method="POST" action="{{ route('admin.social-auto.plan') }}" class="m-0">
             @csrf
-            <button class="btn btn-primary fw-bold rounded-3" @disabled(!$cfg['enabled'])><i class="fas fa-wand-magic-sparkles me-1"></i> Gerar pauta agora</button>
+            <button class="btn btn-primary fw-bold rounded-3" title="Cria agora os posts que faltam nos próximos {{ $cfg['horizon'] }} dias"><i class="fas fa-wand-magic-sparkles me-1"></i> Gerar pauta agora</button>
         </form>
     </div>
 </div>
 
-@foreach(['success' => 'success', 'error' => 'danger'] as $k => $cls)
-    @if(session($k))<div class="alert alert-{{ $cls }} rounded-3">{{ session($k) }}</div>@endif
-@endforeach
+{{-- avisos de sucesso/erro já aparecem no topo pelo layout --}}
 @if($errors->any())
     <div class="alert alert-danger rounded-3">{{ $errors->first() }}</div>
 @endif
 
 {{-- Situação --}}
 <div class="sa-card mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3 pb-3" style="border-bottom:1px solid var(--ds-border-light,#f1f5f9)">
+        <div>
+            @if($cfg['enabled'])
+                <div class="fw-800" style="font-size:1.05rem"><i class="fas fa-circle-check me-1" style="color:#10b981"></i> Posts automáticos ligados</div>
+                <div class="text-muted small">Todo dia às 6h40 a IA cria os posts que faltam para os próximos {{ $cfg['horizon'] }} dias. Nada sai sem a sua aprovação.</div>
+            @else
+                <div class="fw-800" style="font-size:1.05rem"><i class="fas fa-circle-pause me-1" style="color:#94a3b8"></i> Posts automáticos desligados</div>
+                <div class="text-muted small">Ligue para a IA criar os posts da pauta todo dia. Mesmo desligado, você pode usar "Gerar um post".</div>
+            @endif
+        </div>
+        <form method="POST" action="{{ route('admin.social-auto.toggle') }}" class="m-0">
+            @csrf
+            <input type="hidden" name="enabled" value="{{ $cfg['enabled'] ? 0 : 1 }}">
+            @if($cfg['enabled'])
+                <button class="btn btn-outline-secondary fw-bold rounded-3 px-4"><i class="fas fa-power-off me-1"></i> Desligar</button>
+            @else
+                <button class="btn btn-success fw-bold rounded-3 px-4 py-2"><i class="fas fa-power-off me-1"></i> Ligar posts automáticos</button>
+            @endif
+        </form>
+    </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
-        @if($cfg['enabled'])
-            <span class="sa-chip ok"><i class="fas fa-circle" style="font-size:.5rem"></i> Ligado</span>
-        @else
-            <span class="sa-chip off"><i class="fas fa-circle" style="font-size:.5rem"></i> Desligado</span>
-        @endif
         @if($mainAccount)
             <span class="sa-chip"><i class="fab fa-facebook" style="color:#1877f2"></i> {{ $mainAccount->page_name }}</span>
             @if($mainAccount->instagram_username)<span class="sa-chip"><i class="fab fa-instagram" style="color:#e1306c"></i> {{ '@' . $mainAccount->instagram_username }}</span>@endif
@@ -176,7 +200,7 @@
 @empty
     <div class="sa-card mb-3 text-muted">
         Nenhum post esperando aprovação.
-        @if($cfg['enabled']) A próxima pauta é gerada todo dia de manhã, ou clique em "Gerar pauta agora". @else Ligue os posts automáticos na configuração abaixo. @endif
+        @if($cfg['enabled']) A próxima pauta é gerada todo dia de manhã, ou clique em "Gerar pauta agora". @else Clique em "Ligar posts automáticos" lá em cima, ou use "Gerar um post" para testar. @endif
     </div>
 @endforelse
 
@@ -220,17 +244,36 @@
     </div>
 </div>
 
+{{-- Gerar um post avulso (formulário na própria página, sem janela) --}}
+<details class="sa-card mt-4" id="gerar-um-post" @if($errors->has('type') || $errors->has('tema') || old('tema')) open @endif>
+    <summary class="fw-800" style="cursor:pointer;font-size:1.1rem;list-style:none"><i class="fas fa-plus-circle me-2" style="color:#6366f1"></i>Gerar um post agora <span class="text-muted fw-normal small">(clique para abrir)</span></summary>
+    <form method="POST" action="{{ route('admin.social-auto.create') }}" class="mt-3" style="max-width:860px">
+        @csrf
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label fw-bold small" for="one-type">Tipo</label>
+                <select class="form-select" id="one-type" name="type">@foreach($types as $k => $lbl)<option value="{{ $k }}" @selected(old('type') === $k)>{{ $lbl }}</option>@endforeach</select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-bold small" for="one-when">Publicar em</label>
+                <input type="datetime-local" class="form-control" id="one-when" name="scheduled_at" required value="{{ old('scheduled_at', now()->addDay()->setTime(9, 0)->format('Y-m-d\TH:i')) }}">
+            </div>
+            <div class="col-md-12">
+                <label class="form-label fw-bold small" for="one-tema">Assunto <span class="text-muted fw-normal">(opcional)</span></label>
+                <input type="text" class="form-control" id="one-tema" name="tema" maxlength="140" placeholder="Ex.: como organizar a assembleia anual" value="{{ old('tema') }}">
+                <div class="form-text">Em branco, a IA escolhe um assunto que não saiu recentemente. Para "Data do terceiro setor", escolha o dia da data.</div>
+            </div>
+        </div>
+        <button class="btn btn-primary fw-bold rounded-3 mt-3"><i class="fas fa-wand-magic-sparkles me-1"></i> Gerar este post</button>
+        <span class="text-muted small ms-2">Fica pronto em 1 a 3 minutos e aparece em "Aguardando aprovação".</span>
+    </form>
+</details>
+
 {{-- Configuração --}}
 <div class="sa-card mt-4" id="config">
     <h5 class="fw-800 mb-3"><i class="fas fa-sliders me-2" style="color:#6366f1"></i>Configuração da pauta</h5>
     <form method="POST" action="{{ route('admin.social-auto.config') }}">
         @csrf
-        <div class="form-check form-switch mb-3">
-            <input class="form-check-input" type="checkbox" role="switch" id="cfg-enabled" name="enabled" value="1" @checked($cfg['enabled'])>
-            <label class="form-check-label fw-bold" for="cfg-enabled">Criar posts automaticamente</label>
-            <div class="form-text">Todo dia às 6h40 a IA cria os posts que faltam para os próximos dias. Eles ficam aqui esperando a sua aprovação.</div>
-        </div>
-
         <label class="form-label fw-bold">Dias, horários e tipo de post</label>
         <table class="table table-sm sa-slot mb-2" style="max-width:640px">
             <tbody id="sa-slots">
@@ -239,7 +282,7 @@
                         <td><select class="form-select form-select-sm" name="slots[{{ $i }}][dow]" aria-label="Dia">@foreach($days as $k => $lbl)<option value="{{ $k }}" @selected((int) $s['dow'] === $k)>{{ $lbl }}</option>@endforeach</select></td>
                         <td style="width:130px"><input type="time" class="form-control form-control-sm" name="slots[{{ $i }}][time]" value="{{ $s['time'] }}" aria-label="Horário"></td>
                         <td><select class="form-select form-select-sm" name="slots[{{ $i }}][type]" aria-label="Tipo">@foreach(['carrossel', 'dica', 'frase'] as $t)<option value="{{ $t }}" @selected($s['type'] === $t)>{{ $types[$t] }}</option>@endforeach</select></td>
-                        <td style="width:44px"><button type="button" class="btn btn-sm btn-light" data-remove-slot aria-label="Remover horário"><i class="fas fa-xmark"></i></button></td>
+                        <td style="width:44px"><button type="button" class="btn btn-sm btn-outline-secondary" data-remove-slot aria-label="Remover horário"><i class="fas fa-xmark"></i></button></td>
                     </tr>
                 @endforeach
             </tbody>
@@ -275,44 +318,14 @@
     </form>
 </div>
 
-{{-- Modal: post avulso --}}
-<div class="modal fade" id="saOneModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content border-0 rounded-4 shadow" method="POST" action="{{ route('admin.social-auto.create') }}">
-            @csrf
-            <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-800"><i class="fas fa-wand-magic-sparkles me-2" style="color:#6366f1"></i>Gerar um post</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3">
-                    <label class="form-label fw-bold small" for="one-type">Tipo</label>
-                    <select class="form-select" id="one-type" name="type">@foreach($types as $k => $lbl)<option value="{{ $k }}">{{ $lbl }}</option>@endforeach</select>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label fw-bold small" for="one-tema">Assunto <span class="text-muted fw-normal">(opcional)</span></label>
-                    <input type="text" class="form-control" id="one-tema" name="tema" maxlength="140" placeholder="Ex.: como organizar a assembleia anual" value="{{ old('tema') }}">
-                    <div class="form-text">Em branco, a IA escolhe um assunto que não saiu recentemente. Para "Data do terceiro setor", escolha o dia da data.</div>
-                </div>
-                <div class="mb-2">
-                    <label class="form-label fw-bold small" for="one-when">Publicar em</label>
-                    <input type="datetime-local" class="form-control" id="one-when" name="scheduled_at" required value="{{ old('scheduled_at', now()->addDay()->setTime(9, 0)->format('Y-m-d\TH:i')) }}">
-                </div>
-            </div>
-            <div class="modal-footer border-0 pt-0">
-                <button type="button" class="btn btn-light rounded-3" data-bs-dismiss="modal">Cancelar</button>
-                <button class="btn btn-primary fw-bold rounded-3"><i class="fas fa-wand-magic-sparkles me-1"></i> Gerar</button>
-            </div>
-        </form>
-    </div>
-</div>
+</div>{{-- /.sa-page --}}
 
 <template id="sa-slot-tpl">
     <tr>
         <td><select class="form-select form-select-sm" data-n="dow" aria-label="Dia">@foreach($days as $k => $lbl)<option value="{{ $k }}">{{ $lbl }}</option>@endforeach</select></td>
         <td style="width:130px"><input type="time" class="form-control form-control-sm" data-n="time" value="12:00" aria-label="Horário"></td>
         <td><select class="form-select form-select-sm" data-n="type" aria-label="Tipo">@foreach(['carrossel', 'dica', 'frase'] as $t)<option value="{{ $t }}">{{ $types[$t] }}</option>@endforeach</select></td>
-        <td style="width:44px"><button type="button" class="btn btn-sm btn-light" data-remove-slot aria-label="Remover horário"><i class="fas fa-xmark"></i></button></td>
+        <td style="width:44px"><button type="button" class="btn btn-sm btn-outline-secondary" data-remove-slot aria-label="Remover horário"><i class="fas fa-xmark"></i></button></td>
     </tr>
 </template>
 
@@ -353,7 +366,7 @@
     @if($generating)
     var dirty = false;
     document.querySelectorAll('.sa-dirty textarea, .sa-dirty input').forEach(function (f) { f.addEventListener('input', function () { dirty = true; }); });
-    setInterval(function () { if (!dirty && !document.querySelector('.modal.show')) location.reload(); }, 20000);
+    setInterval(function () { if (!dirty && !(document.getElementById('gerar-um-post') || {}).open) location.reload(); }, 20000);
     @endif
 })();
 </script>

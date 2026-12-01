@@ -60,7 +60,6 @@ class SocialAutoController extends Controller
     public function saveConfig(Request $request)
     {
         $data = $request->validate([
-            'enabled'      => 'nullable|boolean',
             'dates'        => 'nullable|boolean',
             'blog'         => 'nullable|boolean',
             'platform'     => 'required|in:both,instagram,facebook',
@@ -84,7 +83,6 @@ class SocialAutoController extends Controller
         }
 
         SocialAutoConfig::save([
-            'enabled'    => (bool) ($data['enabled'] ?? false),
             'dates'      => (bool) ($data['dates'] ?? false),
             'blog'       => (bool) ($data['blog'] ?? false),
             'platform'   => $data['platform'],
@@ -98,10 +96,29 @@ class SocialAutoController extends Controller
         return back()->with('success', 'Configuração salva.');
     }
 
+    /** Botão Ligar/Desligar (o resto da configuração continua como está). */
+    public function toggle(Request $request)
+    {
+        $on = $request->boolean('enabled');
+        $user = auth()->user();
+        if ($on && !$user->tenant_id) {
+            return back()->with('error', 'Seu usuário não está ligado a uma organização; não é possível usar as contas Meta.');
+        }
+        $cfg = SocialAutoConfig::get();
+        SocialAutoConfig::save([
+            'enabled'   => $on,
+            'tenant_id' => $cfg['tenant_id'] ?: (int) $user->tenant_id,
+            'user_id'   => $cfg['user_id'] ?: (int) $user->id,
+        ]);
+        return back()->with('success', $on
+            ? 'Posts automáticos ligados. Clique em "Gerar pauta agora" para criar os primeiros, ou espere a pauta de amanhã às 6h40.'
+            : 'Posts automáticos desligados. Os posts já aprovados continuam agendados.');
+    }
+
     public function planNow(SocialAutoPlanner $planner)
     {
         if (empty(SocialAutoConfig::get()['enabled'])) {
-            return back()->with('error', 'Ligue os posts automáticos e salve a configuração antes de gerar a pauta.');
+            return back()->with('error', 'Os posts automáticos estão desligados. Clique em "Ligar posts automáticos" no topo da página e depois em "Gerar pauta agora".');
         }
         try {
             $n = $planner->plan();
@@ -121,8 +138,12 @@ class SocialAutoController extends Controller
             'scheduled_at' => 'required|date|after:now',
         ], [], ['type' => 'tipo', 'tema' => 'assunto', 'scheduled_at' => 'data e hora']);
 
-        if (empty(SocialAutoConfig::get()['tenant_id'])) {
-            return back()->with('error', 'Salve a configuração uma vez antes de gerar posts.');
+        $cfg = SocialAutoConfig::get();
+        if (empty($cfg['tenant_id']) || empty($cfg['user_id'])) {
+            if (!auth()->user()->tenant_id) {
+                return back()->with('error', 'Seu usuário não está ligado a uma organização; não é possível usar as contas Meta.');
+            }
+            SocialAutoConfig::save(['tenant_id' => (int) auth()->user()->tenant_id, 'user_id' => (int) auth()->id()]);
         }
         try {
             $planner->createOne($data['type'], Carbon::parse($data['scheduled_at']), $data['tema'] ?? null);
@@ -159,7 +180,16 @@ class SocialAutoController extends Controller
         $p = $this->find($post);
         abort_unless(in_array($p->status, ['pending_approval', 'gen_error'], true), 422, 'Só dá para gerar outra versão de post que ainda não foi aprovado.');
         $p->update(['status' => 'generating', 'error_message' => null]);
-        GenerateAutoSocialPostJob::dispatch($p->id);
+        try {
+            GenerateAutoSocialPostJob::dispatch($p->id);
+        } catch (\Throwable $e) {
+            // fila síncrona (ou falha ao enfileirar): mostra o motivo em vez de uma página de erro
+            $p->refresh();
+            if ($p->status === 'generating') {
+                $p->update(['status' => 'gen_error', 'error_message' => mb_substr('Não foi possível gerar o post: ' . $e->getMessage(), 0, 1000)]);
+            }
+            return back()->with('error', 'Não deu para gerar outra versão: ' . $e->getMessage());
+        }
         return back()->with('success', 'Gerando outra versão. Em 1 a 3 minutos ela aparece aqui.');
     }
 

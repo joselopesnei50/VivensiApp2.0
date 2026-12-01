@@ -250,3 +250,41 @@ it('carrossel no Facebook sobe todas as imagens no mesmo post', function () {
     Http::assertSent(fn ($r) => str_ends_with($r->url(), '/feed') && json_decode($r['attached_media'], true) === [['media_fbid' => 'f1'], ['media_fbid' => 'f2'], ['media_fbid' => 'f3']]);
     expect($post->fresh()->status)->toBe('published');
 });
+
+it('o botão Ligar/Desligar funciona sem precisar salvar a configuração antes', function () {
+    Queue::fake();
+    session(['2fa_verified' => true]);
+    expect(SocialAutoConfig::get()['enabled'])->toBeFalse();
+
+    $this->actingAs($this->admin)->post('/admin/redes-automaticas/pauta')->assertSessionHas('error', fn ($m) => str_contains($m, 'Ligar posts automáticos'));
+
+    $this->actingAs($this->admin)->post('/admin/redes-automaticas/ligar', ['enabled' => 1])->assertSessionHas('success');
+    Cache::flush();
+    $cfg = SocialAutoConfig::get();
+    expect($cfg['enabled'])->toBeTrue()->and($cfg['tenant_id'])->toBe($this->tenant->id)->and($cfg['user_id'])->toBe($this->admin->id);
+
+    $this->actingAs($this->admin)->get('/admin/redes-automaticas')->assertSee('Posts automáticos ligados')->assertSee('Desligar');
+    $this->actingAs($this->admin)->post('/admin/redes-automaticas/pauta')->assertSessionHas('success');
+    Queue::assertPushed(GenerateAutoSocialPostJob::class);
+
+    // salvar a configuração não desliga
+    $this->actingAs($this->admin)->post('/admin/redes-automaticas/config', ['platform' => 'both', 'horizon' => 7, 'slots' => [['dow' => 2, 'time' => '10:00', 'type' => 'dica']]]);
+    Cache::flush();
+    expect(SocialAutoConfig::get()['enabled'])->toBeTrue()->and(SocialAutoConfig::get()['slots'])->toHaveCount(1);
+
+    $this->actingAs($this->admin)->post('/admin/redes-automaticas/ligar', ['enabled' => 0]);
+    Cache::flush();
+    expect(SocialAutoConfig::get()['enabled'])->toBeFalse();
+});
+
+it('"Gerar um post" funciona mesmo antes de salvar a configuração', function () {
+    Queue::fake();
+    session(['2fa_verified' => true]);
+    $this->actingAs($this->admin)->post('/admin/redes-automaticas/avulso', [
+        'type' => 'carrossel', 'tema' => 'assembleia anual', 'scheduled_at' => now()->addDay()->format('Y-m-d\TH:i'),
+    ])->assertSessionHas('success');
+    $post = ScheduledPost::withoutGlobalScopes()->where('origin', 'auto')->first();
+    expect($post->status)->toBe('generating')->and($post->ai_meta['theme_label'])->toBe('assembleia anual')
+        ->and($post->tenant_id)->toBe($this->tenant->id);
+    Queue::assertPushed(GenerateAutoSocialPostJob::class, 1);
+});
