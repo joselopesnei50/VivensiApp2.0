@@ -1,0 +1,307 @@
+<?php
+
+namespace App\Services\Social;
+
+use App\Services\DeepSeekService;
+use RuntimeException;
+
+/**
+ * Escreve posts de Instagram/Facebook da Vivensi em duas etapas com o modelo "pro":
+ *   1. redação: textos da arte (no formato do tipo) + legenda + hashtags;
+ *   2. revisão de editor: corta vícios, confere tamanhos e regras, lista o que conferir.
+ * O resultado nunca é publicado sozinho: entra como "aguardando aprovação".
+ */
+class SocialPostGeneratorService
+{
+    public const MODEL = 'deepseek-v4-pro';
+    private const TIMEOUT = 180;
+
+    /** Assuntos dos posts (o planejador escolhe um que não saiu há tempo). */
+    public const PILLARS = [
+        'planejamento-anual'     => 'Planejamento do ano da organização: metas, calendário e rotina',
+        'metas-indicadores'      => 'Metas e indicadores de projetos sociais',
+        'prestacao-contas'       => 'Prestação de contas sem correria',
+        'financeiro-projetos'    => 'Organização financeira por projeto (termo de fomento, rubricas)',
+        'editais-captacao'       => 'Captação de recursos por editais',
+        'editais-prazos'         => 'Como não perder prazos de editais',
+        'doacao-recorrente'      => 'Doação recorrente e relacionamento com doadores',
+        'agradecer-doadores'     => 'Como agradecer e reter doadores',
+        'voluntariado'           => 'Gestão e engajamento de voluntários',
+        'atendimentos-registro'  => 'Registro de atendimentos e histórico dos beneficiários',
+        'lista-presenca'         => 'Lista de presença e frequência em oficinas e turmas',
+        'impacto-social'         => 'Como mostrar o impacto social com números simples',
+        'transparencia'          => 'Transparência e portal da transparência da organização',
+        'lgpd-beneficiarios'     => 'LGPD e cuidado com os dados dos beneficiários',
+        'mrosc-parcerias'        => 'Parcerias com o poder público pelo MROSC',
+        'conselhos-registro'     => 'Registro no conselho da criança e no conselho da assistência social',
+        'formalizacao'           => 'Formalizar um projeto social como associação',
+        'comunicacao-whatsapp'   => 'Comunicação com doadores e famílias pelo WhatsApp',
+        'redes-sociais-osc'      => 'Redes sociais para organizações: o que postar',
+        'equipe-rotina'          => 'Rotina da equipe e divisão de tarefas na organização',
+        'relatorio-anual'        => 'Relatório anual de atividades',
+        'documentos-em-dia'      => 'Documentos e certidões da organização em dia',
+        'governanca'             => 'Diretoria, assembleia e governança da associação',
+        'emendas-parlamentares'  => 'Emendas parlamentares para organizações sociais',
+    ];
+
+    private const VIVENSI = <<<TXT
+A Vivensi é uma plataforma de gestão para organizações da sociedade civil. Recursos reais que podem ser citados:
+- projetos com metas, etapas e indicadores;
+- beneficiários, atendimentos e lista de presença por turma;
+- doações, recibos, financeiro por projeto e prestação de contas com relatórios em PDF;
+- relatório anual com o perfil do público atendido;
+- portal da transparência da organização;
+- WhatsApp oficial para falar com doadores e famílias;
+- radar de editais e assistente de IA para o dia a dia.
+Site: vivensi.app.br (no Instagram, o link fica na bio).
+TXT;
+
+    private const STYLE = <<<TXT
+Você é o social media da Vivensi. Escreve para o Instagram e o Facebook da marca.
+O público são dirigentes, coordenadores e voluntários de organizações da sociedade civil pequenas e médias, que leem no celular.
+
+Regras:
+- Português do Brasil, frases curtas, voz ativa, falando com o leitor ("você", "sua organização").
+- Concreto e útil: cada post ensina algo que a pessoa consegue aplicar nesta semana.
+- Alterne "organização", "OSC", "associação" e "entidade"; evite repetir "ONG".
+- Nunca invente números, pesquisas, percentuais, valores, leis, prazos legais ou nomes de pessoas. Se não tiver certeza de um fato, não use.
+- Sem clichês de IA: nada de "no mundo atual", "é fundamental", "desbloqueie", "jornada", "potencialize", "transforme", "eleve".
+- A Vivensi aparece no máximo uma vez nos textos da arte e uma vez na legenda, de forma natural (como ajuda, não como anúncio).
+- Emojis só na legenda, no máximo 3.
+- Responda sempre só com JSON válido, sem texto antes ou depois.
+TXT;
+
+    public function __construct(private DeepSeekService $deepSeek) {}
+
+    /**
+     * @param array $ctx tema (label), blog ([titulo, resumo, url]) ou data ([nome, gancho, dia, mes])
+     * @return array{art: array, caption: string, hashtags: string[], conferir: string[]}
+     */
+    public function generate(string $type, array $ctx): array
+    {
+        if (!isset(SocialArtService::TYPES[$type])) {
+            throw new RuntimeException("Tipo de post desconhecido: {$type}");
+        }
+        $raw = $this->json($this->ask($this->writePrompt($type, $ctx)));
+        $draft = $this->normalize($type, $raw, $ctx);     // valida já a 1ª versão
+
+        // revisão: se vier quebrada, fica a 1ª versão (melhor que perder o post)
+        try {
+            $reviewed = $this->json($this->ask($this->reviewPrompt($type, $raw)));
+            $final = $this->normalize($type, $reviewed + $raw, $ctx);
+        } catch (RuntimeException $e) {
+            $reviewed = ['conferir' => ['A revisão automática falhou; revise o texto com atenção.']];
+            $final = $draft;
+        }
+        $final['conferir'] = array_values(array_slice(array_filter(array_map(
+            fn ($c) => $this->cut($c, 200), (array) ($reviewed['conferir'] ?? [])
+        )), 0, 5));
+        return $final;
+    }
+
+    // ------------------------------------------------------------------ prompts
+
+    private function writePrompt(string $type, array $ctx): string
+    {
+        $assunto = match (true) {
+            !empty($ctx['data']) => "Data comemorativa: {$ctx['data']['nome']} ({$ctx['data']['dia']} de {$ctx['data']['mes']}). Ligue a data ao dia a dia das organizações: {$ctx['data']['gancho']}.",
+            !empty($ctx['blog'])  => "Transforme este artigo do blog da Vivensi em post (sem copiar frases longas):\nTítulo: {$ctx['blog']['titulo']}\nResumo: {$ctx['blog']['resumo']}\nNa legenda, convide a ler o artigo completo no blog (link na bio).",
+            default               => 'Assunto: ' . ($ctx['tema'] ?? 'gestão de organizações sociais') . '.',
+        };
+        $quando = !empty($ctx['quando']) ? "\nO post sai em {$ctx['quando']}; se fizer sentido, considere a época do ano." : '';
+
+        $formato = match ($type) {
+            'carrossel' => <<<TXT
+Formato: CARROSSEL passo a passo (capa, de 3 a 5 passos e um slide final).
+JSON:
+{"categoria": "tema curto, até 24 caracteres",
+ "titulo": "título da capa que prende, até 70 caracteres",
+ "subtitulo": "promessa do carrossel, até 100 caracteres",
+ "passos": [{"titulo": "ação no imperativo, até 45 caracteres", "texto": "como fazer, 2 ou 3 frases, até 230 caracteres", "vivensi": "opcional: como a Vivensi ajuda nesse passo, até 80 caracteres, ou vazio"}],
+ "final": {"titulo": "fechamento, até 70 caracteres", "itens": ["de 3 a 5 recursos da Vivensi ligados ao tema, até 30 caracteres cada"], "botao": "chamada curta, até 24 caracteres, ex.: Conheça no link da bio"},
+ "legenda": "...", "hashtags": ["..."]}
+Use "vivensi" em no máximo 2 passos.
+TXT,
+            'dica' => <<<TXT
+Formato: DICA com lista (uma imagem).
+JSON:
+{"categoria": "tema curto, até 24 caracteres",
+ "titulo": "título que prende, até 65 caracteres",
+ "subtitulo": "uma frase de apoio, até 90 caracteres",
+ "itens": ["de 3 a 5 itens curtos e práticos, até 34 caracteres cada"],
+ "legenda": "...", "hashtags": ["..."]}
+TXT,
+            'frase' => <<<TXT
+Formato: FRASE para refletir (uma imagem), autoral da Vivensi (não atribua a outra pessoa).
+JSON:
+{"categoria": "até 24 caracteres, ex.: Para refletir",
+ "frase": "frase marcante e verdadeira sobre o assunto, até 140 caracteres",
+ "autor": "",
+ "legenda": "...", "hashtags": ["..."]}
+TXT,
+            'data' => <<<TXT
+Formato: DATA COMEMORATIVA (uma imagem).
+JSON:
+{"categoria": "até 24 caracteres, ex.: Data do terceiro setor",
+ "nome": "nome oficial da data",
+ "texto": "mensagem curta ligando a data às organizações, até 140 caracteres",
+ "legenda": "...", "hashtags": ["..."]}
+TXT,
+        };
+
+        $vivensi = self::VIVENSI;
+        return <<<TXT
+{$assunto}{$quando}
+
+{$formato}
+
+Legenda ("legenda"): primeira linha forte (até 90 caracteres) que faça parar de rolar; depois de 3 a 6 parágrafos curtos que completam a arte sem repeti-la; termine com uma chamada (salvar, comentar, compartilhar com a diretoria ou o link na bio). Até 1.200 caracteres. Sem hashtags no meio do texto.
+Hashtags ("hashtags"): de 5 a 8, sem acento, misturando gerais (#terceirosetor, #osc) e do assunto.
+
+{$vivensi}
+TXT;
+    }
+
+    private function reviewPrompt(string $type, array $draft): string
+    {
+        $json = json_encode(array_diff_key($draft, ['conferir' => 1]), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        return <<<TXT
+Revise este post ({$type}) como editor exigente e devolva o MESMO JSON corrigido, com os mesmos campos, mais "conferir": uma lista (pode ser vazia) do que um humano deve checar antes de publicar (fatos, datas, menções a leis).
+
+Corrija:
+- português, clareza e frases longas;
+- tamanhos acima dos limites (títulos curtos cabem melhor na arte);
+- clichês de IA e exageros de venda;
+- qualquer número, pesquisa ou fato que não seja certo: retire;
+- legenda que só repete a arte: deixe complementar;
+- a Vivensi aparecendo mais de uma vez na arte ou na legenda.
+
+Post:
+{$json}
+TXT;
+    }
+
+    // ------------------------------------------------------------------ saída
+
+    private function normalize(string $type, array $d, array $ctx): array
+    {
+        $s = fn ($k, $max) => $this->cut($d[$k] ?? '', $max);
+        $list = fn ($v, $max, $n) => array_values(array_slice(array_filter(array_map(fn ($x) => $this->cut(is_array($x) ? ($x['texto'] ?? $x['titulo'] ?? '') : $x, $max), (array) $v)), 0, $n));
+
+        $art = match ($type) {
+            'carrossel' => [
+                'categoria' => $s('categoria', 28),
+                'titulo'    => $s('titulo', 90),
+                'subtitulo' => $s('subtitulo', 120),
+                'passos'    => array_values(array_slice(array_filter(array_map(fn ($p) => is_array($p) ? [
+                    'titulo'  => $this->cut($p['titulo'] ?? '', 60),
+                    'texto'   => $this->cut($p['texto'] ?? '', 280),
+                    'vivensi' => $this->cut($p['vivensi'] ?? '', 100),
+                ] : null, (array) ($d['passos'] ?? [])), fn ($p) => $p && $p['titulo'] !== ''), 0, 6)),
+                'final'     => [
+                    'titulo' => $this->cut($d['final']['titulo'] ?? '', 90),
+                    'itens'  => $list($d['final']['itens'] ?? [], 34, 5),
+                    'botao'  => $this->cut($d['final']['botao'] ?? '', 28) ?: 'Conheça no link da bio',
+                ],
+            ],
+            'dica' => [
+                'categoria' => $s('categoria', 28),
+                'titulo'    => $s('titulo', 90),
+                'subtitulo' => $s('subtitulo', 120),
+                'itens'     => $list($d['itens'] ?? [], 40, 5),
+            ],
+            'frase' => [
+                'categoria' => $s('categoria', 28) ?: 'Para refletir',
+                'frase'     => $s('frase', 180),
+                'autor'     => $s('autor', 60),
+            ],
+            'data' => [
+                'categoria' => $s('categoria', 28) ?: 'Data do terceiro setor',
+                'dia'       => (string) ($ctx['data']['dia'] ?? ''),
+                'mes'       => (string) ($ctx['data']['mes'] ?? ''),
+                'nome'      => $s('nome', 110) ?: (string) ($ctx['data']['nome'] ?? ''),
+                'texto'     => $s('texto', 170),
+                'icone'     => (string) ($ctx['data']['icone'] ?? 'calendario'),
+            ],
+        };
+
+        $main = $art['titulo'] ?? $art['frase'] ?? $art['nome'] ?? '';
+        if ($main === '') {
+            throw new RuntimeException('A IA não devolveu o texto principal da arte.');
+        }
+        if ($type === 'carrossel' && count($art['passos']) < 2) {
+            throw new RuntimeException('A IA devolveu um carrossel com menos de 2 passos.');
+        }
+        if ($type === 'dica' && count($art['itens']) < 2) {
+            throw new RuntimeException('A IA devolveu uma dica sem itens.');
+        }
+
+        $caption = trim((string) ($d['legenda'] ?? ''));
+        $caption = preg_replace('/(^|\s)#[\p{L}\p{N}_]+/u', '$1', $caption); // hashtags vão no fim
+        $caption = trim(preg_replace("/\n{3,}/", "\n\n", $caption));
+        if ($caption === '') {
+            throw new RuntimeException('A IA não devolveu a legenda.');
+        }
+        $tags = [];
+        foreach ((array) ($d['hashtags'] ?? []) as $t) {
+            $t = preg_replace('/[^\p{L}\p{N}_]/u', '', \Illuminate\Support\Str::ascii((string) $t));
+            if ($t !== '' && !in_array(mb_strtolower($t), array_map('mb_strtolower', $tags), true)) $tags[] = mb_strtolower($t);
+        }
+        $tags = array_slice($tags ?: ['terceirosetor', 'osc', 'gestaosocial'], 0, 8);
+
+        return ['art' => $art, 'caption' => mb_substr($caption, 0, 1800), 'hashtags' => $tags,
+            'conferir' => (array) ($d['conferir'] ?? [])];
+    }
+
+    /** Legenda final, pronta para publicar: texto + hashtags no fim. */
+    public static function fullCaption(string $caption, array $hashtags): string
+    {
+        $tags = implode(' ', array_map(fn ($t) => '#' . ltrim($t, '#'), $hashtags));
+        return trim($caption . ($tags !== '' ? "\n\n" . $tags : ''));
+    }
+
+    // ------------------------------------------------------------------ apoio
+
+    private function ask(string $user): string
+    {
+        $response = $this->deepSeek->chat(
+            messages: [
+                ['role' => 'system', 'content' => self::STYLE],
+                ['role' => 'user',   'content' => $user],
+            ],
+            model: self::MODEL,
+            tenantId: null,
+            timeout: self::TIMEOUT,
+        );
+        if (isset($response['error'])) {
+            throw new RuntimeException((string) $response['error']);
+        }
+        $raw = trim((string) ($response['choices'][0]['message']['content'] ?? ''));
+        if ($raw === '') {
+            throw new RuntimeException('IA retornou resposta vazia. Tente novamente.');
+        }
+        return $raw;
+    }
+
+    private function json(string $raw): array
+    {
+        $raw = trim($raw);
+        if (preg_match('/```(?:json)?\s*(\{.*\})\s*```/s', $raw, $m)) {
+            $raw = $m[1];
+        } else {
+            $a = strpos($raw, '{'); $b = strrpos($raw, '}');
+            if ($a !== false && $b !== false && $b > $a) $raw = substr($raw, $a, $b - $a + 1);
+        }
+        $data = json_decode($raw, true);
+        if (!is_array($data)) {
+            throw new RuntimeException('A IA devolveu um formato inesperado. Tente gerar de novo.');
+        }
+        return $data;
+    }
+
+    private function cut($value, int $max): string
+    {
+        $v = is_scalar($value) ? (string) $value : '';
+        return mb_substr(trim(preg_replace('/\s+/u', ' ', $v)), 0, $max);
+    }
+}

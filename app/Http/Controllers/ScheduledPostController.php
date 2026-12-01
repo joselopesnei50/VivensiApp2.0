@@ -19,7 +19,12 @@ class ScheduledPostController extends Controller
         $filter = in_array($request->query('status'), ['scheduled', 'published', 'failed', 'draft'], true)
             ? $request->query('status') : null;
 
+        // Posts automáticos ainda não aprovados (gerando, aguardando, erro de
+        // geração, descartados) ficam só na tela de Posts Automáticos.
+        $hidden = ['generating', 'pending_approval', 'gen_error', 'discarded'];
+
         $posts = ScheduledPost::with(['account', 'metrics'])
+            ->whereNotIn('status', $hidden)
             ->when($filter, fn ($q) => $q->where('status', $filter))
             ->orderByDesc('scheduled_at')
             ->paginate(12)
@@ -30,6 +35,7 @@ class ScheduledPostController extends Controller
         // Contadores por status pros filtros no topo — usa withoutGlobalScopes
         // não; queremos respeitar tenant (BelongsToTenant já filtra automático).
         $counts = ScheduledPost::query()
+            ->whereNotIn('status', $hidden)
             ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status')
@@ -218,7 +224,7 @@ class ScheduledPostController extends Controller
     public function calendar()
     {
         $posts = ScheduledPost::with(['account', 'metrics'])
-            ->whereIn('status', ['draft', 'scheduled', 'published', 'failed'])
+            ->whereIn('status', ['draft', 'scheduled', 'published', 'failed', 'pending_approval'])
             ->get()
             ->map(function ($p) {
                 $fbUrl = ($p->status === 'published' && $p->facebook_post_id && $p->account)
@@ -241,6 +247,7 @@ class ScheduledPostController extends Controller
                         'published' => '#10b981',
                         'failed'    => '#ef4444',
                         'draft'     => '#f59e0b',
+                        'pending_approval' => '#a855f7',
                         default     => '#4f46e5',
                     },
                     'extendedProps' => [
@@ -251,8 +258,12 @@ class ScheduledPostController extends Controller
                         'media_url'      => $p->media_url,
                         'media_type'     => $p->media_type,
                         'error_message'  => $p->error_message,
-                        'edit_url'       => $p->status === 'scheduled'
-                            ? route('social.posts.edit', $p->id) : null,
+                        'edit_url'       => match (true) {
+                            $p->origin === 'auto' && in_array($p->status, ['pending_approval', 'scheduled'], true)
+                                && auth()->user()?->isSuperAdmin() => route('admin.social-auto.index') . '#post-' . $p->id,
+                            $p->status === 'scheduled' => route('social.posts.edit', $p->id),
+                            default => null,
+                        },
                         'facebook_url'   => $fbUrl,
                         'instagram_url'  => $igUrl,
                         'metrics'        => $metrics, // null se ainda não coletado

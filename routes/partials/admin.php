@@ -155,6 +155,16 @@ Route::middleware(['auth', 'subscription'])->group(function () {
             ->name('admin.blog.cover')
             ->middleware('throttle:20,1');
 
+        // Redes sociais: posts automáticos com IA (pauta, aprovação, agenda)
+        Route::get('/redes-automaticas', [App\Http\Controllers\Admin\SocialAutoController::class, 'index'])->name('admin.social-auto.index');
+        Route::post('/redes-automaticas/config', [App\Http\Controllers\Admin\SocialAutoController::class, 'saveConfig'])->name('admin.social-auto.config');
+        Route::post('/redes-automaticas/pauta', [App\Http\Controllers\Admin\SocialAutoController::class, 'planNow'])->name('admin.social-auto.plan')->middleware('throttle:6,1');
+        Route::post('/redes-automaticas/avulso', [App\Http\Controllers\Admin\SocialAutoController::class, 'createOne'])->name('admin.social-auto.create')->middleware('throttle:10,1');
+        Route::post('/redes-automaticas/{post}/aprovar', [App\Http\Controllers\Admin\SocialAutoController::class, 'approve'])->whereNumber('post')->name('admin.social-auto.approve');
+        Route::post('/redes-automaticas/{post}/nova-versao', [App\Http\Controllers\Admin\SocialAutoController::class, 'regenerate'])->whereNumber('post')->name('admin.social-auto.regenerate')->middleware('throttle:10,1');
+        Route::post('/redes-automaticas/{post}/desaprovar', [App\Http\Controllers\Admin\SocialAutoController::class, 'unapprove'])->whereNumber('post')->name('admin.social-auto.unapprove');
+        Route::post('/redes-automaticas/{post}/descartar', [App\Http\Controllers\Admin\SocialAutoController::class, 'discard'])->whereNumber('post')->name('admin.social-auto.discard');
+
         // CMS Páginas
         Route::resource('/pages', App\Http\Controllers\Admin\PageController::class)->only(['index', 'edit', 'update'])->names([
             'index'  => 'admin.pages.index',
