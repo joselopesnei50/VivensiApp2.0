@@ -4,7 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Post;
 use App\Models\ScheduledPost;
-use App\Services\Social\SocialArtService;
+use App\Services\Social\SocialArtStore;
 use App\Services\Social\SocialPostGeneratorService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -12,7 +12,6 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -37,7 +36,7 @@ class GenerateAutoSocialPostJob implements ShouldQueue
         $this->onQueue('ai');
     }
 
-    public function handle(SocialPostGeneratorService $generator, SocialArtService $art): void
+    public function handle(SocialPostGeneratorService $generator, SocialArtStore $store): void
     {
         $post = ScheduledPost::withoutGlobalScopes()->find($this->postId);
         if (!$post || $post->status !== 'generating') {
@@ -60,23 +59,8 @@ class GenerateAutoSocialPostJob implements ShouldQueue
         }
 
         $out = $generator->generate($type, $ctx);
-        $images = $art->render($type, $out['art']);
-
-        // grava as imagens novas e apaga as da versão anterior
-        $disk = Storage::disk('public');
-        $dir = "tenants/{$post->tenant_id}/social-auto";
-        $files = [];
-        $items = [];
-        $tag = Str::lower(Str::random(6));
-        foreach ($images as $i => $jpg) {
-            $path = "{$dir}/{$post->id}-{$tag}-" . ($i + 1) . '.jpg';
-            $disk->put($path, $jpg);
-            $files[] = $path;
-            $items[] = ['url' => url($disk->url($path)), 'type' => 'image'];
-        }
-        foreach ((array) ($meta['files'] ?? []) as $old) {
-            if (is_string($old) && str_starts_with($old, $dir . '/')) $disk->delete($old);
-        }
+        $visual = (string) ($meta['visual'] ?? 'azul');
+        ['files' => $files, 'items' => $items] = $store->store($post, $type, $out['art'], $visual);
 
         $post->fill([
             'caption'       => SocialPostGeneratorService::fullCaption($out['caption'], $out['hashtags']),

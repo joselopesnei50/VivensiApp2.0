@@ -74,7 +74,7 @@ class SocialAutoPlanner
     }
 
     /** Um post avulso (botão "Gerar um post agora"). */
-    public function createOne(string $type, CarbonInterface $at, ?string $tema = null): ScheduledPost
+    public function createOne(string $type, CarbonInterface $at, ?string $tema = null, ?string $visual = null): ScheduledPost
     {
         $cfg = SocialAutoConfig::get();
         $data = null;
@@ -84,12 +84,15 @@ class SocialAutoPlanner
                 throw new RuntimeException('Não há data do terceiro setor no dia escolhido. Escolha outro tipo ou outro dia.');
             }
         }
+        if ($visual && in_array($visual, SocialAutoConfig::VISUALS, true)) {
+            $cfg['visual'] = $visual;
+        }
         return $this->create($cfg, $this->account($cfg), $type, $at, 'avulso-' . uniqid(), $data, $tema);
     }
 
     public function create(array $cfg, SocialAccount $account, string $type, CarbonInterface $at, string $slotKey, ?array $data = null, ?string $temaLivre = null): ScheduledPost
     {
-        $meta = ['type' => $type, 'slot' => $slotKey];
+        $meta = ['type' => $type, 'slot' => $slotKey, 'visual' => $this->visual($cfg)];
         if ($data) {
             $meta['data'] = ['nome' => $data['nome'], 'gancho' => $data['gancho'], 'icone' => $data['icone'],
                 'dia' => (string) $data['date']->day, 'mes' => SocialDates::monthName((int) $data['date']->month)];
@@ -132,6 +135,19 @@ class SocialAutoPlanner
             throw new RuntimeException($e->getMessage(), 0, $e);
         }
         return $post;
+    }
+
+    /** Visual da arte; "alternar" gira entre os estilos, um por post. */
+    private function visual(array $cfg): string
+    {
+        $v = (string) ($cfg['visual'] ?? 'azul');
+        $styles = array_keys(SocialArtService::STYLES);
+        if (in_array($v, $styles, true)) return $v;
+        if ($v !== 'alternar') return 'azul';
+        $last = ScheduledPost::forTenantUnscoped((int) $cfg['tenant_id'])->where('origin', self::ORIGIN)
+            ->orderByDesc('id')->limit(1)->get(['ai_meta'])->first()?->ai_meta['visual'] ?? null;
+        $i = array_search($last, $styles, true);
+        return $styles[$i === false ? 0 : ($i + 1) % count($styles)];
     }
 
     public function account(array $cfg): SocialAccount

@@ -26,6 +26,7 @@ class SocialAutoConfig
             'horizon'    => 7,        // gera com quantos dias de antecedência
             'dates'      => true,     // datas do terceiro setor
             'blog'       => true,     // transformar posts novos do blog em carrossel
+            'visual'     => 'azul',   // azul | claro | indigo | alternar
             'slots'      => [
                 ['dow' => 1, 'time' => '09:00', 'type' => 'carrossel'],
                 ['dow' => 3, 'time' => '12:00', 'type' => 'dica'],
@@ -46,6 +47,8 @@ class SocialAutoConfig
         $clean = array_intersect_key(array_merge(self::get(), $cfg), self::defaults());
         SystemSetting::setValue(self::KEY, json_encode($clean, JSON_UNESCAPED_UNICODE), 'social');
     }
+
+    public const VISUALS = ['azul', 'claro', 'indigo', 'alternar'];
 
     /** Normaliza a lista de horários vinda do formulário. */
     public static function cleanSlots(array $slots): array

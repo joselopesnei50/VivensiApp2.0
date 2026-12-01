@@ -138,7 +138,7 @@ it('o job escreve, revisa, desenha e deixa o post aguardando aprovação', funct
     $post = app(SocialAutoPlanner::class)->createOne('dica', now()->addDay()->setTime(12, 0));
     ($this->ai)($this->dica, array_merge($this->dica, ['titulo' => '5 passos para planejar o ano', 'conferir' => ['Confira as datas']]));
 
-    (new GenerateAutoSocialPostJob($post->id))->handle(app(SocialPostGeneratorService::class), new SocialArtService());
+    (new GenerateAutoSocialPostJob($post->id))->handle(app(SocialPostGeneratorService::class), app(\App\Services\Social\SocialArtStore::class));
     $post->refresh();
 
     expect($post->status)->toBe('pending_approval')
@@ -158,7 +158,7 @@ it('se a revisão vier quebrada, fica a primeira versão e pede conferência', f
     $post = app(SocialAutoPlanner::class)->createOne('dica', now()->addDay());
     ($this->ai)($this->dica, null);
 
-    (new GenerateAutoSocialPostJob($post->id))->handle(app(SocialPostGeneratorService::class), new SocialArtService());
+    (new GenerateAutoSocialPostJob($post->id))->handle(app(SocialPostGeneratorService::class), app(\App\Services\Social\SocialArtStore::class));
     $post->refresh();
     expect($post->status)->toBe('pending_approval')
         ->and($post->ai_meta['art']['titulo'])->toBe('5 passos para planejar 2027')
@@ -369,4 +369,43 @@ it('publicação interrompida vira falha com aviso e pode tentar de novo pela te
     $this->actingAs($this->admin)->post("/admin/redes-automaticas/{$post->id}/publicar-de-novo")
         ->assertSessionHas('success', fn ($m) => str_contains($m, 'Já saiu no Facebook'));
     expect($post->fresh()->status)->toBe('scheduled')->and($post->fresh()->facebook_post_id)->toBe('pg1_7');
+});
+
+it('desenha os 3 visuais e "Trocar visual" redesenha sem chamar a IA', function () {
+    $art = new SocialArtService();
+    foreach (array_keys(SocialArtService::STYLES) as $v) {
+        $jpg = $art->render('dica', $this->dica, $v)[0];
+        expect(getimagesizefromstring($jpg)[0])->toBe(1080);
+    }
+    // cores diferentes de verdade (pixel do fundo)
+    $px = fn ($v) => imagecolorat(imagecreatefromstring($art->render('frase', ['frase' => 'Teste.'], $v)[0]), 5, 600);
+    expect(count(array_unique([$px('azul'), $px('claro'), $px('indigo')])))->toBe(3);
+
+    Queue::fake();
+    ($this->cfg)(['visual' => 'claro']);
+    session(['2fa_verified' => true]);
+    $post = app(SocialAutoPlanner::class)->createOne('dica', now()->addDay());
+    expect($post->ai_meta['visual'])->toBe('claro');
+
+    // simula o post já gerado
+    app()->instance(DeepSeekService::class, Mockery::mock(DeepSeekService::class)); // não pode ser chamado
+    $store = app(\App\Services\Social\SocialArtStore::class);
+    $out = $store->store($post, 'dica', ['categoria' => 'X', 'titulo' => 'Título', 'subtitulo' => '', 'itens' => ['a', 'b']], 'claro');
+    $post->update(['status' => 'pending_approval', 'caption' => 'L', 'media_items' => $out['items'], 'media_url' => $out['items'][0]['url'],
+        'ai_meta' => $post->ai_meta + ['art' => ['categoria' => 'X', 'titulo' => 'Título', 'subtitulo' => '', 'itens' => ['a', 'b']], 'files' => $out['files']]]);
+    $old = $out['files'][0];
+
+    $this->actingAs($this->admin)->post("/admin/redes-automaticas/{$post->id}/visual", ['visual' => 'indigo', 'caption' => 'Legenda nova'])->assertRedirect();
+    $post->refresh();
+    expect($post->ai_meta['visual'])->toBe('indigo')->and($post->caption)->toBe('Legenda nova')->and($post->status)->toBe('pending_approval');
+    Storage::disk('public')->assertMissing($old);
+    Storage::disk('public')->assertExists($post->ai_meta['files'][0]);
+});
+
+it('"alternar" gira o visual a cada post', function () {
+    Queue::fake();
+    ($this->cfg)(['visual' => 'alternar']);
+    $p = app(SocialAutoPlanner::class);
+    $v = collect(range(1, 4))->map(fn ($i) => $p->createOne('frase', now()->addDays($i))->ai_meta['visual'])->all();
+    expect($v)->toBe(['azul', 'claro', 'indigo', 'azul']);
 });
