@@ -121,7 +121,16 @@ class SocialAutoPlanner
             'ai_meta'           => $meta,
         ]);
         $post->save();
-        GenerateAutoSocialPostJob::dispatch($post->id);
+        try {
+            GenerateAutoSocialPostJob::dispatch($post->id);
+        } catch (\Throwable $e) {
+            // fila síncrona ou falha ao enfileirar: o post fica com o erro, visível na tela
+            $post->refresh();
+            if ($post->status === 'generating') {
+                $post->update(['status' => 'gen_error', 'error_message' => mb_substr('Não foi possível gerar o post: ' . $e->getMessage(), 0, 1000)]);
+            }
+            throw new RuntimeException($e->getMessage(), 0, $e);
+        }
         return $post;
     }
 

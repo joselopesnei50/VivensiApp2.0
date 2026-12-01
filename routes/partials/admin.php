@@ -158,6 +158,7 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         // Redes sociais: posts automáticos com IA (pauta, aprovação, agenda)
         Route::get('/redes-automaticas', [App\Http\Controllers\Admin\SocialAutoController::class, 'index'])->name('admin.social-auto.index');
         Route::post('/redes-automaticas/config', [App\Http\Controllers\Admin\SocialAutoController::class, 'saveConfig'])->name('admin.social-auto.config');
+        Route::post('/redes-automaticas/ligar', [App\Http\Controllers\Admin\SocialAutoController::class, 'toggle'])->name('admin.social-auto.toggle');
         Route::post('/redes-automaticas/pauta', [App\Http\Controllers\Admin\SocialAutoController::class, 'planNow'])->name('admin.social-auto.plan')->middleware('throttle:6,1');
         Route::post('/redes-automaticas/avulso', [App\Http\Controllers\Admin\SocialAutoController::class, 'createOne'])->name('admin.social-auto.create')->middleware('throttle:10,1');
         Route::post('/redes-automaticas/{post}/aprovar', [App\Http\Controllers\Admin\SocialAutoController::class, 'approve'])->whereNumber('post')->name('admin.social-auto.approve');
