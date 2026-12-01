@@ -26,6 +26,9 @@ class SocialAutoController extends Controller
         $cfg = SocialAutoConfig::get();
         $tenantId = (int) ($cfg['tenant_id'] ?: auth()->user()->tenant_id);
 
+        // não espera o agendador: post parado há mais de 15 min já aparece com "Tentar de novo"
+        \Illuminate\Support\Facades\Artisan::call('ia:destravar');
+
         $accounts = SocialAccount::forTenantUnscoped($tenantId)->where('is_active', true)->orderBy('id')->get();
         $base = fn () => ScheduledPost::forTenantUnscoped($tenantId)->where('origin', SocialAutoPlanner::ORIGIN);
 

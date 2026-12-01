@@ -23,7 +23,11 @@ class GenerateBlogPostJob implements ShouldQueue
     public int $tries   = 1;   // cada tentativa custa 3 chamadas; quem repete é o admin
     public int $timeout = 900;
 
-    public function __construct(public int $postId, public string $theme) {}
+    /** Fila "ai" (trabalhadores fixos); na "default" o Horizon mata tarefa longa ao reduzir trabalhadores. */
+    public function __construct(public int $postId, public string $theme)
+    {
+        $this->onQueue('ai');
+    }
 
     public function handle(BlogPostGeneratorService $generator, BlogDraftWriter $writer): void
     {

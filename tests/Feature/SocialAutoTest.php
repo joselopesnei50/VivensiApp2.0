@@ -288,3 +288,32 @@ it('"Gerar um post" funciona mesmo antes de salvar a configuração', function (
         ->and($post->tenant_id)->toBe($this->tenant->id);
     Queue::assertPushed(GenerateAutoSocialPostJob::class, 1);
 });
+
+it('a geração vai para a fila "ai" (a "default" interrompe tarefa longa)', function () {
+    Queue::fake();
+    ($this->cfg)();
+    app(SocialAutoPlanner::class)->createOne('dica', now()->addDay());
+    Queue::assertPushedOn('ai', GenerateAutoSocialPostJob::class);
+    expect((new GenerateAutoSocialPostJob(1))->timeout)->toBeLessThan(300);
+
+    \App\Jobs\GenerateBlogPostJob::dispatch(1, 'tema');
+    Queue::assertPushedOn('ai', \App\Jobs\GenerateBlogPostJob::class);
+});
+
+it('ia:destravar libera post parado em "gerando" e não mexe no que acabou de começar', function () {
+    Queue::fake();
+    ($this->cfg)();
+    $velho = app(SocialAutoPlanner::class)->createOne('dica', now()->addDay());
+    $novo = app(SocialAutoPlanner::class)->createOne('frase', now()->addDays(2));
+    ScheduledPost::withoutGlobalScopes()->whereKey($velho->id)->update(['updated_at' => now()->subMinutes(20)]);
+    $blogVelho = \App\Models\Post::create(['title' => 'A', 'slug' => 'a', 'content' => '', 'is_published' => false, 'ai_status' => 'gerando']);
+    \App\Models\Post::whereKey($blogVelho->id)->update(['updated_at' => now()->subMinutes(30)]);
+    $blogNovo = \App\Models\Post::create(['title' => 'B', 'slug' => 'b', 'content' => '', 'is_published' => false, 'ai_status' => 'gerando']);
+
+    $this->artisan('ia:destravar')->assertSuccessful();
+
+    expect($velho->fresh()->status)->toBe('gen_error')->and($velho->fresh()->error_message)->toContain('Tentar de novo')
+        ->and($novo->fresh()->status)->toBe('generating')
+        ->and($blogVelho->fresh()->ai_status)->toBe('erro')
+        ->and($blogNovo->fresh()->ai_status)->toBe('gerando');
+});

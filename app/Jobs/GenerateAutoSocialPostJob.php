@@ -25,9 +25,17 @@ class GenerateAutoSocialPostJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 1;      // cada tentativa custa 2 chamadas; quem repete é o admin
-    public int $timeout = 600;
+    public int $timeout = 295;  // cabe no limite de 300 s dos trabalhadores da fila "ai"
 
-    public function __construct(public int $postId) {}
+    /**
+     * Fila "ai": trabalhadores com número fixo e limite de 5 min. Na "default"
+     * o Horizon reduz trabalhadores no meio do serviço e mata tarefa com mais
+     * de 90 s (foi o que travou posts em "gerando").
+     */
+    public function __construct(public int $postId)
+    {
+        $this->onQueue('ai');
+    }
 
     public function handle(SocialPostGeneratorService $generator, SocialArtService $art): void
     {
