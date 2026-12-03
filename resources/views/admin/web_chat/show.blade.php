@@ -63,7 +63,13 @@
                 <dt>E-mail</dt><dd>@if($c->visitor_email)<a href="mailto:{{ $c->visitor_email }}">{{ $c->visitor_email }}</a>@else — @endif</dd>
                 <dt>Telefone</dt><dd>{{ $c->visitor_phone ?: '—' }}</dd>
                 <dt>Página</dt><dd>@if($c->page_url)<a href="{{ $c->page_url }}" target="_blank" rel="noopener">{{ $c->page_title ?: $c->page_url }}</a>@else — @endif</dd>
-                <dt>Origem</dt><dd>{{ \App\Support\TrafficClassifier::sourceLabel($c->source) }}</dd>
+                <dt>Origem</dt><dd>{{ \App\Support\TrafficClassifier::sourceLabel($c->source) }}@if($c->origin) · link de atendimento ({{ $c->originLabel() }})@endif</dd>
+                @if($c->email_campaign_id && $c->emailCampaign)
+                    <dt>Campanha</dt><dd><a href="{{ route('admin.email_campaigns.show', $c->email_campaign_id) }}">{{ $c->emailCampaign->name }}</a></dd>
+                    @if($c->campaignRecipient)
+                        <dt>Contato da lista</dt><dd>{{ $c->campaignRecipient->name ?: '—' }}<br><span style="color:#64748b;">{{ $c->campaignRecipient->email }}</span></dd>
+                    @endif
+                @endif
                 <dt>Dispositivo</dt><dd>{{ \App\Support\TrafficClassifier::deviceLabel($c->device) }}</dd>
                 <dt>Início</dt><dd>{{ $c->created_at->format('d/m/Y H:i') }}</dd>
                 <dt>Respostas do Bruno</dt><dd>{{ $c->ai_replies }}</dd>

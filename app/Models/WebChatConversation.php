@@ -28,7 +28,8 @@ class WebChatConversation extends Model
 
     protected $fillable = [
         'public_id', 'secret_hash', 'status', 'visitor_name', 'visitor_email', 'visitor_phone',
-        'page_url', 'page_title', 'source', 'device', 'ip_address', 'user_agent',
+        'page_url', 'page_title', 'source', 'origin', 'email_campaign_id', 'email_campaign_recipient_id',
+        'device', 'ip_address', 'user_agent',
         'assigned_user_id', 'meeting_booking_id', 'visitor_messages', 'ai_replies',
         'unread_for_team', 'last_message_at', 'human_requested_at', 'closed_at',
     ];
@@ -52,6 +53,24 @@ class WebChatConversation extends Model
         ]);
 
         return [$conversation, $secret];
+    }
+
+    /** Campanha de e-mail (Super Admin) que trouxe o visitante, se houver. */
+    public function emailCampaign(): BelongsTo
+    {
+        return $this->belongsTo(EmailCampaign::class, 'email_campaign_id')->withoutGlobalScopes();
+    }
+
+    public function campaignRecipient(): BelongsTo
+    {
+        return $this->belongsTo(EmailCampaignRecipient::class, 'email_campaign_recipient_id');
+    }
+
+    /** Rótulo da origem do link /conversar?origem=... (ex.: "Instagram"). */
+    public function originLabel(): ?string
+    {
+        if (!$this->origin) return null;
+        return \App\Services\WebChat\CampaignChatRef::ORIGIN_LABELS[$this->origin] ?? ucfirst(str_replace('-', ' ', $this->origin));
     }
 
     public function checkSecret(?string $secret): bool

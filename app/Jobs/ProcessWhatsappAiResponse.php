@@ -106,6 +106,22 @@ class ProcessWhatsappAiResponse implements ShouldQueue
                     }
                 );
 
+                // Veio de uma campanha de E-MAIL? A mensagem pronta do wa.me
+                // traz o código do destinatário ("código K3F-7QX2A"). Guarda o
+                // vínculo da conversa e avisa o Bruno nas próximas mensagens.
+                $emailRefKey = "bruno:email_ref:{$chat->id}";
+                $recipientId = \Illuminate\Support\Facades\Cache::get($emailRefKey);
+                if (!$recipientId && ($found = \App\Services\WebChat\CampaignChatRef::findInText($this->userMessage))) {
+                    $recipientId = $found->id;
+                    \Illuminate\Support\Facades\Cache::put($emailRefKey, $recipientId, now()->addDays(90));
+                    \App\Services\WebChat\CampaignChatRef::markEngaged($found, 'whatsapp');
+                }
+                if ($recipientId && ($rcp = \App\Models\EmailCampaignRecipient::with('campaign')->find($recipientId)) && $rcp->campaign) {
+                    $leadContext = (array) ($leadContext ?? []);
+                    $leadContext['note'] = trim(($leadContext['note'] ?? '') . \App\Services\WebChat\CampaignChatRef::brunoNote($rcp)
+                        . ' (O código que aparece na mensagem dele é só a identificação do e-mail: não comente o código.)');
+                }
+
                 /** @var \App\Services\BruceAiService $bruce */
                 $bruce = app(\App\Services\BruceAiService::class);
                 $bResult = $bruce->chat(

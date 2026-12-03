@@ -23,11 +23,12 @@ class EmailCampaignRecipient extends Model
         'email_campaign_id', 'email', 'name', 'token', 'status', 'claim_token',
         'provider_message_id', 'error', 'sent_at', 'delivered_at', 'bounced_at',
         'complained_at', 'opened_at', 'open_count', 'clicked_at', 'click_count',
-        'unsubscribed_at',
+        'unsubscribed_at', 'engaged_at', 'engaged_channel',
     ];
 
     protected $casts = [
         'sent_at'         => 'datetime',
+        'engaged_at'      => 'datetime',
         'delivered_at'    => 'datetime',
         'bounced_at'      => 'datetime',
         'complained_at'   => 'datetime',

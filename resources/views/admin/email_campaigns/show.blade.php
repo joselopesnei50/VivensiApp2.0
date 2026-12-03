@@ -199,6 +199,57 @@
     </div>
 </div>
 
+{{-- Depois do clique: conversas no chat / WhatsApp e reuniões (prospecção da Vivensi) --}}
+@if(!empty($chatFunnel))
+@php
+    $fClicks = (int) ($campaign->stat_clicks ?? 0);
+    $fSteps = [
+        ['Enviados',  (int) ($campaign->stat_delivered ?: $campaign->recipient_count), '#64748b'],
+        ['Abriram',   (int) ($campaign->stat_opens ?? 0), '#d97706'],
+        ['Clicaram',  $fClicks, '#3b82f6'],
+        ['Conversaram', $chatFunnel['conversations'], '#6366f1'],
+        ['Reuniões',  $chatFunnel['meetings'], '#059669'],
+    ];
+    $fMax = max(1, $fSteps[0][1]);
+@endphp
+<div class="vivensi-card mb-3" style="padding:22px; border-radius:16px;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
+        <div>
+            <div style="font-size:0.72rem; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.5px;">Do e-mail à reunião</div>
+            <div style="font-size:0.82rem; color:#64748b; margin-top:4px;">Conversas contam quem abriu o chat pelo link <code>/conversar</code> do e-mail ou chamou no WhatsApp com o código.</div>
+        </div>
+        <div style="font-size:0.78rem; color:#475569; white-space:nowrap;">💬 Chat: <strong>{{ $chatFunnel['chat'] }}</strong> · 🟢 WhatsApp: <strong>{{ $chatFunnel['whatsapp'] }}</strong></div>
+    </div>
+    <div style="display:grid; gap:8px;">
+        @foreach($fSteps as $i => [$label, $n, $color])
+            @php $prev = $i > 0 ? $fSteps[$i - 1][1] : null; @endphp
+            <div style="display:grid; grid-template-columns:110px 1fr 120px; align-items:center; gap:12px;">
+                <div style="font-size:0.82rem; font-weight:700; color:#334155;">{{ $label }}</div>
+                <div style="height:22px; background:#f1f5f9; border-radius:6px; overflow:hidden;">
+                    <div style="height:100%; width:{{ $n > 0 ? max(1.5, min(100, $n / $fMax * 100)) : 0 }}%; background:{{ $color }}; border-radius:6px;"></div>
+                </div>
+                <div style="font-size:0.82rem; color:#0f172a; text-align:right;"><strong>{{ number_format($n) }}</strong>
+                    @if($prev)<span style="color:#94a3b8;"> · {{ round($n / $prev * 100, 1) }}%</span>@endif</div>
+            </div>
+        @endforeach
+    </div>
+    @if($engaged->isNotEmpty())
+        <div style="margin-top:18px; border-top:1px solid #f1f5f9; padding-top:12px;">
+            <div style="font-size:0.72rem; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px;">Quem veio conversar</div>
+            @foreach($engaged as $r)
+                <div style="display:flex; justify-content:space-between; gap:10px; font-size:0.84rem; padding:6px 0; border-bottom:1px dashed #f1f5f9;">
+                    <span><strong style="color:#0f172a;">{{ $r->name ?: $r->email }}</strong> <span style="color:#94a3b8;">{{ $r->name ? $r->email : '' }}</span></span>
+                    <span style="white-space:nowrap; color:#64748b;">
+                        {{ $r->engaged_channel === 'whatsapp' ? '🟢 WhatsApp' : '💬 Chat' }} · {{ $r->engaged_at->format('d/m H:i') }}
+                        @if($r->chat) · <a href="{{ route('admin.web_chat.show', $r->chat->id) }}">abrir conversa</a>@if($r->chat->meeting_booking_id) · 📅@endif @endif
+                    </span>
+                </div>
+            @endforeach
+        </div>
+    @endif
+</div>
+@endif
+
 {{-- Bounces + Descadastros --}}
 <div class="row g-4 mb-3">
     <div class="col-md-6">

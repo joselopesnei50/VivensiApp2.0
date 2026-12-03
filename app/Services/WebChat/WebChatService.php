@@ -50,7 +50,7 @@ class WebChatService
      * @return array{0: Conversation, 1: string}
      * @throws WebChatException
      */
-    public function start(Request $request, ?string $pageUrl, ?string $pageTitle, ?string $pageReferrer): array
+    public function start(Request $request, ?string $pageUrl, ?string $pageTitle, ?string $pageReferrer, ?string $origin = null, ?string $ref = null): array
     {
         $ua = (string) $request->userAgent();
         if (TrafficClassifier::isBot($ua)) {
@@ -63,7 +63,14 @@ class WebChatService
             throw new WebChatException('Você já abriu muitas conversas hoje. Tente novamente amanhã ou agende direto pela agenda.', 429);
         }
 
+        // Veio de um link /conversar de campanha de e-mail? (código assinado)
+        $recipient = $ref ? CampaignChatRef::resolve($ref) : null;
+        $origin    = CampaignChatRef::cleanOrigin($origin) ?? ($recipient ? 'email' : null);
+
         [$conversation, $secret] = Conversation::open([
+            'origin'                      => $origin,
+            'email_campaign_id'           => $recipient?->email_campaign_id,
+            'email_campaign_recipient_id' => $recipient?->id,
             'page_url'   => $pageUrl ? mb_substr($pageUrl, 0, 500) : null,
             'page_title' => $pageTitle ? mb_substr(strip_tags($pageTitle), 0, 200) : null,
             'source'     => TrafficClassifier::source($pageReferrer),
@@ -73,7 +80,11 @@ class WebChatService
             'last_message_at' => now(),
         ]);
 
-        $conversation->addMessage(Message::SENDER_BOT, (string) config('web_chat.greeting'), ['kind' => 'greeting']);
+        if ($recipient) {
+            CampaignChatRef::markEngaged($recipient, 'chat');
+        }
+        $greeting = $recipient ? CampaignChatRef::greeting($recipient) : (string) config('web_chat.greeting');
+        $conversation->addMessage(Message::SENDER_BOT, $greeting, ['kind' => 'greeting']);
 
         return [$conversation, $secret];
     }
@@ -361,6 +372,9 @@ class WebChatService
         if ($conversation->source && $conversation->source !== 'direct' && $conversation->source !== 'internal') {
             $origin .= ' (chegou ao site por ' . TrafficClassifier::sourceLabel($conversation->source) . ')';
         }
+        if ($conversation->origin) {
+            $origin .= ' — abriu pelo link de atendimento divulgado em: ' . $conversation->originLabel();
+        }
 
         $note = 'CANAL: o lead está no chat do SITE, não no WhatsApp — nunca diga "aqui no WhatsApp". '
             . 'O chat tem um botão "Agendar" que mostra os horários livres; você também pode agendar pelas suas ferramentas. '
@@ -371,6 +385,9 @@ class WebChatService
             $note .= ' O lead JÁ AGENDOU reunião para ' . Carbon::parse($b->meeting_date)->format('d/m') . ' às ' . $b->meeting_time . ' — não ofereça agendar de novo.';
         }
         $note .= $this->identificationNote($conversation);
+        if ($conversation->email_campaign_recipient_id && ($r = $conversation->campaignRecipient()->with('campaign')->first()) && $r->campaign) {
+            $note .= CampaignChatRef::brunoNote($r);
+        }
 
         // Se a equipe conversou com o visitante, o Bruno precisa saber o que foi dito.
         $agentTalk = $conversation->messages()
