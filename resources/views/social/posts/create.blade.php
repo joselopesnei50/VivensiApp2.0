@@ -41,7 +41,7 @@
                                             data-has-ig="{{ $account->instagram_business_id ? '1' : '0' }}"
                                             {{ request('account') == $account->id ? 'selected' : '' }}>
                                             {{ $account->page_name }}
-                                            @if($account->instagram_username) · @{{ $account->instagram_username }} @endif
+                                            @if($account->instagram_username) · {{ '@' . $account->instagram_username }} @endif
                                         </option>
                                     @endforeach
                                 </select>

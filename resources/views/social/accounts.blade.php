@@ -70,7 +70,7 @@
                         @if($account->instagram_username)
                         <div class="mt-1">
                             <span class="badge bg-light text-dark border">
-                                <i class="fab fa-instagram me-1" style="color:#e1306c;"></i>@{{ $account->instagram_username }}
+                                <i class="fab fa-instagram me-1" style="color:#e1306c;"></i>{{ '@' . $account->instagram_username }}
                             </span>
                         </div>
                         @endif
