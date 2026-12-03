@@ -4,6 +4,8 @@ namespace App\Jobs;
 
 use App\Models\Post;
 use App\Models\ScheduledPost;
+use App\Services\Social\OrgSocialAutoConfig;
+use App\Services\Social\OrgSocialProfile;
 use App\Services\Social\SocialArtStore;
 use App\Services\Social\SocialPostGeneratorService;
 use Illuminate\Bus\Queueable;
@@ -46,6 +48,18 @@ class GenerateAutoSocialPostJob implements ShouldQueue
         $type = (string) ($meta['type'] ?? 'dica');
 
         $ctx = ['quando' => $post->scheduled_at->translatedFormat('d/m/Y')];
+        if (($meta['scope'] ?? null) === OrgSocialAutoConfig::SCOPE) {
+            // post da organização: a IA escreve como ela, só com os dados dela
+            $ctx['org'] = OrgSocialProfile::profile((int) $post->tenant_id);
+            $ctx['tenant_id'] = (int) $post->tenant_id;
+            if (!empty($meta['project_id'])) {
+                $ctx['projeto'] = OrgSocialProfile::project((int) $post->tenant_id, (int) $meta['project_id']);
+                if (!$ctx['projeto']) unset($ctx['projeto']);
+            }
+            if (!empty($meta['numeros'])) {
+                $ctx['numeros'] = $meta['numeros'];
+            }
+        }
         if (!empty($meta['data'])) {
             $ctx['data'] = $meta['data'];
         } elseif (!empty($meta['blog_post_id']) && ($blog = Post::find($meta['blog_post_id']))) {
@@ -54,7 +68,7 @@ class GenerateAutoSocialPostJob implements ShouldQueue
                 'resumo' => Str::limit(trim($blog->excerpt ?: $blog->meta_description ?: strip_tags((string) $blog->content)), 700),
                 'url'    => url('/blog/' . $blog->slug),
             ];
-        } else {
+        } elseif (empty($ctx['projeto']) && empty($ctx['numeros'])) {
             $ctx['tema'] = (string) ($meta['theme_label'] ?? '');
         }
 

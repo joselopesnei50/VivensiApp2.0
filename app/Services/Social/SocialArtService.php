@@ -18,6 +18,12 @@ use RuntimeException;
  *             final{titulo, itens[], botao}                                    → 2 + passos imagens
  *   frase     categoria, frase, autor                                          → 1 imagem
  *   data      categoria, dia, mes, nome, texto, icone                          → 1 imagem
+ *   numeros   categoria, titulo, itens[{valor, rotulo}] (1..3), texto          → 1 imagem
+ *
+ * Marca da organização (posts automáticos do painel do cliente): passe $brand
+ * (nome, cor #hex, logo em bytes, rodapé) e um dos visuais de BRAND_STYLES;
+ * a paleta sai da cor da organização, o logo vai no canto e nada da Vivensi
+ * aparece na arte.
  */
 class SocialArtService
 {
@@ -31,6 +37,13 @@ class SocialArtService
         'dica'      => 'Dica com lista',
         'frase'     => 'Frase para refletir',
         'data'      => 'Data do terceiro setor',
+        'numeros'   => 'Resultados do mês',
+    ];
+
+    /** Visuais com a marca da organização (a paleta é calculada da cor dela). */
+    public const BRAND_STYLES = [
+        'marca'       => 'Cor da organização (fundo escuro)',
+        'marca_clara' => 'Claro com a cor da organização',
     ];
 
     public const ICONS = ['pessoas', 'coracao', 'calendario', 'documento', 'grafico'];
@@ -52,6 +65,8 @@ class SocialArtService
     ];
 
     private array $p = self::STYLES['azul'];
+    private ?array $brand = null;
+    private $logo = null;
     private $im;
     private string $fonts;
     private array $colors = [];
@@ -71,19 +86,90 @@ class SocialArtService
      *
      * @return string[]
      */
-    public function render(string $type, array $d, string $visual = 'azul'): array
+    public function render(string $type, array $d, string $visual = 'azul', ?array $brand = null): array
     {
         if (!self::available()) {
             throw new RuntimeException('GD com FreeType não está disponível no servidor.');
         }
-        $this->p = self::STYLES[$visual] ?? self::STYLES['azul'];
-        return match ($type) {
-            'dica'      => [$this->slide(fn () => $this->drawDica($d))],
-            'frase'     => [$this->slide(fn () => $this->drawFrase($d))],
-            'data'      => [$this->slide(fn () => $this->drawData($d))],
-            'carrossel' => $this->carrossel($d),
-            default     => throw new RuntimeException("Tipo de arte desconhecido: {$type}"),
+        $this->brand = $brand;
+        $this->logo = null;
+        if ($brand) {
+            $this->p = self::brandPalette((string) ($brand['cor'] ?? ''), $visual);
+            if (!empty($brand['logo'])) {
+                $img = @imagecreatefromstring((string) $brand['logo']);
+                $this->logo = $img ?: null;
+            }
+        } else {
+            $this->p = self::STYLES[$visual] ?? self::STYLES['azul'];
+        }
+        try {
+            return match ($type) {
+                'dica'      => [$this->slide(fn () => $this->drawDica($d))],
+                'frase'     => [$this->slide(fn () => $this->drawFrase($d))],
+                'data'      => [$this->slide(fn () => $this->drawData($d))],
+                'numeros'   => [$this->slide(fn () => $this->drawNumeros($d))],
+                'carrossel' => $this->carrossel($d),
+                default     => throw new RuntimeException("Tipo de arte desconhecido: {$type}"),
+            };
+        } finally {
+            if ($this->logo) imagedestroy($this->logo);
+            $this->logo = null;
+        }
+    }
+
+    /**
+     * Paleta a partir da cor da organização. "marca": fundo na cor (escurecida
+     * até o texto branco ter bom contraste); "marca_clara": fundo quase branco
+     * com a cor nos destaques. Os contrastes seguem o WCAG.
+     */
+    public static function brandPalette(string $hex, string $visual = 'marca'): array
+    {
+        $base = preg_match('/^#?([0-9a-f]{6})$/i', $hex, $m)
+            ? array_map('hexdec', str_split($m[1], 2)) : [15, 118, 110];
+        $white = [255, 255, 255]; $black = [0, 0, 0];
+        $mix = fn (array $a, array $b, float $t) => array_map(fn ($x, $y) => (int) round($x + ($y - $x) * $t), $a, $b);
+        $toward = function (array $c, array $to, array $against, float $min) use ($mix) {
+            for ($i = 0; $i < 40 && self::contrast($c, $against) < $min; $i++) $c = $mix($c, $to, 0.08);
+            return $c;
         };
+
+        if ($visual === 'marca_clara') {
+            $bg = $mix($white, $base, 0.035);
+            $accent = $toward($base, $black, $bg, 4.5);
+            return ['label' => self::BRAND_STYLES['marca_clara'], 'ponto' => true,
+                'bg' => $bg, 'shadow' => $mix($white, $base, 0.16), 'accent' => $accent, 'step' => $accent,
+                'navy' => $toward($base, $black, $white, 9), 'pale' => $white, 'pale2' => $mix($white, $base, 0.22),
+                'pale3' => $mix($white, $base, 0.13), 'sub' => [71, 85, 105], 'title' => [15, 23, 42],
+                'on' => $white, 'btn_text' => $white, 'green' => [16, 185, 129]];
+        }
+
+        if (self::contrast($base, $white) < 3.0) {
+            // cor clara (amarelo, laranja, verde-limão): escurecer vira cor de barro;
+            // fica um fundo grafite puxado para a cor, e a cor vai nos destaques
+            $bg = $toward($mix($base, [17, 24, 39], 0.84), $black, $white, 9.0);
+            $accent = $toward($base, $white, $bg, 4.5);
+        } else {
+            $bg = $toward($base, $black, $white, 6.0);
+            $accent = $toward($mix($base, $white, 0.55), $white, $bg, 3.2);
+        }
+        $pale = $mix($white, $base, 0.05);
+        return ['label' => self::BRAND_STYLES['marca'], 'ponto' => false,
+            'bg' => $bg, 'shadow' => $mix($bg, $black, 0.32), 'accent' => $accent,
+            'step' => $toward($mix($bg, $base, 0.5), $black, $white, 4.5),
+            'navy' => $toward($base, $black, $pale, 8), 'pale' => $pale, 'pale2' => $mix($white, $base, 0.28),
+            'pale3' => $mix($white, $base, 0.17), 'sub' => $mix($white, $bg, 0.14), 'title' => $white,
+            'on' => $white, 'btn_text' => $bg, 'green' => [16, 185, 129]];
+    }
+
+    /** Contraste WCAG entre duas cores RGB (1 a 21). */
+    public static function contrast(array $a, array $b): float
+    {
+        $lum = function (array $c) {
+            $l = array_map(function ($v) { $v /= 255; return $v <= 0.03928 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4; }, $c);
+            return 0.2126 * $l[0] + 0.7152 * $l[1] + 0.0722 * $l[2];
+        };
+        [$x, $y] = [$lum($a), $lum($b)];
+        return (max($x, $y) + 0.05) / (min($x, $y) + 0.05);
     }
 
     // ------------------------------------------------------------------ tipos
@@ -112,7 +198,8 @@ class SocialArtService
         }
         // pilha de cartões numerados (sugere "arraste")
         $x0 = 520; $y0 = 880;
-        foreach ([[2, $this->p['pale2']], [1, [208, 225, 249]], [0, $this->p['pale']]] as [$k, $col]) {
+        $p3 = $this->p['pale3'] ?? [208, 225, 249];
+        foreach ([[2, $this->p['pale2']], [1, $p3], [0, $this->p['pale']]] as [$k, $col]) {
             $ox = $x0 + $k * 56; $oy = $y0 - $k * 46;
             $this->rrect($ox + 14, $oy + 16, $ox + 400 + 14, $oy + 250 + 16, 30, $this->p['shadow']);
             $this->rrect($ox, $oy, $ox + 400, $oy + 250, 30, $col);
@@ -120,9 +207,9 @@ class SocialArtService
         $this->circle($x0 + 70, $y0 + 70, 34, $this->p['step']);
         $this->text('01', $x0 + 70, $y0 + 82, 30, 'Bold', $this->p['on'], 'm');
         $this->rrect($x0 + 124, $y0 + 52, $x0 + 350, $y0 + 70, 9, $this->p['pale2']);
-        $this->rrect($x0 + 124, $y0 + 86, $x0 + 290, $y0 + 102, 8, [208, 225, 249]);
-        $this->rrect($x0 + 46, $y0 + 150, $x0 + 350, $y0 + 166, 8, [208, 225, 249]);
-        $this->rrect($x0 + 46, $y0 + 186, $x0 + 300, $y0 + 202, 8, [208, 225, 249]);
+        $this->rrect($x0 + 124, $y0 + 86, $x0 + 290, $y0 + 102, 8, $p3);
+        $this->rrect($x0 + 46, $y0 + 150, $x0 + 350, $y0 + 166, 8, $p3);
+        $this->rrect($x0 + 46, $y0 + 186, $x0 + 300, $y0 + 202, 8, $p3);
         $this->swipe($total, 1);
     }
 
@@ -133,7 +220,7 @@ class SocialArtService
         [$lines, $size] = $this->fit((string) ($p['titulo'] ?? ''), [68, 62, 56, 50], 'Bold', self::W - 2 * self::M, 3);
         $y = $this->titleBlock($lines, self::M, 440, $size, 1.18);
         $texto = trim((string) ($p['texto'] ?? ''));
-        $viv = trim((string) ($p['vivensi'] ?? ''));
+        $viv = trim((string) ($p['destaque'] ?? $p['vivensi'] ?? ''));
         $maxLines = $viv !== '' ? 7 : 10;
         foreach ([38, 35, 32, 30] as $ts) {
             $tl = $this->wrap($texto, $ts, 'Regular', self::W - 2 * self::M);
@@ -145,7 +232,7 @@ class SocialArtService
             $h = 92 + count($vl) * 43;
             $top = max($y + 50, 1350 - 150 - $h);
             $this->card(self::M, $top, self::W - self::M, $top + $h);
-            $this->text('NO VIVENSI', self::M + 40, $top + 52, 20, 'SemiBold', $this->p['step']);
+            $this->text($this->brand ? 'NA PRÁTICA' : 'NO VIVENSI', self::M + 40, $top + 52, 20, 'SemiBold', $this->p['step']);
             $this->paragraph($vl, self::M + 40, $top + 68, 30, 'Medium', $this->p['navy'], 1.4);
         }
         $this->swipe($total, $page);
@@ -153,11 +240,13 @@ class SocialArtService
 
     private function drawFinal(array $f, int $total): void
     {
-        $this->frame('Vivensi');
-        [$lines, $size] = $this->fit((string) ($f['titulo'] ?? 'Sua organização mais organizada em 2027.'), [64, 58, 52, 48], 'Bold', self::W - 2 * self::M, 4);
+        $this->frame($this->brand ? (string) ($this->brand['nome'] ?? '') : 'Vivensi');
+        $tituloPadrao = $this->brand ? 'Faça parte desse trabalho.' : 'Sua organização mais organizada em 2027.';
+        [$lines, $size] = $this->fit((string) (($f['titulo'] ?? '') ?: $tituloPadrao), [64, 58, 52, 48], 'Bold', self::W - 2 * self::M, 4);
         $y = $this->titleBlock($lines, self::M, 250, $size, 1.18);
         $itens = array_values(array_filter(array_map(fn ($i) => trim((string) $i), (array) ($f['itens'] ?? []))));
-        $itens = array_slice($itens ?: ['Projetos e metas', 'Beneficiários e atendimentos', 'Financeiro e prestação de contas'], 0, 5);
+        $padrao = $this->brand ? ['Doe', 'Seja voluntário', 'Compartilhe este post'] : ['Projetos e metas', 'Beneficiários e atendimentos', 'Financeiro e prestação de contas'];
+        $itens = array_slice($itens ?: $padrao, 0, 5);
         $h = 70 + count($itens) * 84;
         $top = max($y + 60, 1350 - 330 - $h);
         $this->card(self::M, $top, self::W - self::M, $top + $h);
@@ -168,7 +257,7 @@ class SocialArtService
             $this->line(self::M + 63, $cy + 10, self::M + 79, $cy - 9, 6, $this->p['on']);
             $this->text($this->cutTo($it, 28, 'SemiBold', self::W - 2 * self::M - 160), self::M + 116, $cy + 11, 28, 'SemiBold', $this->p['navy']);
         }
-        $botao = trim((string) ($f['botao'] ?? '')) ?: 'Conheça no link da bio';
+        $botao = trim((string) ($f['botao'] ?? '')) ?: ($this->brand ? 'Saiba mais no link da bio' : 'Conheça no link da bio');
         $bw = $this->width($botao, 30, 'Bold') + 96;
         $by = $top + $h + 70;
         $this->rrect(self::M, $by, self::M + $bw, $by + 92, 46, $this->p['accent']);
@@ -234,6 +323,36 @@ class SocialArtService
         $x0 = self::W - self::M - 330; $y0 = 1350 - 140 - 330;
         $this->card($x0, $y0, $x0 + 330, $y0 + 330);
         $this->{'icon' . ucfirst($icon)}($x0 + 165, $y0 + 165);
+    }
+
+    /** Resultados do mês: até 3 números grandes em cartões (valores vêm do sistema, não da IA). */
+    private function drawNumeros(array $d): void
+    {
+        $this->frame((string) ($d['categoria'] ?? 'Resultados do mês'));
+        [$lines, $size] = $this->fit((string) ($d['titulo'] ?? ''), [64, 58, 52, 48], 'Bold', self::W - 2 * self::M, 3);
+        $y = $this->titleBlock($lines, self::M, 230, $size, 1.18);
+        $itens = array_values(array_slice(array_filter((array) ($d['itens'] ?? []), fn ($i) => is_array($i) && trim((string) ($i['valor'] ?? '')) !== ''), 0, 3));
+        $texto = trim((string) ($d['texto'] ?? ''));
+        $tl = $texto !== '' ? array_slice($this->wrap($texto, 29, 'Regular', self::W - 2 * self::M), 0, 3) : [];
+        $ch = 168; $gap = 30;
+        $blockH = count($itens) * $ch + max(0, count($itens) - 1) * $gap;
+        $textH = $tl ? 40 + count($tl) * 29 * 1.45 : 0;
+        $top = max($y + 56, min(self::H - 150 - $textH - $blockH, $y + 120));
+        foreach ($itens as $i => $it) {
+            $cy = $top + $i * ($ch + $gap);
+            $this->card(self::M, $cy, self::W - self::M, $cy + $ch);
+            $valor = (string) $it['valor'];
+            $vs = 92;
+            while ($vs > 56 && $this->width($valor, $vs, 'Bold') > 380) $vs -= 6;
+            $this->text($valor, self::M + 48, $cy + $ch / 2 + $vs * 0.36, $vs, 'Bold', $this->p['step']);
+            $rx = self::M + 48 + $this->width($valor, $vs, 'Bold') + 34;
+            $rl = array_slice($this->wrap((string) ($it['rotulo'] ?? ''), 30, 'SemiBold', self::W - self::M - 40 - $rx), 0, 2);
+            $ry = $cy + $ch / 2 - (count($rl) * 30 * 1.3) / 2;
+            $this->paragraph($rl, $rx, $ry, 30, 'SemiBold', $this->p['navy'], 1.3);
+        }
+        if ($tl) {
+            $this->paragraph($tl, self::M, $top + $blockH + 40, 29, 'Regular', $this->p['sub'], 1.45);
+        }
     }
 
     // ------------------------------------------------------------------ ícones (centro cx, cy; cabem em ~220px)
@@ -309,9 +428,31 @@ class SocialArtService
         $this->rect(self::M, 0, self::M + 80, 10, $this->p['accent']);
         $cat = mb_strtoupper(trim($categoria));
         if ($cat !== '') {
-            $this->spaced($this->cutTo($cat, 21, 'SemiBold', self::W - 2 * self::M - 120), self::M, 122, 21, 'SemiBold', $this->p['accent'], 5);
+            $this->spaced($this->cutTo($cat, 21, 'SemiBold', self::W - 2 * self::M - ($this->logo ? 170 : 120)), self::M, 122, 21, 'SemiBold', $this->p['accent'], 5);
         }
-        $this->text('vivensi.app.br', self::M, self::H - 70, 22, 'SemiBold', $this->p['accent']);
+        $rodape = $this->brand ? trim((string) ($this->brand['rodape'] ?? $this->brand['nome'] ?? '')) : 'vivensi.app.br';
+        if ($rodape !== '') {
+            $this->text($this->cutTo($rodape, 22, 'SemiBold', 520), self::M, self::H - 70, 22, 'SemiBold', $this->p['accent']);
+        }
+        if ($this->logo) {
+            $this->drawLogo(self::W - self::M - 128, 52, 128);
+        }
+    }
+
+    /** Logo da organização num selo branco arredondado (lê bem em qualquer fundo). */
+    private function drawLogo(float $x, float $y, float $box): void
+    {
+        $w = imagesx($this->logo); $h = imagesy($this->logo);
+        if ($w < 1 || $h < 1) return;
+        $this->rrect($x + 5, $y + 6, $x + $box + 5, $y + $box + 6, 26, $this->p['shadow']);
+        $this->rrect($x, $y, $x + $box, $y + $box, 26, [255, 255, 255]);
+        $pad = 14; $inner = $box - 2 * $pad;
+        $scale = min($inner / $w, $inner / $h);
+        $dw = $w * $scale; $dh = $h * $scale;
+        $dx = $x + $pad + ($inner - $dw) / 2; $dy = $y + $pad + ($inner - $dh) / 2;
+        imagealphablending($this->im, true);
+        imagecopyresampled($this->im, $this->logo, (int) round($dx * self::S), (int) round($dy * self::S), 0, 0,
+            (int) round($dw * self::S), (int) round($dh * self::S), $w, $h);
     }
 
     private function swipe(int $total, int $page): void
