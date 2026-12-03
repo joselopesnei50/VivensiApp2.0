@@ -77,16 +77,16 @@
 
                         <div class="mt-2 d-flex align-items-center gap-2 flex-wrap">
                             @if($account->is_active)
-                                <span class="badge bg-success bg-opacity-15 text-success">Ativa</span>
+                                <span class="badge bg-success bg-opacity-10 text-success">Ativa</span>
                             @else
-                                <span class="badge bg-danger bg-opacity-15 text-danger">Desconectada</span>
+                                <span class="badge bg-danger bg-opacity-10 text-danger">Desconectada</span>
                             @endif
 
                             @if($account->token_expires_at)
                                 @if($account->isTokenExpired())
-                                    <span class="badge bg-danger bg-opacity-15 text-danger">Token expirado</span>
+                                    <span class="badge bg-danger bg-opacity-10 text-danger">Token expirado</span>
                                 @elseif($account->isTokenExpiringSoon())
-                                    <span class="badge bg-warning bg-opacity-15 text-warning">Expira em breve</span>
+                                    <span class="badge bg-warning bg-opacity-10 text-warning">Expira em breve</span>
                                 @else
                                     <span class="badge bg-light text-muted border" style="font-size:.65rem;">
                                         Expira {{ $account->token_expires_at->diffForHumans() }}
