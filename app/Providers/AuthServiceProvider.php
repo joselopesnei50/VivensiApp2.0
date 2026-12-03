@@ -79,6 +79,11 @@ class AuthServiceProvider extends ServiceProvider
             return $perm($user, 'access-social-ai') || in_array($user->role, ['manager', 'ngo', 'common', 'client']);
         });
 
+        // Posts automáticos da organização: gestor (ngo) e coordenação (manager); colaborador não.
+        Gate::define('access-social-auto', function (User $user) use ($perm) {
+            return $perm($user, 'access-social-auto') || in_array($user->role, ['ngo', 'manager', 'common', 'client'], true);
+        });
+
         Gate::define('manage-settings', function (User $user) use ($perm) {
             return $perm($user, 'manage-settings') || $user->role === 'super_admin';
         });

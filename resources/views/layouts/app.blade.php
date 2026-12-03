@@ -639,7 +639,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                     $mgr_ops_active  = request()->is('projects*','manager/team*','manager/schedule*','manager/approvals*','manager/perfil-operacional*','manager/kanban*','class-sessions*','ngo/inventory*','manager/radar*');
                     $mgr_fin_active  = request()->is('manager/contracts*','manager/reconciliation*');
                     $mgr_wa_active   = request()->is('whatsapp*');
-                    $mgr_mkt_active  = request()->is('manager/landing-pages*','manager/email-campaigns*','marketing*','prospecting*','raffles*','social/accounts*','social-ai*','banners*');
+                    $mgr_mkt_active  = request()->is('manager/landing-pages*','manager/email-campaigns*','marketing*','prospecting*','raffles*','social/accounts*','social/automaticos*','social-ai*','banners*');
                     $mgr_ai_active   = request()->is('smart-analysis*','strategy-room*');
                     $mgr_acad_active = request()->is('academy*');
                 @endphp
@@ -721,6 +721,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                             <li><a href="{{ url('/manager/landing-pages') }}" class="{{ request()->is('manager/landing-pages*') ? 'active' : '' }}"><i class="fas fa-laptop-code"></i> Landing Pages</a></li>
                             <li><a href="{{ route('intelligence.territorial') }}" class="{{ request()->routeIs('intelligence.territorial') ? 'active' : '' }}"><i class="fas fa-map-location-dot" style="color: #10b981;"></i> Inteligência Territorial</a></li>
                             <li><a href="{{ route('social-ai.index') }}" class="{{ request()->is('social-ai*') ? 'active' : '' }}"><i class="fas fa-wand-magic-sparkles" style="color: #6366f1;"></i> Social AI Hub</a></li>
+                            @can('access-social-auto')<li><a href="{{ route('social.auto.index') }}" class="{{ request()->routeIs('social.auto.*') ? 'active' : '' }}"><i class="fas fa-robot" style="color:#0ea5e9;"></i> Posts Automáticos</a></li>@endcan
                             <li><a href="{{ url('/social/posts') }}" class="{{ request()->is('social/posts*') ? 'active' : '' }}"><i class="fas fa-calendar-plus" style="color:#e11d48;"></i> Calendário Editorial</a></li>
                             <li><a href="{{ route('marketing.index') }}" class="{{ request()->is('marketing*') ? 'active' : '' }}"><i class="fas fa-brain" style="color:#4f46e5;"></i> Hub de Marketing IA</a></li>
                             <li><a href="{{ route('prospecting.index') }}" class="{{ request()->is('prospecting*') ? 'active' : '' }}"><i class="fas fa-wand-magic-sparkles"></i> Prospecção IA</a></li>
@@ -766,7 +767,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                 @php
                     $ngo_capt_active   = request()->is('ngo/donors*','ngo/receipts*','ngo/grants*','ngo/sponsorship*','projects*','class-sessions*','ngo/radar*');
                     $ngo_wa_active     = request()->is('whatsapp*');
-                    $ngo_mkt_active    = request()->is('ngo/landing-pages*','ngo/email-campaigns*','marketing*','prospecting*','raffles*','social/accounts*','social-ai*','banners*');
+                    $ngo_mkt_active    = request()->is('ngo/landing-pages*','ngo/email-campaigns*','marketing*','prospecting*','raffles*','social/accounts*','social/automaticos*','social-ai*','banners*');
                     $ngo_fin_active    = request()->is('transactions*','ngo/budget*','ngo/reconciliation*');
                     $ngo_people_active = request()->is('ngo/team*','ngo/hr*','ngo/beneficiaries*');
                     $ngo_pat_active    = request()->is('ngo/inventory*','ngo/assets*');
@@ -879,6 +880,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                             @endif
                             @if(\App\Support\TeamAccess::canSee(route('social-ai.index')))
                             <li><a href="{{ route('social-ai.index') }}" class="{{ request()->is('social-ai*') ? 'active' : '' }}"><i class="fas fa-wand-magic-sparkles" style="color: #6366f1;"></i> Social AI Hub</a></li>
+                            @endif
+                            @if(\App\Support\TeamAccess::canSee(route('social.auto.index')) && auth()->user()->can('access-social-auto'))
+                            <li><a href="{{ route('social.auto.index') }}" class="{{ request()->routeIs('social.auto.*') ? 'active' : '' }}"><i class="fas fa-robot" style="color:#0ea5e9;"></i> Posts Automáticos</a></li>
                             @endif
                             @if(\App\Support\TeamAccess::canSee(url('/social/posts')))
                             <li><a href="{{ url('/social/posts') }}" class="{{ request()->is('social/posts*') ? 'active' : '' }}"><i class="fas fa-calendar-plus" style="color:#e11d48;"></i> Calendário Editorial</a></li>

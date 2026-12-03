@@ -15,6 +15,9 @@ use RuntimeException;
  * post automático, cria o post (status "generating") e manda gerar em fila.
  * Datas do terceiro setor ocupam o horário do dia (ou 09:00 se não houver).
  * Nada é publicado sem aprovação: o job deixa o post "pending_approval".
+ *
+ * Serve à Vivensi (Super Admin, SocialAutoConfig) e às organizações do
+ * painel do cliente (OrgSocialAutoConfig, scope "org", limite semanal).
  */
 class SocialAutoPlanner
 {
@@ -50,11 +53,14 @@ class SocialAutoPlanner
     }
 
     /** Cria os posts que faltam na pauta. Devolve quantos foram criados. */
-    public function plan(?CarbonInterface $now = null): int
+    public function plan(?CarbonInterface $now = null, ?array $cfg = null): int
     {
-        $cfg = SocialAutoConfig::get();
+        $cfg ??= SocialAutoConfig::get();
         if (empty($cfg['enabled'])) return 0;
         $now ??= now();
+        $isOrg = $this->isOrg($cfg);
+        $limit = $isOrg ? OrgSocialAutoConfig::remainingThisWeek((int) $cfg['tenant_id'], $now) : self::MAX_PER_RUN;
+        if ($limit < 1) return 0;
         $account = $this->account($cfg);
 
         $taken = ScheduledPost::forTenantUnscoped((int) $cfg['tenant_id'])
@@ -66,17 +72,34 @@ class SocialAutoPlanner
         $created = 0;
         foreach ($this->upcomingSlots($cfg, $now) as $key => $slot) {
             if (in_array($key, $taken, true)) continue;
-            if ($created >= self::MAX_PER_RUN) break;
+            if ($created >= min($limit, self::MAX_PER_RUN)) break;
             $this->create($cfg, $account, $slot['type'], $slot['at'], $key, $slot['data']);
             $created++;
         }
         return $created;
     }
 
-    /** Um post avulso (botão "Gerar um post agora"). */
-    public function createOne(string $type, CarbonInterface $at, ?string $tema = null, ?string $visual = null): ScheduledPost
+    /** Pauta de todas as organizações com os posts automáticos ligados. */
+    public function planOrgs(?CarbonInterface $now = null): array
     {
-        $cfg = SocialAutoConfig::get();
+        $out = ['posts' => 0, 'erros' => []];
+        foreach (OrgSocialAutoConfig::enabledTenantIds() as $tenantId) {
+            try {
+                $out['posts'] += $this->plan($now, OrgSocialAutoConfig::get($tenantId));
+            } catch (\Throwable $e) {
+                $out['erros'][$tenantId] = $e->getMessage(); // uma organização com problema não trava as outras
+            }
+        }
+        return $out;
+    }
+
+    /** Um post avulso (botão "Gerar um post agora"). */
+    public function createOne(string $type, CarbonInterface $at, ?string $tema = null, ?string $visual = null, ?array $cfg = null): ScheduledPost
+    {
+        $cfg ??= SocialAutoConfig::get();
+        if ($this->isOrg($cfg) && OrgSocialAutoConfig::remainingThisWeek((int) $cfg['tenant_id']) < 1) {
+            throw new RuntimeException('Sua organização já usou os ' . OrgSocialAutoConfig::WEEKLY_LIMIT . ' posts desta semana. Na segunda-feira o limite renova.');
+        }
         $data = null;
         if ($type === 'data') {
             $data = SocialDates::between($at->copy()->startOfDay(), $at->copy()->endOfDay())[$at->toDateString()] ?? null;
@@ -84,29 +107,49 @@ class SocialAutoPlanner
                 throw new RuntimeException('Não há data do terceiro setor no dia escolhido. Escolha outro tipo ou outro dia.');
             }
         }
-        if ($visual && in_array($visual, SocialAutoConfig::VISUALS, true)) {
+        if ($visual && in_array($visual, $this->isOrg($cfg) ? OrgSocialAutoConfig::VISUALS : SocialAutoConfig::VISUALS, true)) {
             $cfg['visual'] = $visual;
         }
-        return $this->create($cfg, $this->account($cfg), $type, $at, 'avulso-' . uniqid(), $data, $tema);
+        $preset = [];
+        if ($type === 'numeros') {
+            $month = $at->copy()->subMonthNoOverflow()->startOfMonth();
+            $n = $this->isOrg($cfg) ? OrgSocialProfile::numbers((int) $cfg['tenant_id'], $month) : null;
+            if (!$n) {
+                throw new RuntimeException('Não há atendimentos registrados em ' . SocialDates::monthName((int) $month->month) . ' de ' . $month->year . ' para o post de resultados.');
+            }
+            $preset = ['theme' => 'numeros:' . $month->format('Y-m'), 'theme_label' => 'Resultados de ' . $n['periodo'], 'numeros' => $n];
+            $tema = null;
+        }
+        return $this->create($cfg, $this->account($cfg), $type, $at, 'avulso-' . uniqid(), $data, $tema, $preset);
     }
 
-    public function create(array $cfg, SocialAccount $account, string $type, CarbonInterface $at, string $slotKey, ?array $data = null, ?string $temaLivre = null): ScheduledPost
+    public function create(array $cfg, SocialAccount $account, string $type, CarbonInterface $at, string $slotKey, ?array $data = null, ?string $temaLivre = null, array $preset = []): ScheduledPost
     {
-        $meta = ['type' => $type, 'slot' => $slotKey, 'visual' => $this->visual($cfg)];
+        $isOrg = $this->isOrg($cfg);
+        $tenantId = (int) $cfg['tenant_id'];
+        $meta = ['type' => $type, 'slot' => $slotKey, 'visual' => $this->visual($cfg), 'versions' => 1];
+        if ($isOrg) {
+            $meta['scope'] = OrgSocialAutoConfig::SCOPE;
+        }
         if ($data) {
             $meta['data'] = ['nome' => $data['nome'], 'gancho' => $data['gancho'], 'icone' => $data['icone'],
                 'dia' => (string) $data['date']->day, 'mes' => SocialDates::monthName((int) $data['date']->month)];
             $meta['theme'] = 'data:' . $data['date']->format('m-d');
             $meta['theme_label'] = $data['nome'];
+        } elseif ($preset) {
+            $meta = $preset + $meta;
         } elseif ($temaLivre !== null && trim($temaLivre) !== '') {
             $meta['theme'] = 'livre';
             $meta['theme_label'] = mb_substr(trim($temaLivre), 0, 140);
+        } elseif ($isOrg) {
+            $meta = $this->orgTheme($cfg, $type, $at) + $meta;
+            $type = $meta['type'];
         } elseif ($type === 'carrossel' && !empty($cfg['blog']) && ($blog = $this->freshBlogPost((int) $cfg['tenant_id']))) {
             $meta['blog_post_id'] = $blog->id;
             $meta['theme'] = 'blog:' . $blog->id;
             $meta['theme_label'] = $blog->title;
         } else {
-            $meta['theme'] = $this->nextPillar((int) $cfg['tenant_id']);
+            $meta['theme'] = $this->nextPillar($tenantId, SocialPostGeneratorService::PILLARS, false);
             $meta['theme_label'] = SocialPostGeneratorService::PILLARS[$meta['theme']];
         }
 
@@ -137,13 +180,52 @@ class SocialAutoPlanner
         return $post;
     }
 
+    private function isOrg(array $cfg): bool
+    {
+        return ($cfg['scope'] ?? null) === OrgSocialAutoConfig::SCOPE;
+    }
+
+    /**
+     * Assunto de um post de organização: uma vez por mês os resultados do mês
+     * anterior (se houver atendimentos); depois, alterna projetos reais e os
+     * assuntos gerais. Frases ficam sempre nos assuntos gerais.
+     */
+    private function orgTheme(array $cfg, string $type, CarbonInterface $at): array
+    {
+        $tenantId = (int) $cfg['tenant_id'];
+        $recent = ScheduledPost::forTenantUnscoped($tenantId)->where('origin', self::ORIGIN)
+            ->where('ai_meta->scope', OrgSocialAutoConfig::SCOPE)
+            ->where('created_at', '>=', now()->subDays(120))
+            ->orderByDesc('id')->limit(40)->get(['ai_meta'])
+            ->map(fn ($p) => (string) ($p->ai_meta['theme'] ?? ''))->filter()->values()->all();
+
+        if (!empty($cfg['numbers']) && $type !== 'frase') {
+            $month = $at->copy()->subMonthNoOverflow()->startOfMonth();
+            $key = 'numeros:' . $month->format('Y-m');
+            if (!in_array($key, $recent, true) && ($n = OrgSocialProfile::numbers($tenantId, $month))) {
+                return ['type' => 'numeros', 'theme' => $key, 'theme_label' => 'Resultados de ' . $n['periodo'], 'numeros' => $n];
+            }
+            $lastTwo = array_slice($recent, 0, 2);
+            $projects = OrgSocialProfile::projects($tenantId);
+            if ($projects->isNotEmpty() && !array_filter($lastTwo, fn ($t) => str_starts_with($t, 'projeto:'))) {
+                $seen = array_flip(array_reverse($recent));
+                $pick = $projects->sortBy(fn ($p) => $seen['projeto:' . $p->id] ?? -1)->first();
+                return ['type' => $type, 'theme' => 'projeto:' . $pick->id, 'theme_label' => 'Projeto ' . $pick->name, 'project_id' => $pick->id];
+            }
+        }
+        $theme = $this->nextPillar($tenantId, SocialPostGeneratorService::ORG_PILLARS, true);
+        return ['type' => $type, 'theme' => $theme, 'theme_label' => SocialPostGeneratorService::ORG_PILLARS[$theme]];
+    }
+
     /** Visual da arte; "alternar" gira entre os estilos, um por post. */
     private function visual(array $cfg): string
     {
-        $v = (string) ($cfg['visual'] ?? 'azul');
-        $styles = array_keys(SocialArtService::STYLES);
+        $isOrg = $this->isOrg($cfg);
+        $default = $isOrg ? 'marca' : 'azul';
+        $v = (string) ($cfg['visual'] ?? $default);
+        $styles = array_keys($isOrg ? SocialArtService::BRAND_STYLES : SocialArtService::STYLES);
         if (in_array($v, $styles, true)) return $v;
-        if ($v !== 'alternar') return 'azul';
+        if ($v !== 'alternar') return $default;
         $last = ScheduledPost::forTenantUnscoped((int) $cfg['tenant_id'])->where('origin', self::ORIGIN)
             ->orderByDesc('id')->limit(1)->get(['ai_meta'])->first()?->ai_meta['visual'] ?? null;
         $i = array_search($last, $styles, true);
@@ -153,13 +235,17 @@ class SocialAutoPlanner
     public function account(array $cfg): SocialAccount
     {
         if (empty($cfg['tenant_id']) || empty($cfg['user_id'])) {
-            throw new RuntimeException('Configuração incompleta: salve a configuração dos posts automáticos no Super Admin.');
+            throw new RuntimeException($this->isOrg($cfg)
+                ? 'Configuração incompleta: salve a configuração dos posts automáticos.'
+                : 'Configuração incompleta: salve a configuração dos posts automáticos no Super Admin.');
         }
         $q = SocialAccount::forTenantUnscoped((int) $cfg['tenant_id'])->where('is_active', true);
         $account = $cfg['account_id'] ? (clone $q)->whereKey($cfg['account_id'])->first() : null;
         $account ??= $q->orderBy('id')->first();
         if (!$account) {
-            throw new RuntimeException('Nenhuma conta do Facebook/Instagram conectada. Conecte em "Contas Meta".');
+            throw new RuntimeException($this->isOrg($cfg)
+                ? 'Nenhuma página do Facebook/Instagram conectada. Conecte em "Redes Sociais".'
+                : 'Nenhuma conta do Facebook/Instagram conectada. Conecte em "Contas Meta".');
         }
         return $account;
     }
@@ -174,14 +260,15 @@ class SocialAutoPlanner
     }
 
     /** Assunto menos usado recentemente (gira pela lista sem repetir). */
-    private function nextPillar(int $tenantId): string
+    private function nextPillar(int $tenantId, array $pillars, bool $org): string
     {
         $recent = ScheduledPost::forTenantUnscoped($tenantId)
             ->where('origin', self::ORIGIN)
+            ->when($org, fn ($q) => $q->where('ai_meta->scope', OrgSocialAutoConfig::SCOPE))
             ->where('created_at', '>=', now()->subDays(120))
             ->orderByDesc('id')->limit(60)->get(['ai_meta'])
             ->map(fn ($p) => $p->ai_meta['theme'] ?? null)->filter()->values()->all();
-        $keys = array_keys(SocialPostGeneratorService::PILLARS);
+        $keys = array_keys($pillars);
         $unused = array_values(array_diff($keys, $recent));
         if ($unused) {
             return $unused[array_rand($unused)];

@@ -19,6 +19,19 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::put('/posts/{post}',                   [App\Http\Controllers\ScheduledPostController::class, 'update'])->name('posts.update');
         Route::delete('/posts/{post}',                [App\Http\Controllers\ScheduledPostController::class, 'destroy'])->name('posts.destroy');
         Route::post('/posts/generate-caption',        [App\Http\Controllers\ScheduledPostController::class, 'generateCaption'])->name('posts.generate-caption');
+
+        // Posts automáticos da organização (IA cria, gestor/coordenação aprova)
+        Route::get('/automaticos',                        [App\Http\Controllers\SocialAutoOrgController::class, 'index'])->name('auto.index');
+        Route::post('/automaticos/config',                [App\Http\Controllers\SocialAutoOrgController::class, 'saveConfig'])->name('auto.config');
+        Route::post('/automaticos/ligar',                 [App\Http\Controllers\SocialAutoOrgController::class, 'toggle'])->name('auto.toggle');
+        Route::post('/automaticos/pauta',                 [App\Http\Controllers\SocialAutoOrgController::class, 'planNow'])->name('auto.plan')->middleware('throttle:6,1');
+        Route::post('/automaticos/avulso',                [App\Http\Controllers\SocialAutoOrgController::class, 'createOne'])->name('auto.create')->middleware('throttle:6,1');
+        Route::post('/automaticos/{post}/aprovar',        [App\Http\Controllers\SocialAutoOrgController::class, 'approve'])->whereNumber('post')->name('auto.approve');
+        Route::post('/automaticos/{post}/nova-versao',    [App\Http\Controllers\SocialAutoOrgController::class, 'regenerate'])->whereNumber('post')->name('auto.regenerate')->middleware('throttle:6,1');
+        Route::post('/automaticos/{post}/visual',         [App\Http\Controllers\SocialAutoOrgController::class, 'restyle'])->whereNumber('post')->name('auto.restyle')->middleware('throttle:20,1');
+        Route::post('/automaticos/{post}/desaprovar',     [App\Http\Controllers\SocialAutoOrgController::class, 'unapprove'])->whereNumber('post')->name('auto.unapprove');
+        Route::post('/automaticos/{post}/publicar-de-novo', [App\Http\Controllers\SocialAutoOrgController::class, 'republish'])->whereNumber('post')->name('auto.republish');
+        Route::post('/automaticos/{post}/descartar',      [App\Http\Controllers\SocialAutoOrgController::class, 'discard'])->whereNumber('post')->name('auto.discard');
     });
 });
 

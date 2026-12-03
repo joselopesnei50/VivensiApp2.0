@@ -18,7 +18,10 @@ class SocialArtStore
     /** @return array{files: string[], items: array<int, array{url:string,type:string}>} */
     public function store(ScheduledPost $post, string $type, array $art, string $visual): array
     {
-        $images = $this->art->render($type, $art, $visual);
+        $brand = ($post->ai_meta['scope'] ?? null) === OrgSocialAutoConfig::SCOPE
+            ? OrgSocialProfile::brand((int) $post->tenant_id, $post->social_account_id ? (int) $post->social_account_id : null)
+            : null;
+        $images = $this->art->render($type, $art, $visual, $brand);
         $disk = Storage::disk('public');
         $dir = "tenants/{$post->tenant_id}/social-auto";
         $tag = Str::lower(Str::random(6));
