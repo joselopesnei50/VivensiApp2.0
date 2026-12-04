@@ -159,7 +159,7 @@
                                     @foreach($socialAccounts as $account)
                                         <option value="{{ $account->id }}">
                                             {{ $account->page_name }}
-                                            @if($account->instagram_username) · @{{ $account->instagram_username }} @endif
+                                            @if($account->instagram_username) · {{ '@' . $account->instagram_username }} @endif
                                         </option>
                                     @endforeach
                                 </select>
