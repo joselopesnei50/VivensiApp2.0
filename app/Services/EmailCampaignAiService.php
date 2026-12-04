@@ -18,16 +18,33 @@ use Illuminate\Support\Facades\Log;
  */
 class EmailCampaignAiService
 {
-    /** Palavras-gatilho de spam em portugues/ingles — evita queimar reputacao. */
+    /**
+     * Palavras-gatilho de spam (comparadas sem acento e como palavra inteira:
+     * "free" não pega "freelancer"). Valor = peso na penalidade.
+     */
     private const SPAM_TRIGGERS = [
-        'gratis', 'grátis', 'gratuito', 'free', '100% gratis',
-        'urgente', 'urgent', 'aja agora', 'act now', 'ultima chance',
-        'garantido', '100% garantido', 'sem risco', 'risk free',
-        'ganhe dinheiro', 'renda extra', 'faca dinheiro', 'lucro certo',
-        'clique aqui', 'click here',
-        'oferta imperdivel', 'oportunidade unica', 'so hoje',
-        'compre agora', 'buy now',
+        'gratis' => 5, 'gratuito' => 5, 'gratuita' => 5, '100% gratis' => 5, 'free' => 5,
+        'urgente' => 5, 'urgent' => 5, 'aja agora' => 5, 'act now' => 5, 'ultima chance' => 5,
+        'garantido' => 4, '100% garantido' => 5, 'sem risco' => 4, 'risk free' => 5,
+        'ganhe dinheiro' => 5, 'renda extra' => 5, 'faca dinheiro' => 5, 'lucro certo' => 5,
+        'clique aqui' => 4, 'click here' => 4,
+        'oferta imperdivel' => 5, 'imperdivel' => 4, 'oportunidade unica' => 5, 'so hoje' => 5,
+        'compre agora' => 5, 'buy now' => 5, 'promocao' => 3, 'desconto exclusivo' => 4,
     ];
+
+    /** Trocas sugeridas para os gatilhos mais comuns. */
+    private const TRIGGER_SWAPS = [
+        'gratis' => 'sem custo', 'gratuito' => 'sem custo', 'gratuita' => 'sem custo', 'free' => 'sem custo',
+        'clique aqui' => 'um texto que diga o destino ("Agendar demonstração", "Ver o relatório")',
+        'click here' => 'um texto que diga o destino',
+        'urgente' => 'importante', 'ultima chance' => 'prazo até dd/mm', 'so hoje' => 'até hoje às 23h',
+        'garantido' => 'comprovado', 'imperdivel' => 'especial', 'oferta imperdivel' => 'condição especial',
+    ];
+
+    /** Variáveis que o envio próprio (SES) substitui. */
+    private const OWN_TAGS = ['nome', 'name', 'primeiro_nome', 'email', 'unsubscribe_url', 'codigo'];
+
+    private const SHORTENERS = ['bit.ly', 'tinyurl.com', 'cutt.ly', 'is.gd', 't.co', 'encurtador.com.br', 'rebrand.ly', 'ow.ly', 'shorturl.at', 'abre.ai'];
 
     public function __construct(
         private DeepSeekService $deepSeek,
@@ -36,88 +53,101 @@ class EmailCampaignAiService
     // ── F1: Análise pré-envio ─────────────────────────────────────────────────
 
     /**
-     * Analisa um rascunho de campanha e devolve score, riscos e sugestoes.
+     * Analisa um rascunho de campanha e devolve score, riscos e sugestões.
      *
-     * @param  array{subject:string, html_content:string, preheader?:string} $draft
+     * As regras dependem do motor de envio: no envio próprio (SES) valem
+     * {nome}, {primeiro_nome}, {email}, {unsubscribe_url} e {codigo}, e o
+     * rodapé de descadastro entra sozinho se faltar; na Brevo valem as tags
+     * da Brevo ({{ unsubscribe }}, {{ contact.NOME }}).
+     *
+     * @param  array{subject:string, html_content:string, preheader?:string, delivery_driver?:string} $draft
      * @return array{score:int, level:string, risks:array, suggestions:array, ai_notes:?string}
      */
     public function analyzeBeforeSend(array $draft, int $tenantId): array
     {
-        $subject = (string) ($draft['subject'] ?? '');
+        $subject = trim((string) ($draft['subject'] ?? ''));
         $html    = (string) ($draft['html_content'] ?? '');
+        $driver  = ($draft['delivery_driver'] ?? null) ?: config('campaign_mail.default_driver', 'own');
+        $own     = $driver !== 'brevo';
 
-        $risks       = [];
-        $penaltySum  = 0;
+        $risks = [];
+        $add = function (string $severity, string $msg, int $penalty, ?string $tip = null) use (&$risks) {
+            $risks[] = ['severity' => $severity, 'msg' => $msg, 'penalty' => $penalty, 'tip' => $tip];
+        };
 
-        // ── Regras deterministicas (rapidas, sem custo AI) ───────────────
-        // 1. Assunto
-        $subjLen = mb_strlen(trim($subject));
+        // ── 1. Assunto ───────────────────────────────────────────────────
+        $subjLen = mb_strlen($subject);
         if ($subjLen === 0) {
-            $risks[] = ['severity' => 'high', 'msg' => 'Assunto vazio.'];
-            $penaltySum += 40;
-        } elseif ($subjLen > 60) {
-            $risks[] = ['severity' => 'medium', 'msg' => "Assunto muito longo ({$subjLen} chars). Ideal ate 50 pra nao cortar no mobile."];
-            $penaltySum += 10;
-        }
-        if ($subject !== '' && mb_strtoupper($subject) === $subject && $subjLen > 5) {
-            $risks[] = ['severity' => 'high', 'msg' => 'Assunto TODO EM MAIUSCULAS — Gmail marca como spam.'];
-            $penaltySum += 15;
-        }
-        $emojiCount = preg_match_all('/[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]/u', $subject);
-        if ($emojiCount > 2) {
-            $risks[] = ['severity' => 'medium', 'msg' => "Assunto tem {$emojiCount} emojis — reduza pra 1 no maximo."];
-            $penaltySum += 8;
-        }
-
-        // 2. Palavras-gatilho de spam (assunto + corpo)
-        $textOnly = mb_strtolower($subject . ' ' . strip_tags($html));
-        $foundTriggers = [];
-        foreach (self::SPAM_TRIGGERS as $trigger) {
-            if (str_contains($textOnly, $trigger)) {
-                $foundTriggers[] = $trigger;
-            }
-        }
-        if (!empty($foundTriggers)) {
-            $risks[] = ['severity' => 'high', 'msg' => 'Palavras-gatilho de spam encontradas: "' . implode('", "', array_slice($foundTriggers, 0, 5)) . '".'];
-            $penaltySum += min(count($foundTriggers) * 5, 25);
-        }
-
-        // 3. HTML
-        if ($html === '') {
-            $risks[] = ['severity' => 'high', 'msg' => 'Conteudo HTML vazio.'];
-            $penaltySum += 50;
+            $add('high', 'Assunto vazio.', 40, 'Escreva um assunto curto que diga o benefício para quem lê.');
         } else {
-            // Unsubscribe link
-            if (!preg_match('/\{\{\s*unsubscribe\s*\}\}|href=["\']?\{\{\s*unsubscribe/i', $html)
-                && !str_contains(mb_strtolower(strip_tags($html)), 'descadastr')
-                && !str_contains(mb_strtolower(strip_tags($html)), 'unsubscribe')) {
-                $risks[] = ['severity' => 'high', 'msg' => 'Nao encontrei link de descadastro no conteudo. Brevo adiciona automatico mas confirme com {{unsubscribe}} no template.'];
-                $penaltySum += 15;
+            if ($subjLen > 60) {
+                $add('medium', "Assunto longo ({$subjLen} caracteres): no celular aparecem uns 40 a 50.", 10, 'Deixe o assunto com até 50 caracteres.');
             }
+            $letters = preg_replace('/[^\p{L}]/u', '', $subject);
+            if (mb_strlen($letters) > 5 && mb_strtoupper($letters) === $letters) {
+                $add('high', 'Assunto TODO EM MAIÚSCULAS: o Gmail costuma mandar para o spam.', 15, 'Escreva o assunto com letras normais (só a primeira maiúscula).');
+            }
+            if (preg_match('/[!?]{2,}/', $subject)) {
+                $add('medium', 'Assunto com pontuação repetida ("!!", "??").', 6, 'Use no máximo um ponto de exclamação ou interrogação.');
+            }
+            $emojiCount = preg_match_all('/[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]/u', $subject);
+            if ($emojiCount > 2) {
+                $add('medium', "Assunto com {$emojiCount} emojis.", 8, 'Use no máximo 1 emoji no assunto.');
+            }
+        }
+
+        // ── 2. Corpo ─────────────────────────────────────────────────────
+        $visible = $html === '' ? '' : $this->visibleText($html);
+
+        $found = $this->spamTriggers($subject . ' ' . $visible);
+        if ($found) {
+            $penalty = min(array_sum($found), 25);
+            $swaps = collect(array_keys($found))->filter(fn ($t) => isset(self::TRIGGER_SWAPS[$t]))
+                ->map(fn ($t) => '"' . $t . '" → ' . self::TRIGGER_SWAPS[$t])->take(3)->implode('; ');
+            $add($penalty >= 10 ? 'high' : 'medium',
+                'Palavras que filtros de spam vigiam: "' . implode('", "', array_slice(array_keys($found), 0, 5)) . '".',
+                $penalty, $swaps ? "Troque: {$swaps}." : 'Troque essas palavras por termos neutros.');
+        }
+
+        if ($html === '') {
+            $add('high', 'Conteúdo do e-mail vazio.', 50);
+        } else {
+            $this->checkUnsubscribe($html, $visible, $own, $add);
+            $this->checkTags($html, $own, $add);
+            $this->checkLinks($html, $add);
 
             // Imagens sem alt
             $totalImgs = preg_match_all('/<img\b[^>]*>/i', $html, $imgs);
-            $imgsSemAlt = 0;
-            foreach ($imgs[0] ?? [] as $img) {
-                if (!preg_match('/\balt\s*=\s*["\'][^"\']+["\']/i', $img)) {
-                    $imgsSemAlt++;
-                }
-            }
-            if ($imgsSemAlt > 0) {
-                $risks[] = ['severity' => 'low', 'msg' => "{$imgsSemAlt} imagem(ns) sem atributo alt — leitores acessiveis nao entendem, e Gmail penaliza."];
-                $penaltySum += $imgsSemAlt * 2;
+            $semAlt = collect($imgs[0] ?? [])->reject(fn ($img) => preg_match('/\balt\s*=\s*["\'][^"\']+["\']/i', $img))->count();
+            if ($semAlt > 0) {
+                $add('low', "{$semAlt} imagem(ns) sem atributo alt: quem bloqueia imagens não vê nada e alguns filtros penalizam.", min($semAlt * 2, 8), 'Adicione alt="descrição" nas imagens.');
             }
 
-            // Ratio imagem/texto (muita imagem, pouco texto = spam classico)
-            $textLen  = mb_strlen(trim(strip_tags($html)));
-            $imgCount = $totalImgs;
-            if ($textLen < 200 && $imgCount > 3) {
-                $risks[] = ['severity' => 'medium', 'msg' => "Muita imagem ({$imgCount}) e pouco texto ({$textLen} chars). Provedores marcam como spam."];
-                $penaltySum += 10;
+            // Pouco texto, muita imagem
+            $textLen = mb_strlen($visible);
+            if ($textLen < 200 && $totalImgs > 3) {
+                $add('medium', "Muita imagem ({$totalImgs}) e pouco texto ({$textLen} caracteres): padrão comum de spam.", 10, 'Equilibre: pelo menos 200 caracteres de texto para cada 2 ou 3 imagens.');
+            } elseif ($textLen < 60 && $totalImgs > 0) {
+                $add('medium', 'O e-mail é quase só imagem.', 8, 'Escreva a mensagem principal em texto, não dentro da imagem.');
+            }
+
+            // Gmail corta mensagens acima de ~102 KB
+            $kb = (int) round(strlen($html) / 1024);
+            if ($kb > 95) {
+                $add('medium', "HTML grande ({$kb} KB): o Gmail corta a mensagem perto de 102 KB e esconde o descadastro.", 8, 'Reduza o HTML (estilos repetidos, imagens embutidas em base64).');
+            }
+
+            // Pré-visualização (texto que aparece depois do assunto na caixa de entrada)
+            $hasPreheader = trim((string) ($draft['preheader'] ?? '')) !== ''
+                || preg_match('~<(div|span|p)\b[^>]*display\s*:\s*none[^>]*>\s*[^<\s]~i', $html);
+            if (!$hasPreheader) {
+                $add('low', 'Sem texto de pré-visualização: a caixa de entrada mostra o começo do e-mail (às vezes "Ver no navegador" ou o nome da imagem).', 0,
+                    'Coloque logo depois de <body> um texto oculto de até 90 caracteres que complete o assunto.');
             }
         }
 
-        // ── Score final (100 - penalidade, min 0) ────────────────────────
+        // ── Score ────────────────────────────────────────────────────────
+        $penaltySum = array_sum(array_column($risks, 'penalty'));
         $score = max(0, 100 - $penaltySum);
         $level = match (true) {
             $score >= 85 => 'excelente',
@@ -126,67 +156,156 @@ class EmailCampaignAiService
             default      => 'ruim',
         };
 
-        // ── DeepSeek pra sugestoes contextualizadas ──────────────────────
-        // So chama IA se ha risco relevante — economiza cota.
-        $aiNotes    = null;
-        $suggestions = $this->baseSuggestions($risks);
+        $suggestions = array_values(array_unique(array_filter(array_column($risks, 'tip'))));
 
-        if (!empty($risks) && $penaltySum >= 10) {
-            $aiResult = $this->askAiForImprovements($subject, $html, $risks, $tenantId);
+        // IA só quando há risco relevante (economiza cota)
+        $aiNotes = null;
+        if ($penaltySum >= 10) {
+            $aiResult = $this->askAiForImprovements($subject, $visible, $risks, $own, $tenantId);
             if (!isset($aiResult['error'])) {
-                $aiNotes = $aiResult['notes'] ?? null;
-                if (!empty($aiResult['suggestions']) && is_array($aiResult['suggestions'])) {
-                    $suggestions = array_slice(
-                        array_merge($suggestions, $aiResult['suggestions']),
-                        0, 6
-                    );
-                }
+                $aiNotes = $aiResult['notes'] ?: null;
+                $suggestions = array_values(array_unique(array_slice(array_merge($suggestions, $aiResult['suggestions']), 0, 6)));
             }
         }
+
+        usort($risks, fn ($a, $b) => ['high' => 0, 'medium' => 1, 'low' => 2][$a['severity']] <=> ['high' => 0, 'medium' => 1, 'low' => 2][$b['severity']]);
 
         return [
             'score'       => $score,
             'level'       => $level,
-            'risks'       => $risks,
-            'suggestions' => array_values(array_unique($suggestions)),
+            'risks'       => array_map(fn ($r) => ['severity' => $r['severity'], 'msg' => $r['msg']], $risks),
+            'suggestions' => $suggestions,
             'ai_notes'    => $aiNotes,
         ];
     }
 
-    /**
-     * Sugestoes heuristicas base — sempre disponiveis mesmo se AI falhar.
-     * @param  array<int,array{severity:string,msg:string}>  $risks
-     * @return array<int,string>
-     */
-    private function baseSuggestions(array $risks): array
+    /** Texto que o leitor vê (sem <head>, estilos, scripts nem pré-cabeçalho oculto). */
+    private function visibleText(string $html): string
     {
-        $out = [];
-        foreach ($risks as $r) {
-            $m = mb_strtolower($r['msg']);
-            if (str_contains($m, 'assunto muito longo')) $out[] = 'Reescreva o assunto em ate 50 chars.';
-            if (str_contains($m, 'maiusculas'))          $out[] = 'Use case normal no assunto (nao tudo em CAPS).';
-            if (str_contains($m, 'palavras-gatilho'))    $out[] = 'Substitua gatilhos de spam por sinonimos neutros ("gratis" -> "sem custo", "urgente" -> "importante").';
-            if (str_contains($m, 'descadastro'))         $out[] = 'Adicione um link de descadastro visivel no rodape do email.';
-            if (str_contains($m, 'sem atributo alt'))    $out[] = 'Adicione alt="descricao" nas imagens.';
-            if (str_contains($m, 'muita imagem'))        $out[] = 'Balanceie: pelo menos 200 chars de texto pra cada 2-3 imagens.';
+        $t = preg_replace('~<(head|style|script|title)\b[^>]*>.*?</\1>~is', ' ', $html);
+        $t = preg_replace('~<(div|span|p)\b[^>]*display\s*:\s*none[^>]*>.*?</\1>~is', ' ', $t);
+        $t = html_entity_decode(strip_tags(preg_replace('~<(br|/p|/div|/td|/tr|/h\d|/li)\b[^>]*>~i', "$0 ", $t)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        return trim(preg_replace('/\s+/u', ' ', $t));
+    }
+
+    /** @return array<string,int> gatilho => peso */
+    private function spamTriggers(string $text): array
+    {
+        $norm = mb_strtolower(\Illuminate\Support\Str::ascii($text));
+        $found = [];
+        foreach (self::SPAM_TRIGGERS as $trigger => $weight) {
+            if (preg_match('/(?<![a-z0-9])' . preg_quote($trigger, '/') . '(?![a-z0-9])/', $norm)) {
+                $found[$trigger] = $weight;
+            }
         }
-        return $out;
+        // "100% gratis" já conta "gratis"; "oferta imperdivel" já conta "imperdivel"
+        if (isset($found['100% gratis'])) unset($found['gratis']);
+        if (isset($found['100% garantido'])) unset($found['garantido']);
+        if (isset($found['oferta imperdivel'])) unset($found['imperdivel']);
+        return $found;
+    }
+
+    private function checkUnsubscribe(string $html, string $visible, bool $own, callable $add): void
+    {
+        $hasOwnTag   = str_contains($html, '{unsubscribe_url}');
+        $hasBrevoTag = (bool) preg_match('/\{\{\s*unsubscribe\s*\}\}/i', $html);
+        $hasWord     = (bool) preg_match('/descadastr|cancelar (a )?inscri|n[aã]o quero mais receber|unsubscribe/iu', $visible);
+
+        if ($own) {
+            if ($hasBrevoTag) {
+                $add('high', '{{unsubscribe}} é a tag da Brevo: no envio próprio ela aparece escrita assim para o leitor.', 15,
+                    'Troque {{unsubscribe}} por {unsubscribe_url} (ex.: <a href="{unsubscribe_url}">descadastre-se</a>).');
+            } elseif (!$hasOwnTag && $hasWord) {
+                $add('medium', 'Tem um texto de descadastro, mas o link não usa {unsubscribe_url}: ele não funciona e o sistema ainda vai acrescentar um rodapé próprio (fica duplicado).', 6,
+                    'No link de descadastro, use href="{unsubscribe_url}".');
+            } elseif (!$hasOwnTag) {
+                $add('low', 'Sem link de descadastro no texto: o envio próprio acrescenta um rodapé "Não quero mais receber" automaticamente.', 0,
+                    'Se quiser o descadastro no seu layout, use <a href="{unsubscribe_url}">descadastre-se</a>.');
+            }
+            return;
+        }
+
+        // Brevo
+        if ($hasOwnTag) {
+            $add('high', '{unsubscribe_url} só funciona no envio próprio (SES). Na Brevo o link fica quebrado.', 15, 'Na Brevo, use {{ unsubscribe }} no link de descadastro.');
+        } elseif (!$hasBrevoTag) {
+            $add('high', 'Sem link de descadastro com a tag da Brevo.', 15, 'Inclua <a href="{{ unsubscribe }}">descadastre-se</a> no rodapé.');
+        }
+    }
+
+    private function checkTags(string $html, bool $own, callable $add): void
+    {
+        $body = preg_replace('~<(style|script)\b[^>]*>.*?</\1>~is', ' ', $html);
+
+        if ($own) {
+            preg_match_all('/\{\{\s*([^}]*?)\s*\}\}/', $body, $dbl);
+            $dbl = array_values(array_unique(array_filter($dbl[1], fn ($t) => !preg_match('/^unsubscribe$/i', $t))));
+            if ($dbl) {
+                $add('medium', 'Tags de outro sistema que o envio próprio não troca: {{' . implode('}}, {{', array_slice($dbl, 0, 3)) . '}}.', 8,
+                    'No envio próprio use {nome}, {primeiro_nome}, {email}, {unsubscribe_url} ou {codigo}.');
+            }
+            preg_match_all('/(?<!\{)\{([a-z_]+)(?:\|[^{}]*)?\}(?!\})/i', $body, $single);
+            $unknown = array_values(array_unique(array_filter($single[1], fn ($t) => !in_array(strtolower($t), self::OWN_TAGS, true))));
+            if ($unknown) {
+                $add('medium', 'Variáveis desconhecidas, que vão aparecer escritas assim: {' . implode('}, {', array_slice($unknown, 0, 3)) . '}.', 6,
+                    'Variáveis aceitas: {nome}, {primeiro_nome}, {email}, {unsubscribe_url}, {codigo}.');
+            }
+            return;
+        }
+
+        preg_match_all('/(?<!\{)\{(nome|name|primeiro_nome|email|codigo)(?:\|[^{}]*)?\}(?!\})/i', $body, $single);
+        if ($single[1]) {
+            $add('medium', 'Variáveis do envio próprio não funcionam na Brevo: {' . implode('}, {', array_unique($single[1])) . '}.', 6,
+                'Na Brevo, use as tags da Brevo (ex.: {{ contact.NOME }}) ou troque o motor para Envio próprio.');
+        }
+    }
+
+    private function checkLinks(string $html, callable $add): void
+    {
+        preg_match_all('~<a\b[^>]*\bhref\s*=\s*(["\'])(.*?)\1~is', $html, $m);
+        $urls = array_map(fn ($u) => html_entity_decode($u, ENT_QUOTES | ENT_HTML5), $m[2]);
+
+        $short = collect($urls)->filter(function ($u) {
+            $host = strtolower(preg_replace('/^www\./', '', (string) parse_url($u, PHP_URL_HOST)));
+            return $host !== '' && in_array($host, self::SHORTENERS, true);
+        });
+        if ($short->isNotEmpty()) {
+            $add('medium', 'Link encurtado (' . parse_url($short->first(), PHP_URL_HOST) . '): encurtadores são muito usados em spam.', 10, 'Use o endereço completo do seu site no lugar do encurtador.');
+        }
+
+        $http = collect($urls)->filter(fn ($u) => preg_match('~^http://~i', $u));
+        if ($http->isNotEmpty()) {
+            $add('low', 'Link sem https (' . $http->count() . ').', 3, 'Use https:// em todos os links.');
+        }
+
+        $web = collect($urls)->filter(fn ($u) => preg_match('~^https?://~i', $u))->count();
+        if ($web > 15) {
+            $add('low', "Muitos links ({$web}).", 4, 'Mantenha poucos links e um botão principal.');
+        } elseif ($web === 0 && !preg_match('/\{unsubscribe_url\}|\{\{\s*unsubscribe/i', $html)) {
+            // sem nenhum link: não é risco de spam, mas o e-mail não leva a lugar nenhum
+            $add('low', 'Nenhum link no e-mail: o leitor não tem um próximo passo.', 0, 'Inclua um botão claro (ex.: "Agendar demonstração").');
+        }
     }
 
     /**
-     * Chama DeepSeek pra dar sugestoes contextualizadas ao rascunho especifico.
+     * Chama a IA para dar sugestões contextualizadas ao rascunho.
      * Retorna ['notes' => string, 'suggestions' => string[]] ou ['error' => ...].
      */
-    private function askAiForImprovements(string $subject, string $html, array $risks, int $tenantId): array
+    private function askAiForImprovements(string $subject, string $visibleText, array $risks, bool $own, int $tenantId): array
     {
-        $textPreview = mb_substr(strip_tags($html), 0, 800);
-        $risksStr    = collect($risks)->pluck('msg')->implode('; ');
+        $textPreview = mb_substr($visibleText, 0, 900);
+        $risksStr    = collect($risks)->where('penalty', '>', 0)->pluck('msg')->implode('; ');
+        $motor = $own
+            ? 'O envio é feito pelo sistema próprio (Amazon SES). Variáveis aceitas: {nome}, {primeiro_nome}, {email}, {unsubscribe_url} (link de descadastro), {codigo}. Se faltar descadastro, o sistema acrescenta um rodapé sozinho. Não mencione Brevo nem {{unsubscribe}}.'
+            : 'O envio é feito pela Brevo. O descadastro usa {{ unsubscribe }}.';
 
-        $prompt = "Você é um consultor de email marketing. Analise este rascunho de campanha e devolva JSON com 'notes' (2-3 frases interpretando os riscos) e 'suggestions' (array de 2-3 sugestoes praticas, cada uma frase curta em portugues).\n\n"
+        $prompt = "Você é consultor de e-mail marketing para organizações do terceiro setor no Brasil. Analise este rascunho e devolva JSON com 'notes' (2 frases interpretando os riscos) e 'suggestions' (2 ou 3 sugestões práticas, cada uma uma frase curta em português).\n"
+                . "{$motor}\n"
+                . "Não repita as sugestões que já resolvem os riscos listados; traga ideias concretas para este texto (assunto, chamada para ação, clareza).\n\n"
                 . "Assunto: {$subject}\n\n"
-                . "Corpo (preview): {$textPreview}\n\n"
-                . "Riscos ja detectados: {$risksStr}\n\n"
-                . "Responda APENAS JSON valido: {\"notes\": \"...\", \"suggestions\": [\"...\", \"...\"]}";
+                . "Texto do e-mail: {$textPreview}\n\n"
+                . "Riscos já detectados: {$risksStr}\n\n"
+                . "Responda APENAS JSON válido: {\"notes\": \"...\", \"suggestions\": [\"...\", \"...\"]}";
 
         $response = $this->deepSeek->chat(
             [['role' => 'user', 'content' => $prompt]],
@@ -199,9 +318,7 @@ class EmailCampaignAiService
             return ['error' => $response['error']];
         }
 
-        $content = data_get($response, 'choices.0.message.content', '');
-        $content = trim($content);
-        // Remove wrapper ```json se veio
+        $content = trim((string) data_get($response, 'choices.0.message.content', ''));
         $content = preg_replace('/^```(?:json)?\s*|\s*```$/', '', $content);
 
         $parsed = json_decode($content, true);
@@ -214,7 +331,7 @@ class EmailCampaignAiService
 
         return [
             'notes'       => (string) ($parsed['notes'] ?? ''),
-            'suggestions' => array_map('strval', (array) ($parsed['suggestions'] ?? [])),
+            'suggestions' => array_values(array_filter(array_map('strval', (array) ($parsed['suggestions'] ?? [])))),
         ];
     }
 

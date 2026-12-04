@@ -56,7 +56,7 @@ it('analyzeBeforeSend penaliza assunto em MAIUSCULAS + palavras gatilho', functi
     expect($r['level'])->toBeIn(['atencao', 'ruim']);
 
     $msgs = collect($r['risks'])->pluck('msg')->implode(' | ');
-    expect($msgs)->toContain('MAIUSCULAS');
+    expect($msgs)->toContain('MAIÚSCULAS');
     expect($msgs)->toContain('spam');
 });
 
@@ -187,4 +187,72 @@ it('analyzePerformance fallback quando DeepSeek falha (mensagem generica + next_
 
     expect($r['insight'])->toContain('bounce');
     expect($r['next_action'])->toContain('lista');
+});
+
+// ── Regras por motor de envio (envio próprio x Brevo) ─────────────────────────
+
+it('envio próprio: aceita {unsubscribe_url}, {codigo} e não fala em Brevo', function () {
+    Http::fake();
+    $r = app(EmailCampaignAiService::class)->analyzeBeforeSend([
+        'subject'         => 'Sua organização está pronta para 2027?',
+        'delivery_driver' => 'own',
+        'html_content'    => '<html><head><style>.x{color:red}</style></head><body><div style="display:none">Uma conversa de 20 minutos, sem custo.</div>'
+            . '<p>Olá, {primeiro_nome|tudo bem}! Projetos, atendimentos e prestação de contas no mesmo lugar.</p>'
+            . '<a href="https://vivensi.app.br/conversar">Agendar demonstração</a> <a href="https://wa.me/5511955027871?text=c%C3%B3digo%20{codigo}">WhatsApp</a>'
+            . '<p><a href="{unsubscribe_url}">descadastre-se</a></p></body></html>',
+    ], 1);
+
+    expect($r['score'])->toBe(100)
+        ->and($r['risks'])->toBe([])
+        ->and(json_encode($r))->not->toContain('Brevo');
+});
+
+it('envio próprio: sem descadastro é só aviso (o rodapé entra sozinho)', function () {
+    Http::fake();
+    $r = app(EmailCampaignAiService::class)->analyzeBeforeSend([
+        'subject' => 'Novidades', 'delivery_driver' => 'own',
+        'html_content' => '<body><div style="display:none">prévia</div><p>Texto do e-mail.</p><a href="https://vivensi.app.br">Site</a></body>',
+    ], 1);
+
+    expect($r['score'])->toBe(100)
+        ->and($r['risks'][0]['severity'])->toBe('low')
+        ->and($r['risks'][0]['msg'])->toContain('rodapé');
+});
+
+it('envio próprio: aponta tags da Brevo, variáveis desconhecidas e encurtador', function () {
+    Http::fake();
+    $r = app(EmailCampaignAiService::class)->analyzeBeforeSend([
+        'subject' => 'Convite', 'delivery_driver' => 'own',
+        'html_content' => '<body><p>Olá {{ contact.NOME }}, de {cidade}!</p><a href="https://bit.ly/abc">Ver</a><p>{{unsubscribe}}</p></body>',
+    ], 1);
+
+    $msgs = collect($r['risks'])->pluck('msg')->implode(' | ');
+    expect($msgs)->toContain('{{unsubscribe}} é a tag da Brevo')
+        ->toContain('{{contact.NOME}}')
+        ->toContain('{cidade}')
+        ->toContain('bit.ly');
+});
+
+it('brevo: {unsubscribe_url} e {nome} não funcionam lá', function () {
+    Http::fake();
+    $r = app(EmailCampaignAiService::class)->analyzeBeforeSend([
+        'subject' => 'Convite', 'delivery_driver' => 'brevo',
+        'html_content' => '<body><p>Olá {nome}!</p><a href="{unsubscribe_url}">sair</a></body>',
+    ], 1);
+
+    $msgs = collect($r['risks'])->pluck('msg')->implode(' | ');
+    expect($msgs)->toContain('{unsubscribe_url} só funciona no envio próprio')->toContain('{nome}');
+});
+
+it('gatilhos de spam: sem acento, palavra inteira e sem contar CSS', function () {
+    Http::fake();
+    $svc = app(EmailCampaignAiService::class);
+
+    $r = $svc->analyzeBeforeSend(['subject' => 'Conheça', 'delivery_driver' => 'own',
+        'html_content' => '<body><p>Configuração GRÁTIS para sua ONG. Clique aqui.</p></body>'], 1);
+    expect(collect($r['risks'])->pluck('msg')->implode(' '))->toContain('"gratis"')->toContain('"clique aqui"');
+
+    $r = $svc->analyzeBeforeSend(['subject' => 'Conheça', 'delivery_driver' => 'own',
+        'html_content' => '<html><head><title>Oferta imperdível</title><style>.free{}</style></head><body><p>Somos freelancers e o atendimento é sem custo.</p></body></html>'], 1);
+    expect(collect($r['risks'])->pluck('msg')->implode(' '))->not->toContain('Palavras que filtros');
 });
