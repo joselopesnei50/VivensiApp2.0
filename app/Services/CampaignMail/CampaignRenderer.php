@@ -5,6 +5,7 @@ namespace App\Services\CampaignMail;
 use App\Models\EmailCampaign;
 use App\Models\EmailCampaignRecipient;
 use App\Services\EmailUnsubscribeTokenService;
+use App\Services\WebChat\CampaignChatRef;
 
 /**
  * Monta o HTML final de UM destinatário de campanha própria:
@@ -25,6 +26,7 @@ class CampaignRenderer
     public function render(EmailCampaign $campaign, EmailCampaignRecipient $recipient): array
     {
         $html = $this->personalize((string) $campaign->html_content, (string) $recipient->name, $recipient->email);
+        $html = $this->chatRef($html, $campaign, $recipient);
 
         $unsubUrl = null;
         $oneClick = null;
@@ -138,6 +140,43 @@ class CampaignRenderer
         $padded .= str_repeat('=', (4 - strlen($padded) % 4) % 4);
         $decoded = base64_decode($padded, true);
         return $decoded === false ? null : $decoded;
+    }
+
+    /** @var array<int,bool> campanhas da Vivensi (super admin), por id */
+    private array $vivensiCampaign = [];
+
+    /**
+     * Campanhas de prospecção da Vivensi: cada destinatário ganha um código
+     * assinado. Links para /conversar recebem ?ref=CÓDIGO (o Bruno reconhece
+     * quem clicou) e {codigo} vira o código — útil no texto pronto do
+     * WhatsApp ("código {codigo}"). Em campanhas de clientes, {codigo} some.
+     */
+    private function chatRef(string $html, EmailCampaign $campaign, EmailCampaignRecipient $recipient): string
+    {
+        $isVivensi = $campaign->id && $recipient->id
+            ? ($this->vivensiCampaign[$campaign->id] ??= CampaignChatRef::isVivensiCampaign($campaign))
+            : false;
+
+        if (!$isVivensi) {
+            // "(código {codigo})" some inteiro; {codigo} solto também
+            $html = preg_replace('/[ \t]*\(c[óo]digo:?[ \t]*(\{codigo\}|%7Bcodigo%7D)\)/iu', '', $html);
+            return str_ireplace(['{codigo}', '%7Bcodigo%7D'], '', $html);
+        }
+
+        $code = CampaignChatRef::make((int) $recipient->id);
+        $html = str_ireplace(['{codigo}', '%7Bcodigo%7D'], $code, $html);
+
+        return preg_replace_callback(
+            '~(<a\b[^>]*?\bhref\s*=\s*)(["\'])(.*?)\2~is',
+            function (array $m) use ($code) {
+                $raw = html_entity_decode($m[3], ENT_QUOTES | ENT_HTML5);
+                if (!preg_match('~^https?://~i', $raw) || !CampaignChatRef::isChatLink($raw)) {
+                    return $m[0];
+                }
+                return $m[1] . $m[2] . e(CampaignChatRef::withRef($raw, $code)) . $m[2];
+            },
+            $html
+        ) ?? $html;
     }
 
     private function injectUnsubscribe(string $html, string $unsubUrl): string

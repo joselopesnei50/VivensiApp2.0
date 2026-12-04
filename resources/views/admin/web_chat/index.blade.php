@@ -78,6 +78,8 @@
                     <strong style="color:#0f172a;">{{ $c->displayName() }}</strong>
                     <span class="wc-pill" style="background:{{ $p[0] }};color:{{ $p[1] }};">{{ $c->statusLabel() }}</span>
                     @if($c->meeting_booking_id)<span class="wc-pill" style="background:#ecfdf5;color:#047857;">📅 reunião marcada</span>@endif
+                    @if($c->email_campaign_id)<span class="wc-pill" style="background:#eef2ff;color:#4338ca;" title="{{ $c->emailCampaign?->subject }}">✉️ campanha: {{ \Illuminate\Support\Str::limit($c->emailCampaign?->name ?? 'e-mail', 28) }}</span>
+                    @elseif($c->origin)<span class="wc-pill" style="background:#f1f5f9;color:#475569;">🔗 {{ $c->originLabel() }}</span>@endif
                     @if($c->unread_for_team > 0 && $c->status !== 'bot')<span class="wc-pill" style="background:#ef4444;color:#fff;">{{ $c->unread_for_team }} nova(s)</span>@endif
                 </div>
                 <div class="text-truncate" style="font-size:.84rem;color:#64748b;margin-top:3px;">

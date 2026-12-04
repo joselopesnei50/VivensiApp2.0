@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\WebChatConversation as Conversation;
 use App\Models\WebChatMessage as Message;
 use App\Services\WebChat\WebChatException;
+use App\Services\WebChat\CampaignChatRef;
 use App\Services\WebChat\WebChatService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,10 +31,12 @@ class WebChatController extends Controller
             'page_url'   => 'nullable|string|max:1000',
             'page_title' => 'nullable|string|max:300',
             'referrer'   => 'nullable|string|max:1000',
+            'origem'     => 'nullable|string|max:60',
+            'ref'        => 'nullable|string|max:40',
         ]);
 
         try {
-            [$conversation, $secret] = $this->chat->start($request, $data['page_url'] ?? null, $data['page_title'] ?? null, $data['referrer'] ?? null);
+            [$conversation, $secret] = $this->chat->start($request, $data['page_url'] ?? null, $data['page_title'] ?? null, $data['referrer'] ?? null, $data['origem'] ?? null, $data['ref'] ?? null);
         } catch (WebChatException $e) {
             return response()->json(['error' => $e->getMessage()], $e->status());
         }
@@ -123,6 +126,35 @@ class WebChatController extends Controller
     }
 
     /** Link assinado do e-mail: gera um novo segredo e devolve o visitante ao chat. */
+    /**
+     * Página de atendimento /conversar — link para e-mails, bio do Instagram,
+     * propostas e QR codes. Abre o chat do Bruno em tela cheia (sem custo de
+     * WhatsApp). ?origem=instagram marca de onde veio; ?ref= é o código
+     * assinado de um destinatário de campanha de e-mail.
+     */
+    public function page(Request $request)
+    {
+        $origin    = CampaignChatRef::cleanOrigin($request->query('origem'));
+        $ref       = strtoupper(mb_substr(trim((string) $request->query('ref')), 0, 40));
+        $recipient = $ref !== '' ? CampaignChatRef::resolve($ref) : null;
+        if (!$recipient) {
+            $ref = '';
+        }
+
+        $waText = $recipient
+            ? 'Olá! Recebi o e-mail da Vivensi e quero saber mais. (código ' . $ref . ')'
+            : 'Olá! Quero conhecer o Vivensi.';
+
+        return response()->view('web_chat.page', [
+            'enabled'  => WebChatService::isEnabled(),
+            'origin'   => $origin ?? ($recipient ? 'email' : null),
+            'ref'      => $ref,
+            'greeting' => $recipient ? CampaignChatRef::greeting($recipient) : null,
+            'waText'   => $waText,
+            'waNumber' => \App\Models\SystemSetting::getValue('support_whatsapp', '16997618695'),
+        ])->header('Cache-Control', 'no-store')->header('X-Robots-Tag', 'noindex');
+    }
+
     public function resume(Request $request, string $conversation)
     {
         $c = Conversation::where('public_id', $conversation)->firstOrFail();

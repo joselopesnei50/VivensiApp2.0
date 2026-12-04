@@ -19,7 +19,7 @@ class WebChatController extends Controller
         $filter = $request->query('status', 'abertas');
         $q = trim((string) $request->query('q', ''));
 
-        $query = Conversation::query()->with(['assignedUser:id,name', 'booking'])
+        $query = Conversation::query()->with(['assignedUser:id,name', 'booking', 'emailCampaign:id,name,subject', 'campaignRecipient:id,name,email'])
             ->where('visitor_messages', '>', 0)
             ->orderByRaw("CASE status WHEN 'waiting_human' THEN 0 WHEN 'human' THEN 1 WHEN 'bot' THEN 2 ELSE 3 END")
             ->orderByDesc('last_message_at');

@@ -1,17 +1,23 @@
 {{-- Chat do site com o Bruno. Incluir só quando WebChatService::isEnabled().
      $launcher (bool, default true): mostra o botão flutuante próprio.
      Abre também por qualquer elemento [data-vivchat] (valor "agendar" abre a agenda)
-     e por ?chat=1 na URL. API: window.VivChat.open(mode?) --}}
+     e por ?chat=1 na URL. API: window.VivChat.open(mode?)
+     $embedded (bool, default false): modo página (/conversar) — o chat ocupa o
+     espaço do contêiner, já abre e não fecha. $origin/$ref vão no início da
+     conversa; $greeting e $waText trocam a saudação e o texto do WhatsApp. --}}
 @php
-    $launcher = $launcher ?? true;
+    $embedded = $embedded ?? false;
+    $launcher = $embedded ? false : ($launcher ?? true);
     $waNumber = \App\Models\SystemSetting::getValue('support_whatsapp', '16997618695');
+    $waText   = $waText ?? 'Olá! Vim pelo site do Vivensi.';
 @endphp
-<div id="vc-root" class="vc-root"
+<div id="vc-root" class="vc-root{{ $embedded ? ' vc-embedded' : '' }}"
      data-csrf="{{ csrf_token() }}"
      data-base="/chat"
-     data-greeting="{{ config('web_chat.greeting') }}"
-     data-wa="https://wa.me/55{{ $waNumber }}?text={{ rawurlencode('Olá! Vim pelo site do Vivensi.') }}"
-     data-privacy="{{ route('legal.privacy') }}">
+     data-greeting="{{ $greeting ?? config('web_chat.greeting') }}"
+     data-wa="https://wa.me/55{{ $waNumber }}?text={{ rawurlencode($waText) }}"
+     data-privacy="{{ route('legal.privacy') }}"
+     @if($embedded) data-embedded="1" data-origin="{{ $origin ?? '' }}" data-ref="{{ $ref ?? '' }}" @endif>
 
     @if($launcher)
     <div class="vc-teaser" id="vc-teaser" role="status" hidden>
@@ -42,7 +48,7 @@
     </button>
     @endif
 
-    <section class="vc-panel" id="vc-panel" role="dialog" aria-modal="false" aria-labelledby="vc-title" hidden>
+    <section class="vc-panel" id="vc-panel" @if($embedded) role="region" @else role="dialog" aria-modal="false" @endif aria-labelledby="vc-title" @unless($embedded) hidden @endunless>
         <header class="vc-head">
             <div class="vc-avatar" aria-hidden="true">B<span class="vc-online"></span></div>
             <div class="vc-head-text">
@@ -52,7 +58,7 @@
             <button type="button" class="vc-icon-btn" id="vc-menu-btn" aria-label="Mais opções" aria-haspopup="true" aria-expanded="false">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
             </button>
-            <button type="button" class="vc-icon-btn" id="vc-close" aria-label="Fechar chat">
+            <button type="button" class="vc-icon-btn" id="vc-close" aria-label="Fechar chat" @if($embedded) hidden @endif>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
             <div class="vc-menu" id="vc-menu" role="menu" hidden>
@@ -222,6 +228,10 @@
   .vc-panel{right:0;bottom:0;width:100%;height:100%;max-height:100dvh;border-radius:0;}
   .vc-compose textarea{font-size:16px;} /* evita zoom no iOS */
 }
+/* Modo página (/conversar): o painel ocupa o contêiner, sem flutuar */
+.vc-embedded{height:100%;}
+.vc-embedded .vc-panel{position:relative;right:auto;bottom:auto;z-index:auto;width:100%;height:100%;max-height:none;border-radius:inherit;box-shadow:none;}
+@media (max-width:480px){.vc-embedded .vc-panel{height:100%;max-height:none;}}
 @media (prefers-reduced-motion:reduce){.vc-typing span,.vc-launcher-ring,.vc-launcher,.vc-teaser{animation:none}.vc-launcher{transition:none}}
 </style>
 
@@ -232,6 +242,7 @@
 
     var $ = function (id) { return document.getElementById(id); };
     var BASE = root.dataset.base, CSRF = root.dataset.csrf;
+    var EMBED = root.dataset.embedded === '1', ORIGIN = root.dataset.origin || '', REF = root.dataset.ref || '';
     var panel = $('vc-panel'), list = $('vc-list'), body = $('vc-body'), typing = $('vc-typing'),
         chips = $('vc-chips'), input = $('vc-input'), sendBtn = $('vc-send'), launcher = $('vc-launcher'),
         badge = $('vc-badge'), sub = $('vc-sub'), menu = $('vc-menu'), menuBtn = $('vc-menu-btn');
@@ -242,7 +253,10 @@
     var mem = null;
     function load() { try { return JSON.parse(localStorage.getItem('vivchat') || 'null'); } catch (e) { return mem; } }
     function save(v) { mem = v; try { v ? localStorage.setItem('vivchat', JSON.stringify(v)) : localStorage.removeItem('vivchat'); } catch (e) {} }
-    var conv = load(), lastId = 0, status = 'bot', botTyping = false, isOpen = false, pollTimer = null,
+    var conv = load();
+    // Link de campanha com outro código: começa uma conversa nova (a do código)
+    if (EMBED && REF && conv && conv.ref !== REF) { conv = null; save(null); }
+    var lastId = 0, status = 'bot', botTyping = false, isOpen = false, pollTimer = null,
         unread = 0, seen = {}, hasBooking = false, hasEmail = false, starting = null, booked = null;
 
     // ── HTTP ────────────────────────────────────────────────────────────
@@ -271,9 +285,10 @@
         var hp = panel.querySelector('.vc-hp');
         starting = api('POST', '/iniciar', {
             page_url: location.href.slice(0, 1000), page_title: document.title.slice(0, 300),
-            referrer: document.referrer.slice(0, 1000), website: hp ? hp.value : ''
+            referrer: document.referrer.slice(0, 1000), website: hp ? hp.value : '',
+            origem: ORIGIN || undefined, ref: REF || undefined
         }).then(function (j) {
-            conv = j.conversation; save(conv);
+            conv = j.conversation; if (REF) conv.ref = REF; save(conv);
             list.innerHTML = ''; seen = {}; lastId = 0;
             apply(j);
         }).finally(function () { starting = null; });
@@ -473,10 +488,13 @@
         if (conv && !lastId) {
             api('GET', '/' + conv.id + '/mensagens?depois=0').then(apply).catch(function () { localGreeting(); });
         } else { localGreeting(); schedulePoll(); }
-        if (mode === 'agendar') openSheet('book'); else setTimeout(function () { input.focus(); }, 50);
+        // No celular, a página /conversar não abre o teclado sozinha (cobriria a saudação)
+        var autoFocus = !EMBED || !window.matchMedia || window.matchMedia('(pointer:fine)').matches;
+        if (mode === 'agendar') openSheet('book'); else if (autoFocus) setTimeout(function () { input.focus(); }, 50);
         scrollDown();
     }
     function close() {
+        if (EMBED) return;
         isOpen = false; panel.hidden = true; closeMenu();
         if (launcher) { launcher.hidden = false; launcher.setAttribute('aria-expanded', 'false'); launcher.focus(); }
         schedulePoll();
@@ -523,9 +541,10 @@
     window.VivChat = { open: open, close: close };
 
     // Conversa em andamento com a equipe: segue avisando mesmo com o chat fechado
-    if (conv) {
+    if (conv && !EMBED) {
         api('GET', '/' + conv.id + '/mensagens?depois=0').then(function (j) { unread = 0; apply(j); unread = 0; showBadge(); }).catch(function () {});
     }
-    if (/[?&]chat=1\b/.test(location.search)) setTimeout(function () { open(); }, 300);
+    if (EMBED) open();
+    else if (/[?&]chat=1\b/.test(location.search)) setTimeout(function () { open(); }, 300);
 })();
 </script>

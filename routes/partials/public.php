@@ -20,6 +20,8 @@ Route::prefix('agendar')->name('booking.')->group(function () {
 });
 
 // ── Chat do site com o Bruno ─────────────────────────────────────────────────
+// Página de atendimento (link para e-mail, bio, propostas, QR code)
+Route::get('/conversar', [App\Http\Controllers\WebChatController::class, 'page'])->name('web_chat.page')->middleware('throttle:60,1');
 // Sem login: o visitante se identifica pelo segredo da conversa (X-Chat-Token).
 Route::prefix('chat')->name('web_chat.')->group(function () {
     $c = App\Http\Controllers\WebChatController::class;

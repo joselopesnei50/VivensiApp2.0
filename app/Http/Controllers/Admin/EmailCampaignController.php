@@ -265,9 +265,25 @@ class EmailCampaignController extends Controller
                 ->latest('updated_at')->limit(15)->get(['email', 'status', 'error'])
             : collect();
 
+        // Prospecção da Vivensi: quem clicou e veio conversar (chat ou WhatsApp com o código)
+        $chatFunnel = null;
+        $engaged    = collect();
+        if ($emailCampaign->status !== 'draft' && $emailCampaign->usesOwnDelivery()
+            && \App\Services\WebChat\CampaignChatRef::isVivensiCampaign($emailCampaign)) {
+            $chatFunnel = \App\Services\WebChat\CampaignChatRef::funnel($emailCampaign);
+            $engaged = $emailCampaign->recipients()->whereNotNull('engaged_at')
+                ->latest('engaged_at')->limit(20)->get(['id', 'email', 'name', 'engaged_at', 'engaged_channel']);
+            $convs = \App\Models\WebChatConversation::whereIn('email_campaign_recipient_id', $engaged->pluck('id'))
+                ->latest('id')->get(['id', 'email_campaign_recipient_id', 'meeting_booking_id'])
+                ->unique('email_campaign_recipient_id')->keyBy('email_campaign_recipient_id');
+            $engaged->each(fn ($r) => $r->setRelation('chat', $convs->get($r->id)));
+        }
+
         return view('admin.email_campaigns.show', [
             'campaign'          => $emailCampaign,
             'problemRecipients' => $problemRecipients,
+            'chatFunnel'        => $chatFunnel,
+            'engaged'           => $engaged,
         ]);
     }
 
