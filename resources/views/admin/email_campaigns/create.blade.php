@@ -134,7 +134,7 @@
                 <p style="color:#94a3b8; font-size:0.75rem; margin:6px 0 0;">
                     Domínio novo? Comece com 10–20/min e aumente aos poucos.
                     @if($defaultFrom) Remetente padrão: <strong>{{ $defaultFrom }}</strong>. @endif
-                    Use <code>{nome}</code>, <code>{primeiro_nome}</code> e <code>{unsubscribe_url}</code> no HTML.
+                    Use <code>{nome}</code>, <code>{primeiro_nome}</code> e <code>{unsubscribe_url}</code> no HTML. <code>{codigo}</code> é o código de cada contato (o Bruno reconhece quem veio do e-mail; links para /conversar já levam o código).
                 </p>
                 @error('sender_email')
                     <p style="color:#dc2626; font-size:0.8rem; font-weight:700; margin:8px 0 0;">{{ $message }}</p>
@@ -441,7 +441,7 @@ document.getElementById('btnBruceAnalyze').addEventListener('click', async funct
     btn.disabled = true;
     btn.textContent = 'Analisando...';
     box.style.display = 'block';
-    box.innerHTML = '<div style="padding:12px; background:#eff6ff; color:#1e40af; border-radius:8px;">🤖 Bruce esta analisando...</div>';
+    box.innerHTML = '<div style="padding:12px; background:#eff6ff; color:#1e40af; border-radius:8px;">🤖 Bruce está analisando...</div>';
 
     try {
         var r = await fetch('{{ route("admin.email_campaigns.ai.analyze") }}', {
@@ -451,29 +451,33 @@ document.getElementById('btnBruceAnalyze').addEventListener('click', async funct
                 'Accept': 'application/json',
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
             },
-            body: JSON.stringify({ subject: subject, html_content: html }),
+            body: JSON.stringify({
+                subject: subject, html_content: html,
+                delivery_driver: (document.querySelector('input[name="delivery_driver"]:checked') || {}).value || null
+            }),
         });
         var data = await r.json();
+        var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
 
         if (!r.ok || data.error) {
-            box.innerHTML = '<div style="padding:12px; background:#fee2e2; color:#991b1b; border-radius:8px;">Erro: ' + (data.error || 'falha') + '</div>';
+            box.innerHTML = '<div style="padding:12px; background:#fee2e2; color:#991b1b; border-radius:8px;">Erro: ' + esc(data.error || 'falha') + '</div>';
             return;
         }
 
         var scoreColor = data.score >= 85 ? '#16a34a' : (data.score >= 70 ? '#3b82f6' : (data.score >= 50 ? '#f59e0b' : '#dc2626'));
-        var levelLabel = { excelente: 'Excelente', bom: 'Bom', atencao: 'Atencao', ruim: 'Ruim' }[data.level] || data.level;
+        var levelLabel = { excelente: 'Excelente', bom: 'Bom', atencao: 'Atenção', ruim: 'Ruim' }[data.level] || esc(data.level);
 
         var html_out = '<div style="padding:16px; background:#fff; border-radius:10px;">';
         html_out += '<div style="display:flex; align-items:center; gap:14px; margin-bottom:14px;">';
         html_out += '<div style="width:70px; height:70px; border-radius:50%; background:' + scoreColor + '; color:#fff; display:flex; align-items:center; justify-content:center; font-size:1.6rem; font-weight:800;">' + data.score + '</div>';
-        html_out += '<div><div style="font-weight:700; color:#0f172a;">' + levelLabel + '</div><div style="font-size:.85rem; color:#64748b;">Score anti-spam / entregabilidade</div></div>';
+        html_out += '<div><div style="font-weight:700; color:#0f172a;">' + levelLabel + '</div><div style="font-size:.85rem; color:#64748b;">Nota de entrega (anti-spam)</div></div>';
         html_out += '</div>';
 
         if (data.risks && data.risks.length) {
             html_out += '<div style="margin-bottom:12px;"><strong style="font-size:.9rem; color:#0f172a;">Riscos identificados</strong>';
             data.risks.forEach(function (risk) {
                 var sevColor = risk.severity === 'high' ? '#dc2626' : (risk.severity === 'medium' ? '#f59e0b' : '#64748b');
-                html_out += '<div style="padding:8px 12px; margin-top:6px; background:#f8fafc; border-left:3px solid ' + sevColor + '; border-radius:4px; font-size:.85rem; color:#334155;">' + risk.msg + '</div>';
+                html_out += '<div style="padding:8px 12px; margin-top:6px; background:#f8fafc; border-left:3px solid ' + sevColor + '; border-radius:4px; font-size:.85rem; color:#334155;">' + esc(risk.msg) + '</div>';
             });
             html_out += '</div>';
         } else {
@@ -482,12 +486,12 @@ document.getElementById('btnBruceAnalyze').addEventListener('click', async funct
 
         if (data.suggestions && data.suggestions.length) {
             html_out += '<div style="margin-bottom:8px;"><strong style="font-size:.9rem; color:#0f172a;">Sugestoes</strong><ul style="margin:6px 0 0 20px; font-size:.85rem; color:#334155;">';
-            data.suggestions.forEach(function (s) { html_out += '<li style="margin:3px 0;">' + s + '</li>'; });
+            data.suggestions.forEach(function (s) { html_out += '<li style="margin:3px 0;">' + esc(s) + '</li>'; });
             html_out += '</ul></div>';
         }
 
         if (data.ai_notes) {
-            html_out += '<div style="padding:10px 12px; background:#eff6ff; border-radius:6px; font-size:.82rem; color:#1e40af; font-style:italic;">🤖 ' + data.ai_notes + '</div>';
+            html_out += '<div style="padding:10px 12px; background:#eff6ff; border-radius:6px; font-size:.82rem; color:#1e40af; font-style:italic;">🤖 ' + esc(data.ai_notes) + '</div>';
         }
 
         html_out += '</div>';

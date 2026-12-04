@@ -18,7 +18,7 @@ class EmailCampaignAiController extends Controller
     /**
      * F1 — Analise pre-envio. POST /email-campaigns/ai/analyze
      *
-     * Body: subject, html_content, preheader (opcional)
+     * Body: subject, html_content, preheader e delivery_driver (own|brevo) opcionais
      * Return: score (0-100), level, risks, suggestions, ai_notes
      */
     public function analyze(Request $request): JsonResponse
@@ -31,7 +31,8 @@ class EmailCampaignAiController extends Controller
         $data = $request->validate([
             'subject'      => ['required', 'string', 'max:200'],
             'html_content' => ['required', 'string', 'max:200000'],
-            'preheader'    => ['nullable', 'string', 'max:200'],
+            'preheader'       => ['nullable', 'string', 'max:200'],
+            'delivery_driver' => ['nullable', 'in:own,brevo'],
         ]);
 
         try {
