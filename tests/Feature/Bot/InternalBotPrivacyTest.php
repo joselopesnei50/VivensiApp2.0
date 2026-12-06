@@ -14,9 +14,9 @@ use Illuminate\Support\Facades\Log;
  * Feature tests do bot interno (/admin/bot) — privacidade dos dados dos clientes
  * do Vivensi. Cobertura escrita em 2026-08-20 pra travar o comportamento de:
  *
- *  - Cada mensagem recebida + resposta enviada eh apagada da Evolution API
- *    (deleteMessageForEveryone) logo apos o processamento.
- *  - Welcome message declara ao cliente que as mensagens sao apagadas.
+ *  - O bot NAO tenta apagar mensagens (decisao de 2026-12-06).
+ *  - Welcome message declara o canal privado, sem prometer que as mensagens
+ *    somem (o WhatsApp nao deixa o bot apagar o que o cliente digitou).
  *  - "sair"/"encerrar" mostra aviso de descarte.
  *  - Logs nao vazam nome de beneficiario buscado (apenas tenant_id + hash).
  */
@@ -79,41 +79,28 @@ it('deleteMessageForEveryone retorna erro sem estourar quando falta id ou remote
     expect($evo->deleteMessageForEveryone(['remoteJid' => 'x'])['error'])->toBe('Missing id or remoteJid');
 });
 
-it('bot agenda apagar inbound e outbound alguns minutos depois de responder', function () {
+it('bot responde sem agendar nem tentar apagar mensagens', function () {
     SystemSetting::setValue('bot_instance_name', 'bot-instance', 'bot');
     \Illuminate\Support\Facades\Bus::fake([\App\Jobs\PurgeBotMessages::class]);
 
     Http::fake([
         '*/message/sendText/*' => Http::response([
-            'key' => [
-                'id'        => 'OUT_MSG_999',
-                'remoteJid' => '5511999990001@s.whatsapp.net',
-                'fromMe'    => true,
-            ],
+            'key' => ['id' => 'OUT_MSG_999', 'remoteJid' => '5511999990001@s.whatsapp.net', 'fromMe' => true],
         ], 200),
         '*/chat/deleteMessageForEveryone/*' => Http::response(['deleted' => true], 200),
     ]);
 
     $user = ibmMkUser();
-    $inboundKey = [
-        'id'        => 'IN_MSG_111',
-        'remoteJid' => '5511999990001@s.whatsapp.net',
-        'fromMe'    => false,
-    ];
+    (new ProcessWhatsAppBotMessage(
+        $user,
+        '5511999990001@s.whatsapp.net',
+        'menu',
+        ['id' => 'IN_MSG_111', 'remoteJid' => '5511999990001@s.whatsapp.net', 'fromMe' => false]
+    ))->handle();
 
-    (new ProcessWhatsAppBotMessage($user, '5511999990001@s.whatsapp.net', 'menu', $inboundKey))
-        ->handle();
-
-    // Nada apagado na hora: o cliente precisa conseguir ler a resposta.
+    Http::assertSent(fn ($req) => str_contains($req->url(), '/message/sendText/'));
     Http::assertNotSent(fn ($req) => str_contains($req->url(), '/chat/deleteMessageForEveryone/'));
-
-    \Illuminate\Support\Facades\Bus::assertDispatched(\App\Jobs\PurgeBotMessages::class, function ($job) {
-        $ids = array_column($job->keys, 'id');
-        return $job->instanceName === 'bot-instance'
-            && in_array('IN_MSG_111', $ids, true)
-            && in_array('OUT_MSG_999', $ids, true)
-            && $job->delay !== null;
-    });
+    \Illuminate\Support\Facades\Bus::assertNotDispatched(\App\Jobs\PurgeBotMessages::class);
 });
 
 it('PurgeBotMessages apaga as mensagens na Evolution', function () {
@@ -150,6 +137,8 @@ it('welcome message inclui aviso de privacidade dos dados', function () {
 
     expect($sentBody)->toContain('Canal seguro');
     expect($sentBody)->toContain('tratadas com sigilo');
+    expect($sentBody)->toContain('apague esta conversa');
+    expect($sentBody)->not->toContain('são apagadas');
 });
 
 it('comando sair mostra aviso de descarte e encerra sessao', function () {
@@ -174,6 +163,7 @@ it('comando sair mostra aviso de descarte e encerra sessao', function () {
 
     expect($sentBody)->toContain('Sessão encerrada');
     expect($sentBody)->toContain('Canal seguro');
+    expect($sentBody)->not->toContain('são apagadas');
 });
 
 it('log de beneficiario nao encontrado nao contem nome da consulta', function () {

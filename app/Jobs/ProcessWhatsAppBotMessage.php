@@ -30,9 +30,6 @@ class ProcessWhatsAppBotMessage implements ShouldQueue
 
     private const SESSION_TTL = 30; // minutos
 
-    /** Minutos até apagar a troca de mensagens (tempo para o cliente ler). */
-    public const PURGE_DELAY_MINUTES = 5;
-
     /** Máximo de beneficiários listados para o cliente escolher. */
     private const MAX_CHOICES = 5;
 
@@ -44,8 +41,13 @@ class ProcessWhatsAppBotMessage implements ShouldQueue
     /**
      * Aviso curto anexado a mensagens terminais. Reforca ao cliente que o
      * canal e seguro/privado do Vivensi.
+     *
+     * NAO prometer que as mensagens somem: o WhatsApp so deixa o bot apagar
+     * "para todos" as mensagens que o proprio bot enviou. O que o cliente
+     * digitou fica no celular dele. Por isso a orientacao e o cliente apagar
+     * a conversa se o aparelho for compartilhado.
      */
-    private const SECURITY_TAG = "🔒 _Canal seguro e privado do Vivensi. As mensagens desta conversa são apagadas em cerca de 5 minutos._";
+    private const SECURITY_TAG = "🔒 _Canal seguro e privado do Vivensi. Se o celular for compartilhado, apague esta conversa ao terminar._";
 
     public function __construct(
         protected User   $user,
@@ -83,44 +85,15 @@ class ProcessWhatsAppBotMessage implements ShouldQueue
             $response = "⚠️ Erro ao processar seu comando. Digite *menu* para recomeçar.";
         }
 
-        $sendResult = null;
         if ($response) {
-            $sendResult = $evo->sendMessage($phone, $response);
+            $evo->sendMessage($phone, $response);
         }
 
-        // Privacidade: apaga a mensagem inbound (o que o cliente digitou) e a
-        // resposta outbound (que pode revelar dados consultados) do lado da
-        // Evolution + WhatsApp do cliente — com atraso, para o cliente ler a
-        // resposta antes (apagar na hora virava "Mensagem apagada" no celular).
-        $keys = array_values(array_filter(
-            [$this->inboundKey, $this->extractOutboundKey($sendResult)],
-            fn ($k) => !empty($k['id']) && !empty($k['remoteJid'])
-        ));
-        if ($keys) {
-            PurgeBotMessages::dispatch($instanceName, $keys)
-                ->delay(now()->addMinutes(self::PURGE_DELAY_MINUTES));
-        }
-    }
-
-    /**
-     * A Evolution v2 devolve a key da mensagem enviada em formatos variaveis.
-     * Aceita as estruturas conhecidas ({key: {...}} ou raiz).
-     */
-    private function extractOutboundKey(?array $sendResult): array
-    {
-        if (!is_array($sendResult)) return [];
-
-        $key = $sendResult['key']
-            ?? $sendResult['data']['key']
-            ?? $sendResult['message']['key']
-            ?? [];
-
-        return [
-            'id'          => $key['id'] ?? null,
-            'remoteJid'   => $key['remoteJid'] ?? null,
-            'fromMe'      => (bool) ($key['fromMe'] ?? true),
-            'participant' => $key['participant'] ?? null,
-        ];
+        // Nao tentamos mais apagar a troca de mensagens (decisao do dono em
+        // 2026-12-06): o WhatsApp nao deixa o bot apagar o que o cliente
+        // digitou, e apagar so as respostas deixava "Mensagem apagada" no
+        // celular dele. O aviso de privacidade orienta o cliente a apagar a
+        // conversa se o celular for compartilhado.
     }
 
     // ─── Command Router ───────────────────────────────────────────────────────
@@ -458,11 +431,11 @@ class ProcessWhatsAppBotMessage implements ShouldQueue
 
         // Aviso de seguranca na abertura: cliente sabe que esta num canal
         // privado antes de digitar qualquer dado. NAO promete descarte
-        // automatico (limite tecnico da Evolution v2.3.6).
+        // automatico: o WhatsApp nao deixa o bot apagar o que o cliente digitou.
         $privacy = "🔒 *Canal seguro*\n"
                  . "Este atendimento é feito por um canal privado do Vivensi. "
                  . "Suas informações são tratadas com sigilo e usadas apenas para as operações da sua conta. "
-                 . "As mensagens desta conversa são apagadas em cerca de " . self::PURGE_DELAY_MINUTES . " minutos.\n";
+                 . "Se o celular for compartilhado, apague esta conversa ao terminar.\n";
 
         return "👋 Olá, *{$name}*!\n\n{$privacy}\n{$menu}";
     }
