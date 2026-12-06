@@ -13,9 +13,9 @@ use Illuminate\Queue\SerializesModels;
  * Apaga "para todos" as mensagens de uma troca com o bot de gestão interna
  * (o que o cliente digitou + a resposta do bot).
  *
- * Roda com atraso (ProcessWhatsAppBotMessage::PURGE_DELAY_MINUTES) para o
- * cliente conseguir ler a resposta antes — apagar na hora fazia a resposta
- * virar "Mensagem apagada" no celular dele (decisão do dono em 2026-11-22).
+ * DESATIVADO em 2026-12-06: o bot nao agenda mais este job (o WhatsApp nao
+ * deixa apagar o que o cliente digitou). A classe fica so para os jobs que
+ * ja estavam na fila no deploy terminarem sem erro. Pode ser removida depois.
  */
 class PurgeBotMessages implements ShouldQueue
 {
