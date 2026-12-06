@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\Log;
  *
  *  - Cada mensagem recebida + resposta enviada eh apagada da Evolution API
  *    (deleteMessageForEveryone) logo apos o processamento.
- *  - Welcome message declara ao cliente que as mensagens sao apagadas.
+ *  - Welcome message declara o canal privado, sem prometer que as mensagens
+ *    somem (o WhatsApp nao deixa o bot apagar o que o cliente digitou).
  *  - "sair"/"encerrar" mostra aviso de descarte.
  *  - Logs nao vazam nome de beneficiario buscado (apenas tenant_id + hash).
  */
@@ -150,6 +151,8 @@ it('welcome message inclui aviso de privacidade dos dados', function () {
 
     expect($sentBody)->toContain('Canal seguro');
     expect($sentBody)->toContain('tratadas com sigilo');
+    expect($sentBody)->toContain('apague esta conversa');
+    expect($sentBody)->not->toContain('são apagadas');
 });
 
 it('comando sair mostra aviso de descarte e encerra sessao', function () {
@@ -174,6 +177,7 @@ it('comando sair mostra aviso de descarte e encerra sessao', function () {
 
     expect($sentBody)->toContain('Sessão encerrada');
     expect($sentBody)->toContain('Canal seguro');
+    expect($sentBody)->not->toContain('são apagadas');
 });
 
 it('log de beneficiario nao encontrado nao contem nome da consulta', function () {

@@ -44,8 +44,13 @@ class ProcessWhatsAppBotMessage implements ShouldQueue
     /**
      * Aviso curto anexado a mensagens terminais. Reforca ao cliente que o
      * canal e seguro/privado do Vivensi.
+     *
+     * NAO prometer que as mensagens somem: o WhatsApp so deixa o bot apagar
+     * "para todos" as mensagens que o proprio bot enviou. O que o cliente
+     * digitou fica no celular dele. Por isso a orientacao e o cliente apagar
+     * a conversa se o aparelho for compartilhado.
      */
-    private const SECURITY_TAG = "🔒 _Canal seguro e privado do Vivensi. As mensagens desta conversa são apagadas em cerca de 5 minutos._";
+    private const SECURITY_TAG = "🔒 _Canal seguro e privado do Vivensi. Se o celular for compartilhado, apague esta conversa ao terminar._";
 
     public function __construct(
         protected User   $user,
@@ -458,11 +463,11 @@ class ProcessWhatsAppBotMessage implements ShouldQueue
 
         // Aviso de seguranca na abertura: cliente sabe que esta num canal
         // privado antes de digitar qualquer dado. NAO promete descarte
-        // automatico (limite tecnico da Evolution v2.3.6).
+        // automatico: o WhatsApp nao deixa o bot apagar o que o cliente digitou.
         $privacy = "🔒 *Canal seguro*\n"
                  . "Este atendimento é feito por um canal privado do Vivensi. "
                  . "Suas informações são tratadas com sigilo e usadas apenas para as operações da sua conta. "
-                 . "As mensagens desta conversa são apagadas em cerca de " . self::PURGE_DELAY_MINUTES . " minutos.\n";
+                 . "Se o celular for compartilhado, apague esta conversa ao terminar.\n";
 
         return "👋 Olá, *{$name}*!\n\n{$privacy}\n{$menu}";
     }
