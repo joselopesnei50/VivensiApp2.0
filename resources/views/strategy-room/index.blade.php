@@ -243,7 +243,7 @@
 {{-- ═══ Como funciona ═══════════════════════════════════════════════ --}}
 <div class="mb-3">
     <h2 class="sr-section-title">Como funciona uma reunião</h2>
-    <p class="sr-section-sub">5 chamadas sequenciais em cerca de 50-100 segundos. Cada agente responde só do que consulta.</p>
+    <p class="sr-section-sub">Leva cerca de 1 a 2 minutos. Cada agente responde só do que consulta no seu painel.</p>
 </div>
 
 <div class="sr-card mb-5" style="padding: 32px;">
@@ -289,7 +289,7 @@
                 <div class="sr-step-num" style="background: #eef2ff; color: #4338ca;">5</div>
                 <div>
                     <strong style="color: #1e293b; display: block; margin-bottom: 6px; font-size: 0.92rem;">Bruce fecha</strong>
-                    <span style="color: #64748b; font-size: 0.84rem; line-height: 1.5;">Responde à pauta e propõe até três ações com prazo. Você aprova, ajusta ou descarta — e pode perguntar a qualquer um.</span>
+                    <span style="color: #64748b; font-size: 0.84rem; line-height: 1.5;">Depois de um debate rápido entre as quatro, lembra a reunião anterior, responde à pauta e propõe até três ações com prazo.</span>
                 </div>
             </div>
         </div>
@@ -309,7 +309,7 @@
         </div>
         <h3 style="color: #1e293b; font-weight: 900; font-size: 1.3rem; margin-bottom: 10px;">Nenhuma reunião ainda</h3>
         <p style="color: #64748b; max-width: 480px; margin: 0 auto; font-size: 0.92rem;">
-            Clique em <strong>Convocar reunião</strong> acima. Em 40-90 segundos a diretoria devolve o diagnóstico e propõe uma ação.
+            Clique em <strong>Convocar reunião</strong> acima. Em 1 a 2 minutos a diretoria debate e propõe até três ações.
         </p>
     </div>
 @else

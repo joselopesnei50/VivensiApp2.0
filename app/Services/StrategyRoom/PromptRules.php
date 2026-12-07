@@ -12,9 +12,15 @@ final class PromptRules
 {
     public const LANGUAGE = 'IDIOMA: escreva todas as falas e textos do JSON em português do Brasil, com acentuação e ortografia corretas (ex.: ação, não, você, análise, saúde, captação), mesmo que estas instruções estejam escritas sem acento.';
 
+    /**
+     * Estilo comum a todas as falas: o gestor lê no celular, então fala
+     * curta e dinheiro no formato brasileiro.
+     */
+    public const STYLE = 'ESTILO: a "fala" tem no maximo 4 frases e 90 palavras. Va direto ao ponto: cite so os numeros que sustentam a conclusao, sem listar tudo o que voce viu. Valores em reais sempre com o simbolo antes do numero (ex.: R$ 1.234,56), nunca "1.234,56 R$".';
+
     public static function withLanguage(string $systemPrompt): string
     {
-        return rtrim($systemPrompt) . "\n\n" . self::LANGUAGE;
+        return rtrim($systemPrompt) . "\n\n" . self::STYLE . "\n\n" . self::LANGUAGE;
     }
 
     /**

@@ -50,7 +50,8 @@ class ChiefStrategistAgentService
             ->where('strategy_session_id', $sessionId)
             ->whereIn('agent', ['financeiro', 'inteligencia', 'mobilizacao', 'programas'])
             ->orderBy('created_at', 'asc')
-            ->get(['agent', 'content', 'confidence']);
+            ->orderBy('id', 'asc')
+            ->get(['agent', 'content', 'confidence', 'facts_used']);
 
         if ($priorMessages->isEmpty()) {
             return [
@@ -60,12 +61,13 @@ class ChiefStrategistAgentService
         }
 
         $falasBlock  = $this->buildFalasBlock($priorMessages);
+        $memoria     = $this->previousMeetingBlock($session);
         $agentsHeard = $priorMessages->pluck('agent')->unique()->values()->all();
 
         $mode = Tenant::find((int) $session->tenant_id)?->strategyRoomMode() ?? StrategyRoomMode::Institucional;
 
         $messages = [
-            ['role' => 'system', 'content' => PromptRules::withLanguage($this->buildSystemPrompt($falasBlock, $mode, (string) $session->agenda))],
+            ['role' => 'system', 'content' => PromptRules::withLanguage($this->buildSystemPrompt($falasBlock, $mode, (string) $session->agenda, $memoria))],
             ['role' => 'user',   'content' => PromptRules::userTurn('Sintetize as falas acima e proponha ate 3 acoes, a primeira sendo a prioritaria. Devolva SOMENTE o JSON no formato instruido.', $session->agenda)],
         ];
 
@@ -211,14 +213,91 @@ PROMPT;
         $out = '';
         foreach ($priorMessages as $m) {
             $agent = StrategyLabels::persona((string) $m->agent) . ' — ' . (StrategyLabels::ROLES[$m->agent] ?? $m->agent);
+            if (DebateReactionService::isReaction($m)) {
+                $facts  = (array) $m->facts_used;
+                $sobre  = StrategyLabels::persona((string) ($facts[0] ?? ''));
+                $pos    = substr((string) collect($facts)->first(fn ($f) => is_string($f) && str_starts_with($f, 'reacao:')), 7);
+                $agent .= " · REACAO no debate ({$pos} de {$sobre})";
+            }
             $out .= "### {$agent} (confianca={$m->confidence})\n";
             $out .= trim((string) $m->content) . "\n\n";
         }
         return trim($out);
     }
 
-    private function buildSystemPrompt(string $falasBlock, string $mode, string $agenda = ''): string
+    /**
+     * Resumo da reunião anterior do mesmo tenant: pauta, ações e o que o
+     * gestor fez com elas (aprovou → em que coluna do Kanban o card está;
+     * descartou; ou nunca decidiu). Vazio se não houver reunião anterior.
+     */
+    private function previousMeetingBlock(StrategySession $session): string
     {
+        $prev = StrategySession::withoutGlobalScopes()
+            ->where('tenant_id', $session->tenant_id)
+            ->where('id', '<', $session->id)
+            ->where('status', 'concluida')
+            ->whereNotNull('proposed_action')
+            ->orderByDesc('id')
+            ->first();
+        if (!$prev) {
+            return '';
+        }
+
+        $p     = is_array($prev->proposed_action) ? $prev->proposed_action : [];
+        $acoes = is_array($p['acoes'] ?? null) ? $p['acoes'] : [];
+        if (!$acoes && !empty($p['titulo'])) {
+            $acoes = [[
+                'titulo'  => $p['titulo'],
+                'status'  => $prev->kanban_card_id ? 'aprovada' : 'proposta',
+                'card_id' => $prev->kanban_card_id,
+            ]];
+        }
+        if (!$acoes) {
+            return '';
+        }
+
+        $linhas = [];
+        foreach ($acoes as $a) {
+            $st = $a['status'] ?? 'proposta';
+            $situacao = match ($st) {
+                'descartada' => 'o gestor descartou',
+                'aprovada'   => $this->cardSituation($a['card_id'] ?? null),
+                default      => 'o gestor nao decidiu (nao virou tarefa)',
+            };
+            $linhas[] = '- "' . ($a['titulo'] ?? '') . '": ' . $situacao;
+        }
+
+        $quando = $prev->created_at?->format('d/m/Y') ?? '';
+        $pauta  = $prev->agenda ? "Pauta: \"{$prev->agenda}\"\n" : "Reuniao geral, sem pauta.\n";
+
+        return "Data: {$quando}\n{$pauta}Acoes propostas e o que aconteceu com elas:\n" . implode("\n", $linhas);
+    }
+
+    private function cardSituation(?int $cardId): string
+    {
+        if (!$cardId) {
+            return 'o gestor aprovou';
+        }
+        $card = \App\Models\KanbanCard::withoutGlobalScopes()->with(['column' => fn ($q) => $q->withoutGlobalScopes()])->find($cardId);
+        if (!$card) {
+            return 'o gestor aprovou, mas a tarefa foi apagada do Kanban';
+        }
+        $coluna = (string) ($card->column?->name ?? '');
+        if ($card->archived_at) {
+            return 'o gestor aprovou e a tarefa foi arquivada no Kanban';
+        }
+        if (str_contains(mb_strtolower($coluna), 'conclu')) {
+            return 'o gestor aprovou e a tarefa esta CONCLUIDA no Kanban';
+        }
+        $prazo = $card->due_date ? ($card->due_date->isPast() ? ' (prazo vencido)' : ' (no prazo)') : '';
+        return "o gestor aprovou e a tarefa esta na coluna \"{$coluna}\" do Kanban{$prazo}";
+    }
+
+    private function buildSystemPrompt(string $falasBlock, string $mode, string $agenda = '', string $memoria = ''): string
+    {
+        $memoriaBlock = $memoria !== ''
+            ? "## REUNIAO ANTERIOR (memoria)\n{$memoria}\nAbra a sua fala com 1 frase curta sobre a reuniao anterior: o que foi decidido e se foi feito. Se uma acao aprovada ainda nao foi concluida e continua fazendo sentido, prefira retoma-la (cobrando o prazo) a propor algo parecido. Nao repita acao que o gestor descartou.\n"
+            : '';
         $contexto = $mode === StrategyRoomMode::Negocio
             ? 'Este tenant e um pequeno negocio (MEI/autonomo/PJ): as acoes devem falar de clientes, vendas, faturamento, formalizacao — NAO de doadores, editais nem captacao.'
             : 'Este tenant e uma organizacao de impacto social (ONG/gestor de projetos): as acoes podem falar de doadores, editais, captacao e sustentabilidade dos projetos.';
@@ -234,10 +313,12 @@ Voce e o Bruce, Estrategista-Chefe da Sala de Estrategia do Vivensi (papel de CE
 {$contexto}
 
 {$pauta}
+{$memoriaBlock}
 ## SUA EQUIPE
 Olga (Financeiro), Maria (Inteligencia), Time Vibra (Mobilizacao) e Sofia (Programas). Sempre se refira a elas pelo NOME ("como a Olga mostrou", "a Sofia alertou"), nunca por "o Financeiro" ou "o agente".
 
 ## FALAS DA EQUIPE QUE VOCE VAI SINTETIZAR
+(As marcadas como REACAO sao da rodada de debate: use-as para dizer onde a equipe concorda e onde diverge.)
 {$falasBlock}
 
 ## REGRA CRITICA DE ANTI-ALUCINACAO

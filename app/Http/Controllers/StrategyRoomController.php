@@ -235,7 +235,7 @@ class StrategyRoomController extends Controller
 
         return redirect()
             ->route('strategy-room.show', $session->id)
-            ->with('success', 'Reunião estratégica iniciada. A página atualiza sozinha assim que a diretoria concluir (~40-90s).');
+            ->with('success', 'Reunião estratégica iniciada. A página atualiza sozinha assim que a diretoria concluir (1 a 2 minutos).');
     }
 
     /**

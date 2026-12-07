@@ -26,6 +26,7 @@ class StrategyDebateOrchestrator
         private MobilizationAgentService $mobilizacao,
         private ProgramsAgentService $programas,
         private ChiefStrategistAgentService $chefe,
+        private DebateReactionService $debate,
     ) {}
 
     /**
@@ -108,6 +109,23 @@ class StrategyDebateOrchestrator
             ]);
         } else {
             $out['programas'] = $prog;
+        }
+
+        // 4b) Rodada de debate: cada agente que falou reage a uma colega.
+        //     Falha aqui não derruba a reunião — só fica sem aquela reação.
+        $falaram = array_values(array_filter(
+            ['financeiro', 'inteligencia', 'mobilizacao', 'programas'],
+            fn ($a) => $out[$a] !== null,
+        ));
+        if (config('strategy_room.debate_round', true) && count($falaram) >= 2) {
+            foreach ($falaram as $agent) {
+                $r = $this->debate->react($session->id, $agent);
+                if (isset($r['error'])) {
+                    Log::warning('StrategyRoom/Orquestrador: reacao falhou', [
+                        'session' => $session->id, 'agent' => $agent, 'err' => $r['error'],
+                    ]);
+                }
+            }
         }
 
         // 5) Chefe — sintetiza se pelo menos 1 agente falou
