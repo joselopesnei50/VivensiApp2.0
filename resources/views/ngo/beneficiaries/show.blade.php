@@ -1,5 +1,50 @@
 @extends('layouts.app')
 
+@push('styles')
+<style>
+    /* Encaminhamentos: botões de seleção */
+    .att-chips{display:flex;flex-wrap:wrap;gap:8px}
+    .att-chip{position:relative;cursor:pointer;margin:0}
+    .att-chip input{position:absolute;opacity:0;width:1px;height:1px}
+    .att-chip span{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid var(--ds-border);background:var(--ds-surface, #fff);color:var(--ds-text);font-size:.83rem;font-weight:600;transition:background .15s,border-color .15s,color .15s;user-select:none}
+    .att-chip span i{color:var(--ds-text-muted);font-size:.8rem}
+    .att-chip:hover span{border-color:var(--ds-brand, #4f46e5)}
+    .att-chip input:checked + span{background:var(--ds-brand, #4f46e5);border-color:var(--ds-brand, #4f46e5);color:#fff}
+    .att-chip input:checked + span i{color:#fff}
+    .att-chip input:focus-visible + span{outline:2px solid var(--ds-brand, #4f46e5);outline-offset:2px}
+    .att-dets{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:10px}
+    .att-dets:not(:has(.att-det:not([hidden]))){margin-top:0}
+    .att-det label{display:block;font-size:.78rem;margin-bottom:4px;color:var(--ds-text)}
+    /* Timeline */
+    .att-tip{display:inline-block;font-size:.72rem;font-weight:600;color:var(--ds-brand, #4f46e5);background:var(--ds-brand-bg, #eef2ff);border-radius:6px;padding:2px 8px;margin-bottom:6px}
+    .att-refs{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+    .att-ref{border:1px solid var(--ds-border);border-left:3px solid #f59e0b;border-radius:8px;padding:7px 10px;background:var(--vv-surface-soft)}
+    .att-ref.ok{border-left-color:#16a34a}
+    .att-ref-l1{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:.82rem}
+    .att-ref-name{font-weight:700;color:var(--ds-text)}
+    .att-ref-name i{color:var(--ds-text-muted);margin-right:2px}
+    .att-ref-st{font-size:.75rem;color:#b45309}
+    .att-ref.ok .att-ref-st{color:#15803d}
+    .att-ref-obs{font-size:.8rem;color:var(--ds-text-muted);margin-top:4px;white-space:pre-line}
+    .att-link{border:none;background:none;padding:0;color:var(--vv-link, #4f46e5);font-size:.78rem;font-weight:600;cursor:pointer;text-decoration:underline}
+    .att-inline{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+    .att-inline input{flex:1;min-width:180px}
+    .att-comp{margin-top:10px;border-left:3px solid var(--ds-brand, #4f46e5);padding:6px 10px;background:var(--vv-surface-soft);border-radius:0 8px 8px 0}
+    .att-comp-h{font-size:.74rem;font-weight:700;color:var(--ds-text-muted);margin-bottom:3px}
+    .att-comp-h i{font-size:.65rem}
+    .att-comp-t{font-size:.88rem;color:var(--ds-text);line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+    .att-btn-sm{font-size:.78rem !important;padding:4px 10px !important;width:auto !important}
+    .att-btn-soft{background:var(--vv-surface-soft) !important;color:var(--ds-text) !important}
+    .att-btn-danger{background:#fee2e2 !important;color:#991b1b !important}
+    .att-box{margin-top:10px;background:var(--vv-surface-soft);border:1px solid var(--ds-border);border-radius:10px;padding:12px}
+    .att-box-danger{border-color:#fecaca}
+    .att-inline[hidden],.att-box[hidden],.att-det[hidden]{display:none !important}
+    [data-theme="dark"] .att-ref-st{color:#fbbf24}
+    [data-theme="dark"] .att-ref.ok .att-ref-st{color:#4ade80}
+    [data-theme="dark"] .att-tip{background:rgba(16,185,129,.14);color:#6ee7b7}
+</style>
+@endpush
+
 @section('content')
 <div data-theme-scope>
 <div class="header-page" style="margin-bottom: 20px; display: flex; justify-content: space-between;">
@@ -7,6 +52,7 @@
         <h2 style="margin: 0; color: var(--ds-text);">{{ $beneficiary->name }}</h2>
         <span style="color: var(--ds-text-muted); font-size: 0.9rem;">
             @php $statusLabel = ['active' => 'Ativo', 'inactive' => 'Inativo', 'graduated' => 'Graduado'][$beneficiary->status] ?? ($beneficiary->status ?: '—'); @endphp
+            @if($beneficiary->codigo)Código: <strong style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ds-text);">{{ $beneficiary->codigo }}</strong> | @endif
             NIS: {{ $beneficiary->nis ?: 'não informado' }} | Status: {{ $statusLabel }}
         </span>
     </div>
@@ -373,28 +419,78 @@
         </div>
 
         <!-- Form de Novo Atendimento (Hidden by default) -->
-        <div id="attendanceForm" style="display: none; background: var(--vv-surface-soft); padding: 20px; border-radius: 8px; margin-bottom: 20px; border: 1px solid var(--ds-border);">
+        @php
+            $attFormErr = $errors->has('description') || $errors->has('date') || $errors->has('type')
+                || $errors->has('tipificacao_suas') || $errors->has('encaminhamentos') || $errors->has('encaminhamentos.*')
+                || $errors->has('encaminhamento_detalhe.outros');
+            $encOld = (array) old('encaminhamentos', []);
+            $tipOld = old('tipificacao_suas', $tipificacaoPadrao ?? '');
+        @endphp
+        <div id="attendanceForm" style="display: {{ $attFormErr ? 'block' : 'none' }}; background: var(--vv-surface-soft); padding: 20px; border-radius: 8px; margin-bottom: 20px; border: 1px solid var(--ds-border);">
             <form action="{{ url('/ngo/beneficiaries/' . $beneficiary->id . '/attendance') }}" method="POST">
                 @csrf
                 <div class="grid-2" style="gap: 15px; margin-bottom: 15px;">
                     <div>
                         <label style="display: block; font-size: 0.8rem; margin-bottom: 5px;">Data</label>
-                        <input type="date" name="date" class="form-control-vivensi" value="{{ date('Y-m-d') }}" required>
+                        <input type="date" name="date" class="form-control-vivensi" value="{{ old('date', date('Y-m-d')) }}" max="{{ date('Y-m-d') }}" required>
                     </div>
                     <div>
                         <label style="display: block; font-size: 0.8rem; margin-bottom: 5px;">Tipo</label>
                         <select name="type" class="form-control-vivensi">
-                            <option value="Atendimento Social">Atendimento Social</option>
-                            <option value="Visita Domiciliar">Visita Domiciliar</option>
-                            <option value="Entr. Benefícios">Entrega de Benefícios</option>
-                            <option value="Psicológico">Apoio Psicológico</option>
+                            @foreach(['Atendimento Social' => 'Atendimento Social', 'Visita Domiciliar' => 'Visita Domiciliar', 'Entr. Benefícios' => 'Entrega de Benefícios', 'Psicológico' => 'Apoio Psicológico'] as $tv => $tl)
+                                <option value="{{ $tv }}" @selected(old('type') === $tv)>{{ $tl }}</option>
+                            @endforeach
                         </select>
                     </div>
                 </div>
                 <div style="margin-bottom: 15px;">
-                    <label style="display: block; font-size: 0.8rem; margin-bottom: 5px;">Descrição da Evolução</label>
-                    <textarea id="attendanceDescription" name="description" rows="3" class="form-control-vivensi" placeholder="Descreva o atendimento..." required></textarea>
+                    <label for="attTipificacao" style="display: block; font-size: 0.8rem; margin-bottom: 5px;">Tipificação SUAS <span style="color: var(--ds-text-muted);">(Resolução CNAS 109/2009)</span></label>
+                    <select id="attTipificacao" name="tipificacao_suas" class="form-control-vivensi">
+                        <option value="">Selecione...</option>
+                        @foreach(\App\Support\AtendimentoCatalogo::TIPIFICACOES as $grupo => $itens)
+                            <optgroup label="{{ $grupo }}">
+                                @foreach($itens as $tk => $tl)
+                                    <option value="{{ $tk }}" @selected($tipOld === $tk)>{{ $tl }}</option>
+                                @endforeach
+                            </optgroup>
+                        @endforeach
+                    </select>
                 </div>
+                <div style="margin-bottom: 15px;">
+                    <label style="display: block; font-size: 0.8rem; margin-bottom: 5px;">Descrição da Evolução</label>
+                    <textarea id="attendanceDescription" name="description" rows="4" class="form-control-vivensi" placeholder="Descreva o atendimento..." required>{{ old('description') }}</textarea>
+                    <small style="color: var(--ds-text-muted); font-size: .75rem;">Depois de salva, a evolução não pode ser editada. O que faltar entra como complemento.</small>
+                </div>
+
+                <div class="att-enc" style="margin-bottom: 15px;">
+                    <span style="display: block; font-size: 0.8rem; margin-bottom: 6px;">Encaminhamentos dados <span style="color: var(--ds-text-muted);">(marque um ou mais)</span></span>
+                    <div class="att-chips" role="group" aria-label="Encaminhamentos dados">
+                        @foreach(\App\Support\AtendimentoCatalogo::ENCAMINHAMENTOS as $ek => [$el, $eicon])
+                            <label class="att-chip">
+                                <input type="checkbox" name="encaminhamentos[]" value="{{ $ek }}" data-enc="{{ $ek }}" @checked(in_array($ek, $encOld, true))>
+                                <span><i class="fas {{ $eicon }}" aria-hidden="true"></i> {{ $el }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    <div class="att-dets">
+                        @foreach(\App\Support\AtendimentoCatalogo::ENCAMINHAMENTOS as $ek => [$el, $eicon])
+                            <div class="att-det" id="attDet-{{ $ek }}" @if(!in_array($ek, $encOld, true)) hidden @endif>
+                                <label for="attDetIn-{{ $ek }}">{{ $ek === 'outros' ? 'Outros: para onde?' : $el . ': detalhe' }} @if($ek !== 'outros')<span style="color: var(--ds-text-muted);">(opcional)</span>@endif</label>
+                                <input id="attDetIn-{{ $ek }}" type="text" name="encaminhamento_detalhe[{{ $ek }}]" maxlength="255" class="form-control-vivensi"
+                                       value="{{ old('encaminhamento_detalhe.' . $ek) }}"
+                                       placeholder="{{ ['cras' => 'Ex.: CRAS Vale Verde', 'creas' => 'Ex.: CREAS Centro', 'saude' => 'Ex.: UBS Vila Xavier, CAPS', 'conselho_tutelar' => 'Ex.: Conselho Tutelar I', 'educacao' => 'Ex.: EMEF Prof. João', 'cesta_basica' => 'Ex.: entregue na sede', 'outros' => 'Ex.: Defensoria Pública'][$ek] ?? '' }}">
+                                @if($ek === 'outros') @error('encaminhamento_detalhe.outros')<small style="color:#dc2626;">{{ $message }}</small>@enderror @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+
+                <label style="display:flex; gap:8px; align-items:flex-start; font-size:.85rem; color: var(--ds-text); margin-bottom: 15px; cursor:pointer;">
+                    <input type="hidden" name="gratuito" value="0">
+                    <input type="checkbox" name="gratuito" value="1" @checked(old('gratuito', '1') === '1') style="margin-top:3px;">
+                    <span>Atendimento gratuito <span style="color: var(--ds-text-muted);">(sem cobrança ao beneficiário; conta para a Conformidade e o CEBAS)</span></span>
+                </label>
+
                 <div style="text-align: right;">
                     <button type="button" onclick="closeAttendanceForm()" style="border: none; background: none; color: var(--ds-text-muted); margin-right: 15px; cursor: pointer;">Cancelar</button>
                     <button type="submit" class="btn-premium" style="display: inline-flex; width: auto; font-size: 0.9rem;">Salvar Registro</button>
@@ -405,59 +501,103 @@
         <!-- Timeline -->
         <div class="timeline">
             @foreach($attendances as $attendance)
-            <div style="display: flex; gap: 15px; margin-bottom: 20px;">
+            @php
+                $aid = (int) $attendance->id;
+                $compVoltou = (string) old('complement_for') === (string) $aid;
+                $delVoltou = (string) old('delete_for') === (string) $aid;
+            @endphp
+            <div class="att-item" id="att-{{ $aid }}" style="display: flex; gap: 15px; margin-bottom: 20px;">
                 <div style="display: flex; flex-direction: column; align-items: center;">
                     <div style="width: 12px; height: 12px; background: #4f46e5; border-radius: 50%; margin-top: 5px;"></div>
                     <div style="width: 2px; height: 100%; background: #e2e8f0; flex: 1;"></div>
                 </div>
-                <div style="flex: 1; padding-bottom: 20px;">
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                <div style="flex: 1; padding-bottom: 20px; min-width: 0;">
+                    <div style="display: flex; justify-content: space-between; gap: 10px; margin-bottom: 5px;">
                         <strong style="color: var(--ds-text); font-size: 0.95rem;">{{ $attendance->type }}</strong>
-                        <span style="color: var(--ds-text-muted); font-size: 0.8rem;">{{ \Carbon\Carbon::parse($attendance->date)->format('d/m/Y') }}</span>
+                        <span style="color: var(--ds-text-muted); font-size: 0.8rem; white-space: nowrap;">{{ \Carbon\Carbon::parse($attendance->date)->format('d/m/Y') }}</span>
                     </div>
-                    <p style="margin: 0; font-size: 0.9rem; color: var(--ds-text-muted); line-height: 1.5;">
-                        {{ $attendance->description }}
-                    </p>
-                    <div style="display:flex; justify-content: space-between; gap: 10px; align-items:center; margin-top: 6px; flex-wrap: wrap;">
-                        <span style="font-size: 0.75rem; color: #94a3b8;">Registrado por: {{ $attendance->user->name ?? 'Sistema' }}</span>
+                    @if($attendance->tipificacaoLabel())
+                        <div class="att-tip" title="Tipificação SUAS">{{ $attendance->tipificacaoLabel() }}</div>
+                    @endif
+                    <p style="margin: 0; font-size: 0.9rem; color: var(--ds-text-muted); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere;">{{ $attendance->description }}</p>
+
+                    @if($attendance->referrals->isNotEmpty())
+                        <div class="att-refs">
+                            @foreach($attendance->referrals as $ref)
+                                <div class="att-ref {{ $ref->aguardandoRetorno() ? 'pend' : 'ok' }}">
+                                    <div class="att-ref-l1">
+                                        <span class="att-ref-name"><i class="fas {{ \App\Support\AtendimentoCatalogo::encaminhamentoIcon($ref->destino) }}" aria-hidden="true"></i> {{ $ref->fullLabel() }}</span>
+                                        @if($ref->aguardandoRetorno())
+                                            <span class="att-ref-st">Aguardando retorno</span>
+                                            <button type="button" class="att-link" onclick="toggleBox('refRet{{ (int) $ref->id }}')">Registrar retorno</button>
+                                        @else
+                                            <span class="att-ref-st">Retorno em {{ $ref->retorno_em->format('d/m/Y') }}@if($ref->retornoUser) · {{ $ref->retornoUser->name }}@endif</span>
+                                        @endif
+                                    </div>
+                                    @if(!$ref->aguardandoRetorno() && $ref->retorno_obs)
+                                        <div class="att-ref-obs">{{ $ref->retorno_obs }}</div>
+                                    @endif
+                                    @if($ref->aguardandoRetorno())
+                                        <form id="refRet{{ (int) $ref->id }}" hidden method="POST" action="{{ url('/ngo/beneficiaries/' . $beneficiary->id . '/referrals/' . $ref->id . '/return') }}" class="att-inline">
+                                            @csrf
+                                            <input type="text" name="retorno_obs" maxlength="2000" class="form-control-vivensi" placeholder="O que voltou do serviço? (opcional)">
+                                            <button type="submit" class="btn-premium att-btn-sm">Salvar retorno</button>
+                                        </form>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    @foreach($attendance->complements as $comp)
+                        <div class="att-comp">
+                            <div class="att-comp-h"><i class="fas fa-plus" aria-hidden="true"></i> Complemento · {{ $comp->created_at->format('d/m/Y H:i') }} · {{ $comp->user->name ?? 'Sistema' }}</div>
+                            <div class="att-comp-t">{{ $comp->text }}</div>
+                        </div>
+                    @endforeach
+
+                    <div style="display:flex; justify-content: space-between; gap: 10px; align-items:center; margin-top: 8px; flex-wrap: wrap;">
+                        <span style="font-size: 0.75rem; color: #94a3b8;">Registrado por: {{ $attendance->user->name ?? 'Sistema' }}@if($attendance->created_at) em {{ $attendance->created_at->format('d/m/Y H:i') }}@endif</span>
                         <div style="display:flex; gap: 8px; align-items:center;">
-                            <button type="button" class="btn-premium" style="font-size:.78rem; padding: 4px 10px; background: var(--vv-surface-soft) !important; color: var(--ds-text) !important;" onclick="toggleAttendanceEdit({{ (int) $attendance->id }})">
-                                <i class="fas fa-pen"></i> Editar
+                            <button type="button" class="btn-premium att-btn-sm att-btn-soft" onclick="toggleBox('attComp{{ $aid }}', 'attCompText{{ $aid }}')">
+                                <i class="fas fa-plus"></i> Complementar
                             </button>
-                            <form method="POST" action="{{ url('/ngo/beneficiaries/' . $beneficiary->id . '/attendance/' . $attendance->id) }}" onsubmit="return confirm('Remover este atendimento?');">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn-premium" style="font-size:.78rem; padding: 4px 10px; background:#fee2e2 !important; color:#991b1b !important;">
+                            @if($canDeleteAttendances ?? false)
+                                <button type="button" class="btn-premium att-btn-sm att-btn-danger" onclick="toggleBox('attDel{{ $aid }}', 'attDelText{{ $aid }}')" aria-label="Excluir atendimento" title="Excluir atendimento">
                                     <i class="fas fa-trash"></i>
                                 </button>
-                            </form>
+                            @endif
                         </div>
                     </div>
 
-                    <div id="attEdit{{ (int) $attendance->id }}" style="display:none; margin-top: 10px; background: var(--vv-surface-soft); border: 1px solid var(--ds-border); border-radius: 10px; padding: 12px;">
-                        <form method="POST" action="{{ url('/ngo/beneficiaries/' . $beneficiary->id . '/attendance/' . $attendance->id) }}">
+                    <form id="attComp{{ $aid }}" @unless($compVoltou) hidden @endunless method="POST" action="{{ url('/ngo/beneficiaries/' . $beneficiary->id . '/attendance/' . $aid . '/complement') }}" class="att-box">
+                        @csrf
+                        <input type="hidden" name="complement_for" value="{{ $aid }}">
+                        <label for="attCompText{{ $aid }}" style="display:block; font-size:.8rem; margin-bottom:5px;">Complemento</label>
+                        <textarea id="attCompText{{ $aid }}" name="text" rows="3" maxlength="5000" class="form-control-vivensi" required placeholder="O que faltou ou mudou desde este registro?">{{ $compVoltou ? old('text') : '' }}</textarea>
+                        @if($compVoltou) @error('text')<small style="color:#dc2626; display:block;">{{ $message }}</small>@enderror @endif
+                        <small style="color: var(--ds-text-muted); font-size: .75rem;">Fica abaixo da evolução, com seu nome, data e hora. Também não pode ser editado.</small>
+                        <div style="text-align:right; margin-top: 10px;">
+                            <button type="button" onclick="toggleBox('attComp{{ $aid }}')" style="border:none; background:none; color: var(--ds-text-muted); margin-right: 12px; cursor:pointer;">Cancelar</button>
+                            <button type="submit" class="btn-premium" style="display:inline-flex; width:auto; font-size:.85rem;"><i class="fas fa-save"></i> Salvar complemento</button>
+                        </div>
+                    </form>
+
+                    @if($canDeleteAttendances ?? false)
+                        <form id="attDel{{ $aid }}" @unless($delVoltou) hidden @endunless method="POST" action="{{ url('/ngo/beneficiaries/' . $beneficiary->id . '/attendance/' . $aid) }}" class="att-box att-box-danger" onsubmit="return confirm('Excluir este atendimento? Ele sai do histórico; uma cópia e o motivo ficam no log de auditoria.');">
                             @csrf
-                            @method('PUT')
-                            <div class="grid-2" style="gap: 12px; margin-bottom: 10px;">
-                                <div>
-                                    <label style="display:block; font-size:.8rem; margin-bottom:5px;">Data</label>
-                                    <input type="date" name="date" class="form-control-vivensi" value="{{ optional($attendance->date)->format('Y-m-d') }}" required>
-                                </div>
-                                <div>
-                                    <label style="display:block; font-size:.8rem; margin-bottom:5px;">Tipo</label>
-                                    <input type="text" name="type" class="form-control-vivensi" value="{{ $attendance->type }}" required>
-                                </div>
-                            </div>
-                            <div>
-                                <label style="display:block; font-size:.8rem; margin-bottom:5px;">Descrição</label>
-                                <textarea name="description" rows="3" class="form-control-vivensi" required>{{ $attendance->description }}</textarea>
-                            </div>
+                            @method('DELETE')
+                            <input type="hidden" name="delete_for" value="{{ $aid }}">
+                            <label for="attDelText{{ $aid }}" style="display:block; font-size:.8rem; margin-bottom:5px;">Motivo da exclusão</label>
+                            <input id="attDelText{{ $aid }}" type="text" name="motivo" minlength="10" maxlength="500" class="form-control-vivensi" required placeholder="Ex.: registrado no beneficiário errado" value="{{ $delVoltou ? old('motivo') : '' }}">
+                            @if($delVoltou) @error('motivo')<small style="color:#dc2626; display:block;">{{ $message }}</small>@enderror @endif
+                            <small style="color: var(--ds-text-muted); font-size: .75rem;">Só a administração exclui. Para corrigir uma informação, use "Complementar".</small>
                             <div style="text-align:right; margin-top: 10px;">
-                                <button type="button" onclick="toggleAttendanceEdit({{ (int) $attendance->id }}, false)" style="border:none; background:none; color: var(--ds-text-muted); margin-right: 12px; cursor:pointer;">Cancelar</button>
-                                <button type="submit" class="btn-premium" style="display:inline-flex; width:auto; font-size:.85rem; background:#111827;"><i class="fas fa-save"></i> Salvar</button>
+                                <button type="button" onclick="toggleBox('attDel{{ $aid }}')" style="border:none; background:none; color: var(--ds-text-muted); margin-right: 12px; cursor:pointer;">Cancelar</button>
+                                <button type="submit" class="btn-premium" style="display:inline-flex; width:auto; font-size:.85rem; background:#b91c1c !important;"><i class="fas fa-trash"></i> Excluir</button>
                             </div>
                         </form>
-                    </div>
+                    @endif
                 </div>
             </div>
             @endforeach
@@ -483,12 +623,30 @@
         view.style.display = showEdit ? 'none' : 'block';
     }
 
-    function toggleAttendanceEdit(id, force) {
-        const el = document.getElementById('attEdit' + id);
+    // Abre/fecha um bloco (complemento, retorno, exclusão) e foca o campo.
+    function toggleBox(id, focusId) {
+        const el = document.getElementById(id);
         if (!el) return;
-        const show = (typeof force === 'boolean') ? force : (el.style.display === 'none' || el.style.display === '');
-        el.style.display = show ? 'block' : 'none';
+        el.hidden = !el.hidden;
+        if (!el.hidden && focusId) {
+            const f = document.getElementById(focusId);
+            if (f) { try { f.focus(); } catch (e) {} }
+        }
     }
+
+    // Encaminhamentos: marcar um botão mostra o campo de detalhe dele.
+    document.addEventListener('change', function (ev) {
+        const cb = ev.target;
+        if (!cb.matches || !cb.matches('input[data-enc]')) return;
+        const det = document.getElementById('attDet-' + cb.dataset.enc);
+        if (!det) return;
+        det.hidden = !cb.checked;
+        const input = det.querySelector('input');
+        if (input) {
+            if (cb.dataset.enc === 'outros') input.required = cb.checked;
+            if (cb.checked) { try { input.focus(); } catch (e) {} }
+        }
+    });
 
     // Vindo da lista com "+ Atendimento": já abre o formulário
     document.addEventListener('DOMContentLoaded', function () {

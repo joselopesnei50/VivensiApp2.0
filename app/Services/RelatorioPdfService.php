@@ -37,7 +37,7 @@ class RelatorioPdfService
         $beneficiarios   = $attendances->pluck('beneficiary_id')->unique()->filter()->count();
 
         $porTipificacao = $attendances
-            ->groupBy(fn($a) => $a->tipificacao_suas ?? 'Não tipificado')
+            ->groupBy(fn($a) => \App\Support\AtendimentoCatalogo::tipificacaoLabel($a->tipificacao_suas) ?? 'Não tipificado')
             ->map(fn($g) => [
                 'total'    => $g->count(),
                 'gratuito' => $g->where('gratuito', true)->count(),

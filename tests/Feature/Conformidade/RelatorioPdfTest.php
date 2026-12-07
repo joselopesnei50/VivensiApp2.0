@@ -77,7 +77,7 @@ class RelatorioPdfTest extends TestCase
         $this->assertArrayHasKey('por_tipificacao', $dados);
         $this->assertEquals(5, $dados['total']);
         $this->assertEquals(100.0, $dados['pct_gratuito']);
-        $this->assertArrayHasKey('paif', $dados['por_tipificacao']);
+        $this->assertArrayHasKey('PAIF – Proteção e Atendimento Integral à Família', $dados['por_tipificacao']);
     }
 
     public function test_dados_rma_mes_sem_atendimentos_retorna_zero(): void

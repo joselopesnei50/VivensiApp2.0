@@ -100,7 +100,7 @@
     <form method="GET" action="{{ url('/ngo/beneficiaries') }}" style="display:flex; gap: 10px; flex-wrap: wrap; align-items: end;">
         <div class="form-group" style="min-width: 260px; margin:0; flex:1;">
             <label>Busca</label>
-            <input class="form-control-vivensi" type="text" name="q" value="{{ $f['q'] }}" placeholder="Nome, CPF, NIS, telefone...">
+            <input class="form-control-vivensi" type="text" name="q" value="{{ $f['q'] }}" placeholder="Nome, código, CPF, NIS, telefone...">
         </div>
         <div class="form-group" style="min-width: 160px; margin:0;">
             <label>Status</label>

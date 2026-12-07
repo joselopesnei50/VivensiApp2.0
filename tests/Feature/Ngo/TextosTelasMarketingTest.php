@@ -61,5 +61,5 @@ it('agentes da Sala de Estratégia recebem a regra de acentuação', function ()
     app(ProgramsAgentService::class)->speak($this->tenant->id);
 
     expect($sent[0]['content'])->toContain(PromptRules::LANGUAGE);
-    expect(StrategyRoomController::agentsMeta()['estrategista_chefe']['bio'])->toContain('outros quatro');
+    expect(StrategyRoomController::agentsMeta()['estrategista_chefe']['bio'])->toContain('ações com prazo');
 });

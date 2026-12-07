@@ -138,5 +138,49 @@ class Beneficiary extends Model
                 ->where('beneficiary_id', $beneficiary->id)
                 ->update(['beneficiary_id' => null]);
         });
+
+        // Código do beneficiário (B-00042): próximo número da organização.
+        // Gravado depois do insert, com nova tentativa se dois cadastros
+        // simultâneos pegarem o mesmo número (índice único tenant+seq).
+        static::created(function (self $beneficiary) {
+            if ($beneficiary->codigo_seq || ! $beneficiary->tenant_id) {
+                return;
+            }
+            for ($try = 0; $try < 5; $try++) {
+                $next = (int) static::withoutGlobalScopes()
+                    ->where('tenant_id', $beneficiary->tenant_id)
+                    ->max('codigo_seq') + 1;
+                try {
+                    static::withoutGlobalScopes()
+                        ->where('id', $beneficiary->id)
+                        ->update(['codigo_seq' => $next]);
+                    $beneficiary->codigo_seq = $next;
+                    $beneficiary->syncOriginalAttribute('codigo_seq');
+                    return;
+                } catch (\Illuminate\Database\QueryException $e) {
+                    // número já usado por outro cadastro simultâneo: tenta o próximo
+                }
+            }
+        });
+    }
+
+    /** Código exibido e usado como pseudônimo: B-00042. */
+    public function getCodigoAttribute(): ?string
+    {
+        return self::formatCodigo($this->codigo_seq);
+    }
+
+    public static function formatCodigo($seq): ?string
+    {
+        return $seq ? 'B-' . str_pad((string) (int) $seq, 5, '0', STR_PAD_LEFT) : null;
+    }
+
+    /** "B-00042", "b42", "B 42" → 42. Outro texto → null. */
+    public static function parseCodigo(string $q): ?int
+    {
+        if (preg_match('/^\s*b[\s\-]*0*(\d{1,9})\s*$/i', $q, $m)) {
+            return (int) $m[1];
+        }
+        return null;
     }
 }

@@ -31,4 +31,19 @@ class Attendance extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    public function referrals()
+    {
+        return $this->hasMany(AttendanceReferral::class)->orderBy('id');
+    }
+
+    public function complements()
+    {
+        return $this->hasMany(AttendanceComplement::class)->orderBy('id');
+    }
+
+    public function tipificacaoLabel(): ?string
+    {
+        return \App\Support\AtendimentoCatalogo::tipificacaoLabel($this->tipificacao_suas);
+    }
 }

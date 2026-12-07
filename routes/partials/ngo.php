@@ -129,7 +129,9 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::put('/beneficiaries/{id}',      [App\Http\Controllers\BeneficiaryController::class, 'update']);
         // Attendance CRUD — movido pra BeneficiaryAttendanceController em 2026-07-18
         Route::post('/beneficiaries/{id}/attendance',                 [App\Http\Controllers\BeneficiaryAttendanceController::class, 'storeAttendance']);
-        Route::put('/beneficiaries/{id}/attendance/{attendanceId}',   [App\Http\Controllers\BeneficiaryAttendanceController::class, 'updateAttendance']);
+        // Evolução não é editada: só complementada (com autor e data)
+        Route::post('/beneficiaries/{id}/attendance/{attendanceId}/complement', [App\Http\Controllers\BeneficiaryAttendanceController::class, 'storeComplement'])->middleware('throttle:web_write');
+        Route::post('/beneficiaries/{id}/referrals/{referralId}/return',       [App\Http\Controllers\BeneficiaryAttendanceController::class, 'storeReferralReturn'])->middleware('throttle:web_write');
         Route::delete('/beneficiaries/{id}/attendance/{attendanceId}', [App\Http\Controllers\BeneficiaryAttendanceController::class, 'destroyAttendance']);
         Route::get('/beneficiaries/{id}/attendance/export',           [App\Http\Controllers\BeneficiaryAttendanceController::class, 'exportAttendanceCsv'])->middleware('throttle:web_export');
         Route::get('/beneficiaries/{id}/attendance/print',            [App\Http\Controllers\BeneficiaryAttendanceController::class, 'printAttendance']);
