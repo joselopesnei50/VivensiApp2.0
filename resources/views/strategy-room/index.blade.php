@@ -107,7 +107,7 @@
 
     .sr-section-title {
         margin: 0;
-        color: #1e293b;
+        color: var(--text-primary, #1e293b);
         font-weight: 900;
         font-size: 1.5rem;
         letter-spacing: -0.5px;

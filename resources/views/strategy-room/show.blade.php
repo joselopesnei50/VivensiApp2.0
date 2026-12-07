@@ -15,6 +15,19 @@
     }
     $questionsAsked = $messages->where('agent', 'gestor')->count();
 
+    // Seletor de "para quem" começa em quem recebeu a última pergunta.
+    $lastAsked = 'estrategista_chefe';
+    foreach ($messages->where('agent', 'gestor') as $gq) {
+        foreach ((array) $gq->facts_used as $f) {
+            if (is_string($f) && str_starts_with($f, 'para:')) { $lastAsked = substr($f, 5); }
+        }
+    }
+
+    // Reunião (falas até a primeira pergunta) x conversa depois dela.
+    $firstQ = $messages->firstWhere('agent', 'gestor');
+    $debateMessages = $firstQ ? $messages->filter(fn ($m) => $m->id < $firstQ->id)->values() : $messages;
+    $chatMessages   = $firstQ ? $messages->filter(fn ($m) => $m->id >= $firstQ->id)->values() : collect();
+
     // Metadata dos agentes vem do controller. Adiciona fallback pra chaves
     // desconhecidas (ex: se algum agente novo aparecer no futuro).
     $agentFallback = [
@@ -171,6 +184,16 @@
         50%      { opacity: 1; }
     }
 
+    .sr-ask-chip {
+        display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+        border: 1px solid #e2e8f0; border-radius: 99px; padding: 6px 12px 6px 8px;
+        font-size: 0.84rem; font-weight: 700; color: #334155; background: white;
+        transition: border-color .15s ease, background .15s ease;
+    }
+    .sr-ask-chip:hover { border-color: #c7d2fe; }
+    .sr-ask-chip:has(input:checked) { border-color: #4f46e5; background: #eef2ff; box-shadow: 0 0 0 2px rgba(79,70,229,0.15); }
+    .sr-ask-chip input { accent-color: #4f46e5; }
+
     @media (max-width: 576px) {
         .sr-show-hero { padding: 24px 20px; }
         .sr-message-card, .sr-skeleton-card { flex-direction: column; padding: 20px; }
@@ -235,120 +258,12 @@
 
 {{-- Timeline das falas --}}
 <div id="sr-messages" style="display: flex; flex-direction: column; gap: 20px; margin-bottom: 32px;">
-    @foreach($messages as $m)
-        @if($m->agent === 'gestor')
-            @php
-                $para = null;
-                foreach ((array) $m->facts_used as $f) {
-                    if (is_string($f) && str_starts_with($f, 'para:')) { $para = $agents[substr($f, 5)]['name'] ?? null; }
-                }
-            @endphp
-            <div style="align-self: flex-end; max-width: 640px; background: #1e1b4b; color: white; border-radius: 20px 20px 6px 20px; padding: 16px 20px;">
-                <div style="color: #a5b4fc; font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px;">
-                    <i class="fas fa-user me-1"></i> Você perguntou{{ $para ? ' à equipe · para ' . $para : '' }}
-                </div>
-                <div style="font-size: 0.96rem; line-height: 1.6;">{{ $m->content }}</div>
-            </div>
-            @continue
-        @endif
-        @php
-            $a = $agents[$m->agent] ?? $agentFallback;
-            $conf = $confMeta[$m->confidence] ?? $confMeta['media'];
-            $facts = is_array($m->facts_used) ? $m->facts_used : [];
-        @endphp
-        <div class="sr-message-card" style="border-left: 5px solid {{ $a['color'] }};">
-            <div class="sr-avatar-big" style="background: linear-gradient(135deg, {{ $a['from'] }}, {{ $a['to'] }});">
-                {{ $a['initials'] }}
-                <span class="sr-avatar-icon" style="color: {{ $a['color'] }};">
-                    <i class="fas {{ $a['icon'] }}"></i>
-                </span>
-            </div>
-
-            <div style="flex: 1; min-width: 0;">
-                <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px; flex-wrap: wrap;">
-                    <strong style="color: #1e293b; font-size: 1.1rem; font-weight: 900;">{{ $a['name'] }}</strong>
-                    <span class="sr-conf-badge" style="background: {{ $conf['bg'] }}; color: {{ $conf['fg'] }}; border: 1px solid {{ $conf['border'] }};">
-                        <i class="fas {{ $conf['icon'] }}"></i> {{ $conf['label'] }}
-                    </span>
-                </div>
-                <div style="color: #64748b; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.3px; margin-bottom: 16px;">
-                    {{ $a['role'] }} · {{ $a['sub_role'] }}
-                </div>
-
-                <div style="color: #1e293b; font-size: 0.96rem; line-height: 1.65; margin-bottom: 20px;">
-                    {!! \App\Services\StrategyRoom\StrategyLabels::renderContent((string) $m->content) !!}
-                </div>
-
-                @if(!empty($facts))
-                    <div style="display: flex; flex-wrap: wrap; gap: 8px; padding-top: 16px; border-top: 1px dashed #e2e8f0;">
-                        <span style="color: #94a3b8; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; align-self: center; margin-right: 4px;">
-                            <i class="fas fa-link me-1"></i> Fontes:
-                        </span>
-                        @foreach($facts as $handle)
-                            @php
-                                [$type, $id] = array_pad(explode(':', $handle, 2), 2, null);
-                                $url = null; $tip = null; $kind = 'catalog';
-                                if ($type === 'projeto' && is_numeric($id)) {
-                                    $url = url('/projects/' . (int) $id);
-                                    $tip = 'Abrir projeto #' . $id;
-                                    $kind = 'entity';
-                                } elseif ($type === 'edital' && is_numeric($id)) {
-                                    $url = url('/ngo/grants/' . (int) $id);
-                                    $tip = 'Abrir edital #' . $id;
-                                    $kind = 'entity';
-                                } elseif ($type === 'tool') {
-                                    $tip = 'Consulta feita no painel';
-                                    $kind = 'tool';
-                                } elseif (in_array($handle, ['financeiro', 'inteligencia', 'mobilizacao', 'programas'], true)) {
-                                    $refAgent = $agents[$handle] ?? null;
-                                    $tip = 'Referência ao ' . ($refAgent['name'] ?? ucfirst($handle));
-                                    $kind = 'agent';
-                                } else {
-                                    $tip = 'Número do painel';
-                                    $kind = 'catalog';
-                                }
-                                $styles = [
-                                    'entity'  => ['bg' => '#eff6ff', 'fg' => '#1d4ed8', 'border' => '#bfdbfe'],
-                                    'tool'    => ['bg' => '#f1f5f9', 'fg' => '#475569', 'border' => '#e2e8f0'],
-                                    'agent'   => ['bg' => '#eef2ff', 'fg' => '#3730a3', 'border' => '#c7d2fe'],
-                                    'catalog' => ['bg' => '#ecfdf5', 'fg' => '#065f46', 'border' => '#a7f3d0'],
-                                ][$kind];
-                            @endphp
-                            @if($url)
-                                <a href="{{ $url }}" target="_blank" rel="noopener" title="{{ $tip }}"
-                                   class="sr-fact-pill"
-                                   style="background: {{ $styles['bg'] }}; color: {{ $styles['fg'] }}; border-color: {{ $styles['border'] }};">
-                                    <i class="fas fa-external-link-alt" style="font-size: 0.6rem;"></i> {{ \App\Services\StrategyRoom\StrategyLabels::fact($handle) }}
-                                </a>
-                            @else
-                                <span title="{{ $tip }}"
-                                      class="sr-fact-pill"
-                                      style="background: {{ $styles['bg'] }}; color: {{ $styles['fg'] }}; border-color: {{ $styles['border'] }}; cursor: help;">
-                                    {{ \App\Services\StrategyRoom\StrategyLabels::fact($handle) }}
-                                </span>
-                            @endif
-                        @endforeach
-                    </div>
-                @endif
-
-                <div style="margin-top: 14px; color: #94a3b8; font-size: 0.72rem; letter-spacing: 0.2px;">
-                    Fala #{{ $m->id }} · {{ $m->created_at->format('H:i:s') }}
-                </div>
-            </div>
-        </div>
+    @foreach($debateMessages as $m)
+        @include('strategy-room.partials.message')
     @endforeach
 
     {{-- Skeletons pros agentes que ainda não falaram (apenas em em_andamento) --}}
-    @if($inProgress && $pendingFor)
-        @php $a = $agents[$pendingFor] ?? $agentFallback; @endphp
-        <div class="sr-skeleton-card" data-skeleton-for="{{ $pendingFor }}">
-            <div class="sr-skeleton-avatar sr-pulse"><i class="fas {{ $a['icon'] }}"></i></div>
-            <div style="flex: 1;">
-                <div style="font-weight: 800; color: #64748b; margin-bottom: 4px;">{{ $a['name'] }} está consultando os dados…</div>
-                <div style="color: #94a3b8; font-size: 0.82rem;">{{ $a['role'] }} · {{ $a['sub_role'] }}</div>
-            </div>
-        </div>
-    @elseif($inProgress)
+    @if($inProgress && !$pendingFor)
         @foreach($agentOrder as $agentKey => $ordem)
             @php
                 $a = $agents[$agentKey] ?? $agentFallback;
@@ -373,7 +288,8 @@
     <div class="sr-message-card" style="justify-content: center; text-align: center; color: #64748b; border-left: 5px solid #e2e8f0;">
         <div style="width: 100%;">
             <i class="fas fa-comment-slash" style="font-size: 2rem; color: #cbd5e1; margin-bottom: 12px;"></i>
-            <div>Nenhuma fala foi gerada nesta sessão. Verifique os logs de queue.</div>
+            <div style="font-weight: 800; color: #475569; margin-bottom: 4px;">A diretoria não conseguiu se reunir desta vez.</div>
+            <div>Pode ter sido uma instabilidade na IA. Volte à Sala de Estratégia e convoque de novo em alguns minutos.</div>
         </div>
     </div>
 @endif
@@ -413,8 +329,11 @@
                     @if($st === 'proposta' && !$inProgress)
                         <form action="{{ route('strategy-room.decide-action', [$session->id, $i]) }}" method="POST" style="margin: 0;">
                             @csrf
-                            <input type="text" name="titulo" value="{{ $ac['titulo'] }}" maxlength="120" aria-label="Título da ação"
-                                   style="width: 100%; border: 1px solid #c7d2fe; border-radius: 10px; padding: 10px 12px; font-weight: 800; color: #1e293b; font-size: 1rem;">
+                            {{-- O script global desativa os botões no envio e o valor do botão
+                                 clicado se perde; por isso a escolha vai neste campo. --}}
+                            <input type="hidden" name="decision" value="aprovar">
+                            <textarea name="titulo" rows="1" maxlength="120" aria-label="Título da ação" class="sr-action-title"
+                                      style="width: 100%; border: 1px solid #c7d2fe; border-radius: 10px; padding: 10px 12px; font-weight: 800; color: #1e293b; font-size: 1rem; resize: none; overflow: hidden; line-height: 1.4;">{{ $ac['titulo'] }}</textarea>
                             @if(!empty($ac['descricao']))
                                 <div style="color: #64748b; font-size: 0.88rem; line-height: 1.55; margin-top: 8px;">{{ $ac['descricao'] }}</div>
                             @endif
@@ -424,14 +343,16 @@
                                     <input type="number" name="prazo_dias" min="1" max="365" value="{{ $ac['prazo_dias'] ?? 14 }}"
                                            style="width: 76px; border: 1px solid #c7d2fe; border-radius: 8px; padding: 6px 8px;"> dias
                                 </label>
-                                <button type="submit" name="decision" value="aprovar"
-                                        style="margin-left: auto; background: #4f46e5; color: white; border: none; padding: 10px 18px; border-radius: 11px; font-weight: 900; font-size: 0.86rem; cursor: pointer;">
+                                <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
+                                <button type="submit" name="decision" value="aprovar" onclick="this.form.querySelector('input[name=decision]').value='aprovar'"
+                                        style="background: #4f46e5; color: white; border: none; padding: 10px 18px; border-radius: 11px; font-weight: 900; font-size: 0.86rem; cursor: pointer;">
                                     <i class="fas fa-check"></i> Aprovar e criar tarefa
                                 </button>
-                                <button type="submit" name="decision" value="descartar"
+                                <button type="submit" name="decision" value="descartar" onclick="this.form.querySelector('input[name=decision]').value='descartar'"
                                         style="background: white; color: #64748b; border: 1px solid #e2e8f0; padding: 10px 16px; border-radius: 11px; font-weight: 800; font-size: 0.86rem; cursor: pointer;">
                                     Descartar
                                 </button>
+                                </div>
                             </div>
                         </form>
                     @else
@@ -486,12 +407,29 @@
     <div id="sr-fim" style="background: white; border: 1px solid #e2e8f0; border-radius: 20px; padding: 24px 26px; margin-bottom: 24px;">
         <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
             <i class="fas fa-comments" style="color: #4f46e5;"></i>
-            <span style="color: #1e293b; font-weight: 900; font-size: 1.05rem;">Pergunte à diretoria</span>
+            <h2 style="margin: 0; color: #1e293b; font-weight: 900; font-size: 1.15rem;">Converse com a diretoria</h2>
         </div>
-        <div style="color: #64748b; font-size: 0.86rem; margin-bottom: 16px;">
-            Quer entender melhor ou testar uma ideia? Pergunte a quem cuida do assunto. A resposta usa os dados do seu painel.
-            <span style="color: #94a3b8;">({{ max(0, \App\Http\Controllers\StrategyRoomController::MAX_QUESTIONS_PER_SESSION - $questionsAsked) }} perguntas restantes nesta reunião)</span>
+        <div style="color: #64748b; font-size: 0.86rem; margin-bottom: 18px;">
+            Quer entender melhor ou testar uma ideia? Pergunte a quem cuida do assunto. A resposta usa os dados do seu painel e o que foi dito na reunião.
         </div>
+
+        @if($chatMessages->isNotEmpty() || ($inProgress && $pendingFor))
+            <div style="display: flex; flex-direction: column; gap: 16px; margin-bottom: 22px;">
+                @foreach($chatMessages as $m)
+                    @include('strategy-room.partials.message')
+                @endforeach
+                @if($inProgress && $pendingFor)
+        @php $a = $agents[$pendingFor] ?? $agentFallback; @endphp
+        <div class="sr-skeleton-card" data-skeleton-for="{{ $pendingFor }}">
+            <div class="sr-skeleton-avatar sr-pulse"><i class="fas {{ $a['icon'] }}"></i></div>
+            <div style="flex: 1;">
+                <div style="font-weight: 800; color: #64748b; margin-bottom: 4px;">{{ $a['name'] }} está consultando os dados…</div>
+                <div style="color: #94a3b8; font-size: 0.82rem;">{{ $a['role'] }} · {{ $a['sub_role'] }}</div>
+            </div>
+        </div>
+                @endif
+            </div>
+        @endif
         @if($inProgress)
             <div style="color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 14px; font-size: 0.88rem;">
                 <i class="fas fa-hourglass-half me-1"></i> Aguarde a resposta para fazer outra pergunta.
@@ -501,25 +439,28 @@
         @else
             <form action="{{ route('strategy-room.ask', $session->id) }}" method="POST" style="margin: 0;">
                 @csrf
-                <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
-                    @foreach(\App\Http\Controllers\StrategyRoomController::ASKABLE as $key)
+                <div style="color: #475569; font-size: 0.82rem; font-weight: 800; margin-bottom: 6px;">Para quem?</div>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
+                    @foreach(['estrategista_chefe', 'financeiro', 'inteligencia', 'mobilizacao', 'programas'] as $key)
                         @php $ag = $agents[$key] ?? null; @endphp
                         @if($ag)
-                            <label style="display: inline-flex; align-items: center; gap: 8px; border: 1px solid #e2e8f0; border-radius: 99px; padding: 6px 12px 6px 8px; cursor: pointer; font-size: 0.84rem; font-weight: 700; color: #334155;">
-                                <input type="radio" name="agent" value="{{ $key }}" {{ old('agent', 'estrategista_chefe') === $key ? 'checked' : '' }}>
+                            <label class="sr-ask-chip">
+                                <input type="radio" name="agent" value="{{ $key }}" {{ old('agent', $lastAsked) === $key ? 'checked' : '' }}>
                                 <span style="width: 22px; height: 22px; border-radius: 7px; background: linear-gradient(135deg, {{ $ag['from'] }}, {{ $ag['to'] }}); color: white; display: inline-flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 900;">{{ $ag['initials'] }}</span>
                                 {{ $ag['name'] }} <span style="color: #94a3b8; font-weight: 600;">· {{ $ag['role'] }}</span>
                             </label>
                         @endif
                     @endforeach
                 </div>
-                <textarea name="question" rows="2" maxlength="500" required
+                <label for="sr-question" style="display: block; color: #475569; font-size: 0.82rem; font-weight: 800; margin-bottom: 6px;">Sua pergunta</label>
+                <textarea id="sr-question" name="question" rows="3" maxlength="500" required
                           placeholder="Ex.: Olga, se cortarmos o evento de dezembro, o caixa fecha o mês positivo?"
                           style="width: 100%; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px 14px; font-size: 0.95rem; resize: vertical;">{{ old('question') }}</textarea>
                 @error('question')
                     <div style="color: #b91c1c; font-size: 0.82rem; margin-top: 4px;">{{ $message }}</div>
                 @enderror
-                <div style="text-align: right; margin-top: 10px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 10px;">
+                    <span style="color: #94a3b8; font-size: 0.8rem;">{{ max(0, \App\Http\Controllers\StrategyRoomController::MAX_QUESTIONS_PER_SESSION - $questionsAsked) }} de {{ \App\Http\Controllers\StrategyRoomController::MAX_QUESTIONS_PER_SESSION }} perguntas disponíveis nesta reunião</span>
                     <button type="submit" style="background: #4f46e5; color: white; border: none; padding: 11px 20px; border-radius: 12px; font-weight: 900; font-size: 0.9rem; cursor: pointer;">
                         <i class="fas fa-paper-plane"></i> Perguntar
                     </button>
@@ -541,6 +482,15 @@
         A Sala apoia decisão — não substitui aconselhamento profissional.
     </div>
 </div>
+
+<script>
+    document.querySelectorAll('.sr-action-title').forEach(function (t) {
+        var fit = function () { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+        t.addEventListener('input', fit);
+        t.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+        fit();
+    });
+</script>
 
 @if($inProgress)
 <script>

@@ -220,7 +220,8 @@ class StrategyRoomDialogTest extends TestCase
             ->assertSee('Como fechar o ano no azul?')
             ->assertSee('Olga, dá para cortar o evento?')
             ->assertSee('Aprovar e criar tarefa')
-            ->assertSee('Pergunte à diretoria')
+            ->assertSee('<input type="hidden" name="decision" value="aprovar">', false)
+            ->assertSee('Converse com a diretoria')
             ->assertSee('saldo do mês')
             ->assertSee('frequência e evasão')
             ->getContent();
@@ -329,6 +330,7 @@ class StrategyRoomDialogTest extends TestCase
 
         $last = StrategyMessage::where('strategy_session_id', $session->id)->latest('id')->first();
         $this->assertSame('baixa', $last->confidence);
+        $this->assertSame(['sistema:falha'], $last->facts_used);
         $this->assertStringContainsString('Não consegui', $last->content);
         $this->assertSame('concluida', $session->fresh()->status);
     }

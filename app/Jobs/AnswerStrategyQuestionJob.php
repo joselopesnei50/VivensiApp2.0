@@ -79,7 +79,7 @@ class AnswerStrategyQuestionJob implements ShouldQueue
             'strategy_session_id' => $this->sessionId,
             'agent'               => $this->agent,
             'content'             => 'Não consegui consultar os dados para responder agora. Tente perguntar de novo em alguns minutos.',
-            'facts_used'          => [],
+            'facts_used'          => ['sistema:falha'],
             'confidence'          => 'baixa',
         ]);
     }
