@@ -222,6 +222,7 @@
                             'manual_test'      => 'CLI (teste)',
                             'auto_health_drop' => 'Automático · queda de score',
                             'auto_donor_decline' => 'Automático · doadores em declínio',
+                            'mensal'           => 'Reunião mensal automática',
                             default            => $session->trigger_type,
                         };
                     @endphp
@@ -409,6 +410,37 @@
                     </form>
                 @endif
             </div>
+        </div>
+    </div>
+@endif
+
+{{-- Ata da reunião --}}
+@if($chiefSpoke && !$inProgress)
+    <div id="sr-ata" style="background: white; border: 1px solid #e2e8f0; border-radius: 20px; padding: 20px 24px; margin-bottom: 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+        <div style="width: 44px; height: 44px; border-radius: 13px; background: #eef2ff; color: #4f46e5; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex: none;">
+            <i class="fas fa-file-signature"></i>
+        </div>
+        <div style="flex: 1; min-width: 220px;">
+            <div style="color: #1e293b; font-weight: 900; font-size: 1rem;">Ata da reunião</div>
+            <div style="color: #64748b; font-size: 0.84rem; line-height: 1.5;">
+                @if($session->ata_sent_at)
+                    Enviada por e-mail em {{ $session->ata_sent_at->timezone(config('app.timezone'))->format('d/m \à\s H:i') }}. Reenvie depois de decidir as ações para a diretoria receber a versão final.
+                @else
+                    Resumo da reunião com as decisões, em PDF. Os destinatários ficam nas configurações da Sala de Estratégia.
+                @endif
+            </div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <a href="{{ route('strategy-room.minutes-pdf', $session->id) }}"
+               style="background: white; color: #4338ca; border: 1px solid #c7d2fe; padding: 10px 16px; border-radius: 11px; font-weight: 800; font-size: 0.86rem; text-decoration: none;">
+                <i class="fas fa-download"></i> Baixar PDF
+            </a>
+            <form action="{{ route('strategy-room.send-minutes', $session->id) }}" method="POST" style="margin: 0;">
+                @csrf
+                <button type="submit" style="background: #4f46e5; color: white; border: none; padding: 10px 16px; border-radius: 11px; font-weight: 900; font-size: 0.86rem; cursor: pointer;">
+                    <i class="fas fa-paper-plane"></i> {{ $session->ata_sent_at ? 'Reenviar por e-mail' : 'Enviar por e-mail' }}
+                </button>
+            </form>
         </div>
     </div>
 @endif

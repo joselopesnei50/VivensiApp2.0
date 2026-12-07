@@ -40,6 +40,9 @@ class Tenant extends Model
         // F8 — Relatório Semanal
         'weekly_report_enabled',
         'report_email',
+        'strategy_ata_emails',
+        'strategy_monthly_enabled',
+        'strategy_monthly_agenda',
         'pix_key',
         'pix_key_type',
         'openpix_app_id',
@@ -107,6 +110,8 @@ class Tenant extends Model
         'radar_min_score'         => 'integer',
         'radar_last_digest_at'    => 'datetime',
         'custom_domain_addon_active' => 'boolean',
+        'strategy_ata_emails'        => 'array',
+        'strategy_monthly_enabled'   => 'boolean',
     ];
 
     /**

@@ -38,7 +38,12 @@ class FinishStrategyDebateJob implements ShouldQueue
     public function handle(StrategyDebateOrchestrator $orchestrator): void
     {
         try {
-            $orchestrator->finish($this->sessionId, $this->falaram, $this->withDebate);
+            $out = $orchestrator->finish($this->sessionId, $this->falaram, $this->withDebate);
+
+            // Ata por e-mail assim que o Bruce fecha a síntese.
+            if (!empty($out['sintese']) && config('strategy_room.ata_email', true)) {
+                SendStrategyMinutesJob::dispatch($this->sessionId);
+            }
         } catch (\Throwable $e) {
             Log::error('StrategyRoom/Finish: falhou', [
                 'session_id' => $this->sessionId, 'err' => $e->getMessage(),

@@ -32,12 +32,14 @@ class StrategySession extends Model
         'trigger_type',
         'agenda',
         'status',
+        'ata_sent_at',
         'proposed_action',
         'kanban_card_id',
     ];
 
     protected $casts = [
         'proposed_action' => 'array',
+        'ata_sent_at'     => 'datetime',
     ];
 
     public function isStale(): bool

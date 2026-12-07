@@ -296,6 +296,56 @@
     </div>
 </div>
 
+{{-- ═══ Atas e reunião mensal ═══════════════════════════════════════════════ --}}
+<div class="mb-3" id="sr-config">
+    <h2 class="sr-section-title">Atas e reunião mensal</h2>
+    <p class="sr-section-sub">A ata de cada reunião chega por e-mail, com o PDF anexo, assim que o Bruce termina.</p>
+</div>
+<div class="sr-card" style="padding: 26px 28px; height: auto; margin-bottom: 36px;">
+    @if($canConfig)
+        <form action="{{ route('strategy-room.settings') }}" method="POST" style="margin: 0;">
+            @csrf
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <label for="sr-ata-emails" style="display: block; color: #1e293b; font-weight: 800; font-size: 0.92rem; margin-bottom: 4px;">Quem recebe as atas</label>
+                    <div style="color: #64748b; font-size: 0.82rem; margin-bottom: 8px;">Um e-mail por linha (até {{ \App\Services\StrategyRoom\StrategyMinutesService::MAX_RECIPIENTS }}). Ex.: presidente, tesoureiro, coordenação.</div>
+                    <textarea id="sr-ata-emails" name="ata_emails" rows="4" maxlength="2000"
+                              placeholder="presidencia@suaong.org.br&#10;tesouraria@suaong.org.br"
+                              style="width: 100%; border: 1px solid #cbd5e1; border-radius: 12px; padding: 10px 12px; font-size: 0.92rem; resize: vertical;">{{ old('ata_emails', implode("\n", (array) ($tenantModel->strategy_ata_emails ?? []))) }}</textarea>
+                    @if(empty($tenantModel->strategy_ata_emails) && $ataPara)
+                        <div style="color: #64748b; font-size: 0.8rem; margin-top: 6px;">Sem lista, a ata vai para <strong>{{ implode(', ', $ataPara) }}</strong>.</div>
+                    @endif
+                </div>
+                <div class="col-lg-6">
+                    <label style="display: flex; align-items: flex-start; gap: 12px; cursor: pointer;">
+                        <input type="hidden" name="monthly_enabled" value="0">
+                        <input type="checkbox" name="monthly_enabled" value="1" {{ old('monthly_enabled', $tenantModel->strategy_monthly_enabled ?? false) ? 'checked' : '' }}
+                               style="width: 20px; height: 20px; margin-top: 2px; accent-color: #4f46e5; flex: none;">
+                        <span>
+                            <span style="display: block; color: #1e293b; font-weight: 800; font-size: 0.92rem;">Reunião mensal automática</span>
+                            <span style="display: block; color: #64748b; font-size: 0.82rem; line-height: 1.5;">Na 1ª segunda-feira de cada mês, de manhã, a diretoria se reúne sozinha e a ata chega por e-mail.</span>
+                        </span>
+                    </label>
+                    <label for="sr-monthly-agenda" style="display: block; color: #475569; font-weight: 800; font-size: 0.82rem; margin: 16px 0 6px;">Pauta fixa da reunião mensal <span style="color: #94a3b8; font-weight: 600;">(opcional)</span></label>
+                    <input id="sr-monthly-agenda" type="text" name="monthly_agenda" maxlength="500"
+                           value="{{ old('monthly_agenda', $tenantModel->strategy_monthly_agenda ?? '') }}"
+                           placeholder="Ex.: Como estamos em relação às metas do ano?"
+                           style="width: 100%; border: 1px solid #cbd5e1; border-radius: 12px; padding: 10px 12px; font-size: 0.92rem;">
+                </div>
+            </div>
+            <div style="text-align: right; margin-top: 18px;">
+                <button type="submit" style="background: #4f46e5; color: white; border: none; padding: 11px 22px; border-radius: 12px; font-weight: 900; font-size: 0.9rem; cursor: pointer;">
+                    <i class="fas fa-save"></i> Salvar
+                </button>
+            </div>
+        </form>
+    @else
+        <div style="color: #64748b; font-size: 0.9rem;">
+            As atas vão para {{ $ataPara ? implode(', ', $ataPara) : 'os e-mails definidos pela administração' }}. Só a administração da organização muda essas configurações.
+        </div>
+    @endif
+</div>
+
 {{-- ═══ Reuniões anteriores ═══════════════════════════════════════════════ --}}
 <div class="mb-3">
     <h2 class="sr-section-title">Reuniões anteriores</h2>

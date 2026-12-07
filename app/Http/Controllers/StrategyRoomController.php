@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Enums\StrategyRoomMode;
 use App\Jobs\AnswerStrategyQuestionJob;
 use App\Jobs\FinishStrategyDebateJob;
+use App\Jobs\SendStrategyMinutesJob;
+use App\Services\StrategyRoom\StrategyMinutesService;
 use App\Jobs\RunStrategyDebateJob;
 use App\Models\StrategyMessage;
 use App\Models\StrategySession;
@@ -144,7 +146,11 @@ class StrategyRoomController extends Controller
         $mode   = auth()->user()->tenant?->strategyRoomMode() ?? StrategyRoomMode::Institucional;
         $agents = collect(self::agentsMeta($mode))->sortBy('ordem')->values()->all();
 
-        return view('strategy-room.index', compact('sessions', 'agents', 'mode'));
+        $tenantModel = Tenant::find((int) auth()->user()->tenant_id);
+        $ataPara     = $tenantModel ? app(StrategyMinutesService::class)->recipients($tenantModel) : [];
+        $canConfig   = in_array(auth()->user()->role, ['ngo', 'manager', 'super_admin'], true);
+
+        return view('strategy-room.index', compact('sessions', 'agents', 'mode', 'tenantModel', 'ataPara', 'canConfig'));
     }
 
     public function show(Request $request, StrategySession $session)
@@ -285,6 +291,81 @@ class StrategyRoomController extends Controller
         AnswerStrategyQuestionJob::dispatch((int) $session->tenant_id, $session->id, $data['agent'], trim($data['question']));
 
         return redirect()->to(route('strategy-room.show', $session->id) . '#sr-fim');
+    }
+
+    /** Baixa a ata da reunião em PDF. */
+    public function minutesPdf(StrategySession $session, StrategyMinutesService $minutes)
+    {
+        $this->ensureEnabled();
+        if ((int) $session->tenant_id !== (int) auth()->user()->tenant_id) {
+            abort(403);
+        }
+
+        return response($minutes->pdf($session), 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . StrategyMinutesService::filename($session) . '"',
+        ]);
+    }
+
+    /** Envia (de novo) a ata por e-mail, já com as decisões tomadas. */
+    public function sendMinutes(StrategySession $session, StrategyMinutesService $minutes)
+    {
+        $this->ensureEnabled();
+        if ((int) $session->tenant_id !== (int) auth()->user()->tenant_id) {
+            abort(403);
+        }
+
+        $temSintese = StrategyMessage::where('strategy_session_id', $session->id)
+            ->where('agent', 'estrategista_chefe')->exists();
+        if (!$temSintese) {
+            return back()->with('error', 'A ata só pode ser enviada depois da síntese do Bruce.');
+        }
+
+        $to = $minutes->recipients(Tenant::findOrFail((int) $session->tenant_id));
+        if (!$to) {
+            return back()->with('error', 'Cadastre ao menos um e-mail para receber as atas, na Sala de Estratégia.');
+        }
+
+        SendStrategyMinutesJob::dispatch($session->id);
+
+        return back()->with('success', 'Ata enviada para ' . implode(', ', $to) . '.');
+    }
+
+    /** Destinatários das atas e reunião mensal automática. */
+    public function saveSettings(Request $request)
+    {
+        $this->ensureEnabled();
+
+        // Só quem administra a organização muda destinatários e agenda.
+        if (!in_array(auth()->user()->role, ['ngo', 'manager', 'super_admin'], true)) {
+            abort(403);
+        }
+
+        $tenant = Tenant::findOrFail((int) auth()->user()->tenant_id);
+
+        $data = $request->validate([
+            'ata_emails'      => ['nullable', 'string', 'max:2000'],
+            'monthly_enabled' => ['nullable', 'boolean'],
+            'monthly_agenda'  => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $brutos  = preg_split('/[\s,;]+/u', (string) ($data['ata_emails'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
+        $validos = StrategyMinutesService::cleanEmails($brutos);
+        $invalidos = collect($brutos)->map(fn ($e) => mb_strtolower(trim($e)))
+            ->reject(fn ($e) => in_array($e, $validos, true))->values();
+
+        $tenant->update([
+            'strategy_ata_emails'      => $validos ?: null,
+            'strategy_monthly_enabled' => (bool) ($data['monthly_enabled'] ?? false),
+            'strategy_monthly_agenda'  => trim((string) ($data['monthly_agenda'] ?? '')) ?: null,
+        ]);
+
+        $msg = 'Configurações da Sala salvas.';
+        if ($invalidos->isNotEmpty()) {
+            $msg .= ' Ignoramos: ' . $invalidos->take(5)->implode(', ') . ' (e-mail inválido ou acima do limite de ' . StrategyMinutesService::MAX_RECIPIENTS . ').';
+        }
+
+        return redirect()->to(route('strategy-room.index') . '#sr-config')->with('success', $msg);
     }
 
     /**

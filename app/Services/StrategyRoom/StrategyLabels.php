@@ -72,6 +72,23 @@ final class StrategyLabels
         'prospect' => 'contato em prospecção',
     ];
 
+    /**
+     * Rótulo de uma reação do debate com o artigo certo:
+     * "Concorda com a Maria", "Discorda do Time Vibra", "Complementa a Sofia".
+     */
+    public static function reactionLabel(string $posicao, string $alvo): string
+    {
+        $masc = $alvo === 'mobilizacao';
+        $nome = self::persona($alvo);
+
+        return match ($posicao) {
+            'concorda'    => 'Concorda com ' . ($masc ? 'o ' : 'a ') . $nome,
+            'discorda'    => 'Discorda ' . ($masc ? 'do ' : 'da ') . $nome,
+            'complementa' => 'Complementa ' . ($masc ? 'o ' : 'a ') . $nome,
+            default       => 'Comenta',
+        };
+    }
+
     public static function persona(string $agent): string
     {
         return self::PERSONAS[$agent] ?? ucfirst(str_replace('_', ' ', $agent));

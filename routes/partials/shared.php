@@ -178,6 +178,9 @@ Route::middleware(['auth', 'subscription'])->group(function () {
     Route::get('/strategy-room/{session}',          [App\Http\Controllers\StrategyRoomController::class, 'show'])->name('strategy-room.show');
     Route::get('/strategy-room/{session}/status',   [App\Http\Controllers\StrategyRoomController::class, 'status'])->name('strategy-room.status');
     Route::post('/strategy-room/{session}/create-task', [App\Http\Controllers\StrategyRoomController::class, 'createTask'])->name('strategy-room.create-task')->middleware('throttle:30,1');
+    Route::post('/strategy-room/settings', [App\Http\Controllers\StrategyRoomController::class, 'saveSettings'])->name('strategy-room.settings')->middleware('throttle:20,1');
+    Route::get('/strategy-room/{session}/ata.pdf', [App\Http\Controllers\StrategyRoomController::class, 'minutesPdf'])->name('strategy-room.minutes-pdf')->middleware('throttle:20,1');
+    Route::post('/strategy-room/{session}/ata', [App\Http\Controllers\StrategyRoomController::class, 'sendMinutes'])->name('strategy-room.send-minutes')->middleware('throttle:6,60');
     Route::post('/strategy-room/{session}/synthesize', [App\Http\Controllers\StrategyRoomController::class, 'resynthesize'])->name('strategy-room.resynthesize')->middleware('throttle:6,60');
     Route::post('/strategy-room/{session}/ask',     [App\Http\Controllers\StrategyRoomController::class, 'ask'])->name('strategy-room.ask')->middleware('throttle:20,60');
     Route::post('/strategy-room/{session}/actions/{index}', [App\Http\Controllers\StrategyRoomController::class, 'decideAction'])->name('strategy-room.decide-action')->whereNumber('index')->middleware('throttle:30,1');
