@@ -24,7 +24,7 @@
 </style>
 </head>
 <body>
-    <div class="footer">Ata gerada pela Sala de Estratégia do Vivensi · {{ $orgName }} · Apoio à decisão — não substitui aconselhamento profissional.</div>
+    <div class="footer">Ata gerada pela Sala de Estratégia do Vivensi, com a inteligência da BruceIA · {{ $orgName }} · Apoio à decisão — não substitui aconselhamento profissional.</div>
 
     <table style="width: 100%; margin-bottom: 14px;">
         <tr>
@@ -49,9 +49,18 @@
 
     @if($sintese)
         <h2>Síntese e decisão</h2>
-        <div class="box" style="background: #eef2ff; border-color: #c7d2fe;">
-            <span class="nome">Bruce:</span> {{ $sintese }}
-        </div>
+        <table style="width: 100%; border-collapse: collapse;">
+            <tr>
+                <td style="width: 40px; vertical-align: top; padding-top: 2px;">
+                    <img src="{{ public_path('img/bruce/bruceia-icone-128.png') }}" style="width: 30px; height: 30px;">
+                </td>
+                <td>
+                    <div class="box" style="background: #fff7ed; border-color: #fed7aa;">
+                        <span class="nome">Bruce</span> <span class="area">· BruceIA</span><br>{{ $sintese }}
+                    </div>
+                </td>
+            </tr>
+        </table>
     @endif
 
     @if(count($acoes))

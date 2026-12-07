@@ -1,312 +1,351 @@
 @extends('layouts.app')
 
 @section('content')
+@php
+    // Agentes por chave (a mesa precisa saber quem senta onde).
+    $byName = collect($agents)->keyBy('name');
+    $bruce  = $byName['Bruce'] ?? null;
+    $equipe = collect($agents)->reject(fn ($a) => $a['name'] === 'Bruce')->values();
+    $temas  = ($mode ?? null) === \App\Enums\StrategyRoomMode::Negocio
+        ? ['Como faturar mais nos próximos 3 meses?', 'Quais clientes estamos perdendo?', 'Estou perto do teto do MEI?', 'Onde cortar custos sem perder vendas?']
+        : ['Como fechar o ano no azul?', 'Onde buscar recursos nos próximos 3 meses?', 'Como não perder os doadores que temos?', 'Quais projetos precisam de atenção agora?'];
+    // Posições na mesa (px dentro de uma área de 460 x 420), na ordem da equipe.
+    $lugares = [[70, 150], [390, 150], [110, 305], [350, 305]];
+    $diasSemana = ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.'];
+@endphp
 <style>
     .sr-hero {
-        position: relative;
-        background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%);
-        border-radius: 24px;
-        padding: 40px;
-        color: white;
-        overflow: hidden;
-        margin-bottom: 32px;
+        position: relative; overflow: hidden; color: white; margin-bottom: 22px;
+        border-radius: 28px; padding: 40px 44px;
+        background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #1e1b4b 100%);
         box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
     }
-    .sr-hero::before, .sr-hero::after {
-        content: "";
-        position: absolute;
-        border-radius: 50%;
-        filter: blur(80px);
-        opacity: 0.5;
-        z-index: 1;
+    .sr-hero::before {
+        content: ""; position: absolute; right: -140px; top: -180px; width: 540px; height: 540px; border-radius: 50%;
+        background: radial-gradient(circle, rgba(99,102,241,.35), rgba(99,102,241,0) 70%);
     }
-    .sr-hero::before { top: -80px; right: -60px; width: 320px; height: 320px; background: rgba(99,102,241,0.35); }
-    .sr-hero::after  { bottom: -100px; left: -60px; width: 280px; height: 280px; background: rgba(16,185,129,0.22); }
-    .sr-hero-inner { position: relative; z-index: 2; }
+    .sr-hero > * { position: relative; }
+    .sr-lockup {
+        display: inline-flex; align-items: center; gap: 12px; padding: 9px 14px; border-radius: 14px;
+        background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14);
+    }
+    .sr-lockup span.sr-lockup-txt { color: #c7d2fe; font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    .sr-hero h1 { margin: 16px 0 0; color: #fff; font-size: 2.8rem; line-height: 1.04; font-weight: 800; letter-spacing: -1px; }
+    .sr-hero .sr-lead { margin: 12px 0 0; color: rgba(224,231,255,.84); font-size: 1.05rem; line-height: 1.55; max-width: 560px; }
+    .sr-agenda {
+        width: 100%; border-radius: 16px; border: none; background: rgba(255,255,255,.96); color: #0f172a;
+        padding: 13px 16px; font-size: .98rem; resize: vertical; min-height: 54px;
+    }
+    .sr-tema {
+        background: rgba(255,255,255,.08); color: rgba(255,255,255,.9); border: 1px solid rgba(255,255,255,.2);
+        border-radius: 99px; padding: 7px 13px; font-size: .8rem; font-weight: 600; cursor: pointer;
+    }
+    .sr-tema:hover { background: rgba(255,255,255,.16); }
+    .sr-temas { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 22px; }
+    .sr-btn-go {
+        display: inline-flex; align-items: center; gap: 10px; border: none; cursor: pointer;
+        background: #FF7A1A; color: #1c1917; border-radius: 14px; padding: 15px 24px; font-size: 1rem; font-weight: 800;
+        box-shadow: 0 12px 28px rgba(255,122,26,.3); transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .sr-btn-go:hover { transform: translateY(-2px); box-shadow: 0 18px 36px rgba(255,122,26,.4); }
 
-    .sr-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        background: rgba(255,255,255,0.08);
-        border: 1px solid rgba(255,255,255,0.14);
-        padding: 6px 14px;
-        border-radius: 99px;
-        font-size: 0.72rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 1.5px;
-        color: rgba(255,255,255,0.85);
+    /* Mesa da diretoria */
+    .sr-mesa { position: relative; width: 460px; height: 420px; margin: 0 auto; }
+    .sr-mesa-tampo {
+        position: absolute; left: 70px; top: 135px; width: 320px; height: 190px; border-radius: 50%;
+        background: radial-gradient(ellipse at center, rgba(255,122,26,.16), rgba(129,140,248,.22) 45%, rgba(30,27,75,.2));
+        border: 1.5px solid rgba(165,180,252,.35);
     }
-    .sr-btn-primary {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        background: white;
-        color: #0f172a;
-        padding: 14px 26px;
-        border-radius: 14px;
-        font-weight: 900;
-        font-size: 0.95rem;
-        text-decoration: none;
-        border: none;
-        cursor: pointer;
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-        box-shadow: 0 12px 28px rgba(0,0,0,0.15);
+    .sr-mesa-tampo::after { content: ""; position: absolute; inset: 40px 40px; border-radius: 50%; border: 1px dashed rgba(165,180,252,.35); }
+    .sr-mesa-centro { position: absolute; left: 130px; top: 205px; width: 200px; text-align: center; }
+    .sr-seat {
+        position: absolute; width: 150px; margin-left: -75px; background: none; border: none; padding: 0; color: inherit;
+        display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; cursor: default;
     }
-    .sr-btn-primary:hover { transform: translateY(-2px); box-shadow: 0 18px 40px rgba(0,0,0,0.22); color: #0f172a; }
+    .sr-seat-av {
+        border-radius: 18px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800;
+        box-shadow: 0 0 0 3px rgba(255,255,255,.10); transition: transform .15s ease;
+    }
+    .sr-seat:hover .sr-seat-av, .sr-seat:focus-visible .sr-seat-av { transform: translateY(-3px); }
+    .sr-seat-nome { color: #fff; font-weight: 700; font-size: .95rem; line-height: 1.1; }
+    .sr-seat-papel { color: rgba(199,210,254,.75); font-size: .74rem; line-height: 1.2; margin-top: -3px; }
+    .sr-seat-tip {
+        position: absolute; top: calc(100% + 8px); left: 50%; width: 240px; margin-left: -120px; z-index: 5;
+        background: #fff; color: #334155; border-radius: 14px; padding: 12px 14px; text-align: left;
+        font-size: .8rem; line-height: 1.5; box-shadow: 0 18px 40px rgba(2,6,23,.45);
+        opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .15s ease, transform .15s ease;
+    }
+    .sr-seat-tip strong { display: block; color: #0f172a; font-size: .85rem; margin-bottom: 2px; }
+    .sr-seat:hover .sr-seat-tip, .sr-seat:focus .sr-seat-tip { opacity: 1; visibility: visible; transform: none; }
+    .sr-ia-tag {
+        display: inline-block; vertical-align: 2px; margin-left: 4px; background: rgba(255,122,26,.18); color: #fdba74;
+        border: 1px solid rgba(255,122,26,.45); border-radius: 99px; padding: 1px 7px; font-size: .62rem; font-weight: 800; letter-spacing: .06em;
+    }
+    .sr-fila { display: flex; justify-content: space-between; gap: 6px; margin-top: 22px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.12); }
+    .sr-fila .sr-seat { position: relative; width: auto; margin: 0; flex: 1; }
 
-    .sr-hero-agent {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        background: rgba(255,255,255,0.06);
-        border: 1px solid rgba(255,255,255,0.09);
-        border-radius: 16px;
-        padding: 12px 14px;
-        height: 100%;
-    }
+    /* Cartões */
+    .sr-card { background: #fff; border-radius: 22px; padding: 22px 24px; border: 1px solid #eef2f7; height: 100%; }
+    .sr-kpi-eyebrow { display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .sr-kpi-num { margin-top: 10px; color: #0f172a; font-size: 1.85rem; font-weight: 800; line-height: 1.05; }
+    .sr-kpi-txt { margin-top: 6px; color: #64748b; font-size: .86rem; line-height: 1.45; }
+    .sr-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; color: #4f46e5; font-weight: 700; font-size: .88rem; text-decoration: none; background: none; border: none; padding: 0; cursor: pointer; }
+    .sr-link:hover { color: #3730a3; text-decoration: none; }
 
-    .sr-avatar {
-        width: 64px; height: 64px;
-        border-radius: 20px;
-        display: flex; align-items: center; justify-content: center;
-        color: white; font-weight: 900; font-size: 1.4rem;
-        letter-spacing: -1px;
-        position: relative;
-        flex-shrink: 0;
-        box-shadow: 0 12px 28px rgba(0,0,0,0.18);
-    }
-    .sr-avatar .sr-avatar-badge {
-        position: absolute; right: -6px; bottom: -6px;
-        width: 26px; height: 26px; border-radius: 9px;
-        background: white;
-        display: flex; align-items: center; justify-content: center;
-        font-size: 0.68rem;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.18);
-    }
+    .sr-filtro { background: #f1f5f9; color: #334155; border: none; border-radius: 99px; padding: 6px 12px; font-size: .8rem; font-weight: 600; cursor: pointer; }
+    .sr-filtro.ativo { background: #eef2ff; color: #4338ca; }
+    .sr-row { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid #e2e8f0; color: inherit; text-decoration: none; }
+    .sr-row:first-child { border-top: none; }
+    .sr-row:hover { color: inherit; text-decoration: none; }
+    .sr-row:hover .sr-row-titulo { color: #4338ca; }
+    .sr-row-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+    .sr-row-titulo { color: #0f172a; font-weight: 700; font-size: .95rem; line-height: 1.3; }
+    .sr-row-meta { color: #64748b; font-size: .8rem; margin-top: 3px; }
+    .sr-selo { border-radius: 99px; padding: 4px 11px; font-size: .75rem; font-weight: 700; flex: none; }
+    .sr-selo-decidir { background: #fef3c7; color: #b45309; }
+    .sr-selo-concluida { background: #ecfdf5; color: #047857; }
+    .sr-selo-andamento { background: #eef2ff; color: #4338ca; }
+    .sr-selo-sem_sintese { background: #f1f5f9; color: #475569; }
 
-    .sr-card {
-        background: white;
-        border-radius: 20px;
-        padding: 26px;
-        border: 1px solid #f1f5f9;
-        box-shadow: 0 10px 40px rgba(15,23,42,0.03);
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-        height: 100%;
-    }
-    .sr-card:hover { transform: translateY(-4px); box-shadow: 0 24px 60px rgba(15,23,42,0.08); }
+    .sr-passo { position: relative; display: flex; gap: 14px; padding-bottom: 16px; }
+    .sr-passo:last-child { padding-bottom: 0; }
+    .sr-passo:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 30px; bottom: -2px; width: 2px; background: #e2e8f0; }
+    .sr-passo-n { width: 28px; height: 28px; border-radius: 50%; border: 2px solid; display: flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: 800; flex: none; position: relative; z-index: 1; background: #fff; }
 
-    .sr-step-num {
-        width: 38px; height: 38px;
-        border-radius: 12px;
-        font-weight: 900; font-size: 1rem;
-        display: flex; align-items: center; justify-content: center;
-        flex-shrink: 0;
-    }
+    details.sr-config summary { list-style: none; cursor: pointer; }
+    details.sr-config summary::-webkit-details-marker { display: none; }
+    details.sr-config[open] .sr-config-seta { transform: rotate(180deg); }
 
-    .sr-section-title {
-        margin: 0;
-        color: var(--text-primary, #1e293b);
-        font-weight: 900;
-        font-size: 1.5rem;
-        letter-spacing: -0.5px;
+    @media (max-width: 576px) {
+        .sr-hero { padding: 24px 20px; border-radius: 24px; }
+        .sr-agenda { min-height: 78px; }
+        /* temas numa linha que rola de lado */
+        .sr-temas { flex-wrap: nowrap; overflow-x: auto; margin-right: -20px; padding-right: 20px; scrollbar-width: none; }
+        .sr-temas::-webkit-scrollbar { display: none; }
+        .sr-tema { white-space: nowrap; flex: none; }
+        .sr-hero h1 { font-size: 2.05rem; }
+        .sr-btn-go { width: 100%; justify-content: center; }
     }
-    .sr-section-sub {
-        color: #64748b;
-        font-size: 0.9rem;
-        margin: 4px 0 0 0;
-    }
-
-    .sr-session-card {
-        background: white;
-        border-radius: 16px;
-        padding: 18px 22px;
-        border: 1px solid #f1f5f9;
-        display: flex; align-items: center; gap: 18px;
-        transition: transform 0.15s ease, border-color 0.15s ease;
-        text-decoration: none;
-        color: inherit;
-    }
-    .sr-session-card:hover { transform: translateX(4px); border-color: #cbd5e1; color: inherit; text-decoration: none; }
-
-    .sr-status-chip { padding: 5px 12px; border-radius: 99px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
-    .sr-status-em_andamento { background: #fffbeb; color: #92400e; }
-    .sr-status-concluida    { background: #ecfdf5; color: #065f46; }
 </style>
 
-{{-- ═══ Hero ═══════════════════════════════════════════════ --}}
+{{-- ═══ Topo: pauta + mesa da diretoria ═══════════════════════════════════ --}}
 <div class="sr-hero">
-    <div class="sr-hero-inner">
-        <div class="row g-4 align-items-center">
-            <div class="col-lg-7">
-                <span class="sr-badge">
-                    <i class="fas fa-chess-queen" style="color: #a5b4fc;"></i> Diretoria Executiva Virtual
-                </span>
-                <h1 style="margin: 18px 0 12px 0; font-size: 2.4rem; font-weight: 950; letter-spacing: -1.5px; line-height: 1.1; color: white;">
-                    Sala de Estratégia
-                </h1>
-                <p style="color: rgba(255,255,255,0.72); font-size: 1rem; font-weight: 500; line-height: 1.55; margin: 0 0 26px 0;">
-                    Cinco agentes de IA — <strong style="color: #fff;">Bruce</strong>, <strong style="color: #34d399;">Olga</strong>, <strong style="color: #60a5fa;">Maria</strong>, <strong style="color: #fbbf24;">Time Vibra</strong> e <strong style="color: #f472b6;">Sofia</strong> — cruzam dado real do seu painel, respondem à sua pauta e propõem até três ações. Depois, você conversa com cada um. Cada afirmação vem rastreada.
-                </p>
-                @php
-                    $temas = ($mode ?? 'institucional') === 'negocio'
-                        ? ['Como faturar mais nos próximos 3 meses?', 'Quais clientes estamos perdendo?', 'Estou perto do teto do MEI?', 'Onde cortar custos sem perder vendas?']
-                        : ['Como fechar o ano no azul?', 'Onde buscar recursos nos próximos 3 meses?', 'Como não perder os doadores que temos?', 'Quais projetos precisam de atenção agora?'];
-                @endphp
-                <form action="{{ route('strategy-room.store') }}" method="POST" style="margin: 0;" id="sr-convocar">
-                    @csrf
-                    <label for="sr-agenda" style="display: block; color: rgba(255,255,255,0.85); font-weight: 800; font-size: 0.85rem; margin-bottom: 8px;">
-                        Pauta da reunião <span style="color: rgba(255,255,255,0.5); font-weight: 600;">(opcional)</span>
-                    </label>
-                    <textarea id="sr-agenda" name="agenda" rows="2" maxlength="500"
-                              placeholder="Ex.: Vale a pena entrarmos no edital da Fundação X este mês?"
-                              style="width: 100%; border-radius: 14px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.08); color: white; padding: 12px 14px; font-size: 0.95rem; resize: vertical;">{{ old('agenda') }}</textarea>
-                    @error('agenda')
-                        <div style="color: #fecaca; font-size: 0.82rem; margin-top: 6px;">{{ $message }}</div>
-                    @enderror
-                    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 18px;">
-                        @foreach($temas as $tema)
-                            <button type="button" class="sr-tema" data-tema="{{ $tema }}"
-                                    style="background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.9); border: 1px solid rgba(255,255,255,0.2); border-radius: 99px; padding: 6px 12px; font-size: 0.78rem; font-weight: 700; cursor: pointer;">
-                                {{ $tema }}
-                            </button>
-                        @endforeach
-                    </div>
-                    <button type="submit" class="sr-btn-primary">
-                        <i class="fas fa-play-circle"></i> Convocar reunião estratégica
+    <div class="row g-4 align-items-center">
+        <div class="col-xl-7">
+            <div class="sr-lockup">
+                <img src="{{ asset('img/bruce/bruceia-logo-escuro.png') }}" alt="BruceIA" style="height: 22px; width: auto; display: block;">
+                <span style="width: 1px; height: 18px; background: rgba(255,255,255,.25);"></span>
+                <span class="sr-lockup-txt"><span class="d-none d-sm-inline">Diretoria executiva com IA</span><span class="d-sm-none">Diretoria com IA</span></span>
+            </div>
+            <h1>Sala de Estratégia</h1>
+            <p class="sr-lead">O <strong style="color: #fdba74;">Bruce</strong>, a inteligência da BruceIA, conduz uma diretoria de agentes que lê o seu painel, debate e entrega um plano com prazo. A ata chega por e-mail.</p>
+
+            {{-- Celular / telas menores: a mesa vira uma fileira --}}
+            <div class="sr-fila d-xl-none">
+                @foreach(array_merge([$bruce], $equipe->all()) as $a)
+                    @continue(!$a)
+                    <button type="button" class="sr-seat" aria-label="{{ $a['name'] }}: {{ $a['bio'] }}">
+                        @if(!empty($a['img']))
+                            <img src="{{ $a['img'] }}" alt="" class="sr-seat-av" style="width: 50px; height: 50px; border-radius: 14px; box-shadow: 0 0 0 4px rgba(255,122,26,.22), 0 0 24px rgba(255,122,26,.5);">
+                        @else
+                            <span class="sr-seat-av" style="width: 42px; height: 42px; border-radius: 13px; font-size: 1rem; background: linear-gradient(135deg, {{ $a['from'] }}, {{ $a['to'] }});">{{ $a['initials'] }}</span>
+                        @endif
+                        <span class="sr-seat-nome" style="font-size: .74rem;">{{ $a['name'] }}</span>
+                        <span class="sr-seat-tip"><strong>{{ $a['name'] }} · {{ $a['role'] }}</strong>{{ $a['bio'] }}</span>
                     </button>
-                    <div style="color: rgba(255,255,255,0.55); font-size: 0.78rem; margin-top: 10px;">Sem pauta, a diretoria faz um diagnóstico geral do momento.</div>
-                </form>
-                <script>
-                    document.querySelectorAll('.sr-tema').forEach(function (b) {
-                        b.addEventListener('click', function () {
-                            var t = document.getElementById('sr-agenda');
-                            t.value = b.dataset.tema;
-                            t.focus();
-                        });
-                    });
-                </script>
+                @endforeach
             </div>
 
-            {{-- Preview da diretoria — grade 2x2 --}}
-            <div class="col-lg-5">
-                <div class="row g-3">
-                    @foreach($agents as $a)
-                        {{-- 5 agentes: o ultimo (Bruce, impar) ocupa a linha inteira embaixo do 2x2 --}}
-                        <div class="{{ $loop->last && $loop->iteration % 2 === 1 ? 'col-12' : 'col-sm-6' }}">
-                            <div class="sr-hero-agent">
-                                <div class="sr-avatar" style="width: 44px; height: 44px; font-size: 1rem; border-radius: 13px; background: linear-gradient(135deg, {{ $a['from'] }}, {{ $a['to'] }});">
-                                    {{ $a['initials'] }}
-                                    <span class="sr-avatar-badge" style="width: 19px; height: 19px; border-radius: 6px; color: {{ $a['color'] }}; font-size: 0.55rem;">
-                                        <i class="fas {{ $a['icon'] }}"></i>
-                                    </span>
-                                </div>
-                                <div style="min-width: 0;">
-                                    <div style="font-weight: 900; color: white; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $a['name'] }}</div>
-                                    <div style="font-size: 0.7rem; color: rgba(255,255,255,0.55); font-weight: 600; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $a['sub_role'] }}</div>
-                                </div>
-                            </div>
-                        </div>
+            <form action="{{ route('strategy-room.store') }}" method="POST" style="margin: 22px 0 0;" id="sr-convocar">
+                @csrf
+                <label for="sr-agenda" style="display: block; color: #fff; font-size: .9rem; font-weight: 700; margin-bottom: 8px;">Qual é a pauta de hoje?</label>
+                <textarea id="sr-agenda" name="agenda" rows="1" maxlength="500" class="sr-agenda"
+                          placeholder="Ex.: Vale a pena entrarmos no edital da Fundação X este mês?">{{ old('agenda') }}</textarea>
+                @error('agenda')
+                    <div style="color: #fecaca; font-size: .82rem; margin-top: 6px;">{{ $message }}</div>
+                @enderror
+                <div class="sr-temas">
+                    @foreach($temas as $tema)
+                        <button type="button" class="sr-tema" data-tema="{{ $tema }}">{{ $tema }}</button>
                     @endforeach
                 </div>
+                <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+                    <button type="submit" class="sr-btn-go"><i class="fas fa-play"></i> Convocar reunião</button>
+                    <span style="color: rgba(199,210,254,.78); font-size: .82rem; line-height: 1.4;">1 a 2 minutos · sem pauta,<br>vira um diagnóstico geral</span>
+                </div>
+            </form>
+        </div>
+
+        {{-- Computador: a mesa --}}
+        <div class="col-xl-5 d-none d-xl-block">
+            <div class="sr-mesa">
+                <div class="sr-mesa-tampo"></div>
+                <div class="sr-mesa-centro">
+                    <div style="color: rgba(199,210,254,.7); font-size: .68rem; font-weight: 700; letter-spacing: .14em;">NA MESA HOJE</div>
+                    <div style="color: #fff; font-size: .95rem; font-weight: 600; margin-top: 4px;">Sua pauta</div>
+                </div>
+                @if($bruce)
+                    <button type="button" class="sr-seat" style="left: 230px; top: 12px;" aria-label="Bruce: {{ $bruce['bio'] }}">
+                        <img src="{{ $bruce['img'] }}" alt="" class="sr-seat-av" style="width: 78px; height: 78px; border-radius: 20px; box-shadow: 0 0 0 4px rgba(255,122,26,.22), 0 0 34px rgba(255,122,26,.55);">
+                        <span class="sr-seat-nome" style="font-size: 1.05rem;">Bruce<span class="sr-ia-tag">IA</span></span>
+                        <span class="sr-seat-papel">CEO · conduz a reunião</span>
+                        <span class="sr-seat-tip"><strong>Bruce · {{ $bruce['role'] }}</strong>{{ $bruce['bio'] }}</span>
+                    </button>
+                @endif
+                @foreach($equipe as $i => $a)
+                    @php [$x, $y] = $lugares[$i] ?? [230, 305]; @endphp
+                    <button type="button" class="sr-seat" style="left: {{ $x }}px; top: {{ $y }}px;" aria-label="{{ $a['name'] }}: {{ $a['bio'] }}">
+                        <span class="sr-seat-av" style="width: 58px; height: 58px; font-size: 1.35rem; background: linear-gradient(135deg, {{ $a['from'] }}, {{ $a['to'] }});">{{ $a['initials'] }}</span>
+                        <span class="sr-seat-nome">{{ $a['name'] }}</span>
+                        <span class="sr-seat-papel">{{ $a['role'] }}</span>
+                        <span class="sr-seat-tip"><strong>{{ $a['name'] }} · {{ $a['sub_role'] }}</strong>{{ $a['bio'] }}</span>
+                    </button>
+                @endforeach
             </div>
+            <div style="text-align: center; color: rgba(199,210,254,.7); font-size: .78rem; margin-top: -2px;">Passe o mouse em alguém para ver o que consulta</div>
         </div>
     </div>
 </div>
 
-{{-- ═══ Conheça a diretoria ═══════════════════════════════════════════════ --}}
-<div class="mb-3">
-    <h2 class="sr-section-title">Conheça a diretoria</h2>
-    <p class="sr-section-sub">Cada um consulta uma fatia diferente do painel — sem sobreposição.</p>
-</div>
-
-{{-- 5 cards: 4 analistas + Bruce; justify-content-center centraliza o que quebrar de linha --}}
-<div class="row g-4 mb-5 justify-content-center">
-    @foreach($agents as $a)
-        <div class="col-sm-6 col-xl-3">
-            <div class="sr-card" style="border-top: 4px solid {{ $a['color'] }};">
-                <div class="sr-avatar" style="background: linear-gradient(135deg, {{ $a['from'] }}, {{ $a['to'] }}); margin-bottom: 18px;">
-                    {{ $a['initials'] }}
-                    <span class="sr-avatar-badge" style="color: {{ $a['color'] }};"><i class="fas {{ $a['icon'] }}"></i></span>
-                </div>
-                <h3 style="margin: 0 0 4px 0; color: #1e293b; font-weight: 900; font-size: 1.2rem; letter-spacing: -0.5px;">{{ $a['name'] }}</h3>
-                <div style="color: {{ $a['color'] }}; font-weight: 800; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 12px;">
-                    {{ $a['role'] }} · {{ $a['sub_role'] }}
-                </div>
-                <p style="color: #64748b; font-size: 0.86rem; line-height: 1.55; margin: 0;">{{ $a['bio'] }}</p>
+{{-- ═══ Situação: decisões, ata, reunião mensal ═══════════════════════════ --}}
+<div class="row g-3" style="margin-bottom: 22px;">
+    <div class="col-lg-4">
+        @if($pendentesTotal > 0 && $pendenteRow)
+            <div class="sr-card" style="border: 1.5px solid #fde68a; background: #fffbeb;">
+                <div class="sr-kpi-eyebrow" style="color: #b45309;"><i class="fas fa-flag"></i> Aguardando sua decisão</div>
+                <div class="sr-kpi-num">{{ $pendentesTotal }} {{ $pendentesTotal === 1 ? 'ação' : 'ações' }}</div>
+                <div class="sr-kpi-txt">{{ $pendenteRow['session']->created_at->isToday() ? 'Reunião de hoje' : 'Reunião de ' . $pendenteRow['session']->created_at->format('d/m') }} · {{ \Illuminate\Support\Str::limit($pendenteRow['titulo'], 70) }}</div>
+                <a href="{{ route('strategy-room.show', $pendenteRow['session']->id) }}#sr-decisao" class="sr-link">Decidir agora <i class="fas fa-arrow-right"></i></a>
             </div>
+        @else
+            <div class="sr-card">
+                <div class="sr-kpi-eyebrow" style="color: #047857;"><i class="fas fa-check-circle"></i> Decisões em dia</div>
+                <div class="sr-kpi-num">Nada pendente</div>
+                <div class="sr-kpi-txt">Todas as ações propostas já foram aprovadas ou descartadas.</div>
+            </div>
+        @endif
+    </div>
+    <div class="col-lg-4">
+        <div class="sr-card">
+            <div class="sr-kpi-eyebrow" style="color: #047857;"><i class="far fa-envelope"></i> Última ata</div>
+            @if($ultimaAta)
+                <div class="sr-kpi-num">{{ $ultimaAta->ata_sent_at->diffForHumans() }}</div>
+                <div class="sr-kpi-txt">Enviada para {{ $ataPara ? \Illuminate\Support\Str::limit(implode(', ', $ataPara), 80) : 'a administração' }}</div>
+                <a href="{{ route('strategy-room.show', $ultimaAta->id) }}" class="sr-link">Abrir reunião <i class="fas fa-arrow-right"></i></a>
+            @else
+                <div class="sr-kpi-num">Nenhuma ainda</div>
+                <div class="sr-kpi-txt">A ata chega por e-mail, com PDF, quando o Bruce termina uma reunião.</div>
+            @endif
         </div>
-    @endforeach
-</div>
-
-{{-- ═══ Como funciona ═══════════════════════════════════════════════ --}}
-<div class="mb-3">
-    <h2 class="sr-section-title">Como funciona uma reunião</h2>
-    <p class="sr-section-sub">Leva cerca de 1 a 2 minutos. Cada agente responde só do que consulta no seu painel.</p>
-</div>
-
-<div class="sr-card mb-5" style="padding: 32px;">
-    <div class="row g-4">
-        <div class="col-sm-6 col-xl">
-            <div style="display: flex; gap: 14px;">
-                <div class="sr-step-num" style="background: #ecfdf5; color: #065f46;">1</div>
-                <div>
-                    <strong style="color: #1e293b; display: block; margin-bottom: 6px; font-size: 0.92rem;">Olga fala primeiro</strong>
-                    <span style="color: #64748b; font-size: 0.84rem; line-height: 1.5;">Consulta saldo, receita, despesa, score dos projetos ativos.</span>
-                </div>
-            </div>
-        </div>
-        <div class="col-sm-6 col-xl">
-            <div style="display: flex; gap: 14px;">
-                <div class="sr-step-num" style="background: #eff6ff; color: #1d4ed8;">2</div>
-                <div>
-                    <strong style="color: #1e293b; display: block; margin-bottom: 6px; font-size: 0.92rem;">Maria cruza dado</strong>
-                    <span style="color: #64748b; font-size: 0.84rem; line-height: 1.5;">Puxa editais cadastrados e vincula com projetos do pipeline.</span>
-                </div>
-            </div>
-        </div>
-        <div class="col-sm-6 col-xl">
-            <div style="display: flex; gap: 14px;">
-                <div class="sr-step-num" style="background: #fffbeb; color: #92400e;">3</div>
-                <div>
-                    <strong style="color: #1e293b; display: block; margin-bottom: 6px; font-size: 0.92rem;">Time Vibra mede canal</strong>
-                    <span style="color: #64748b; font-size: 0.84rem; line-height: 1.5;">WhatsApp, e-mail, opt-in da base. Sempre agregado, nunca PII.</span>
-                </div>
-            </div>
-        </div>
-        <div class="col-sm-6 col-xl">
-            <div style="display: flex; gap: 14px;">
-                <div class="sr-step-num" style="background: #fdf2f8; color: #be185d;">4</div>
-                <div>
-                    <strong style="color: #1e293b; display: block; margin-bottom: 6px; font-size: 0.92rem;">Sofia checa a entrega</strong>
-                    <span style="color: #64748b; font-size: 0.84rem; line-height: 1.5;">Frequência, risco de evasão e tarefas dos projetos. Só contagens.</span>
-                </div>
-            </div>
-        </div>
-        <div class="col-sm-6 col-xl">
-            <div style="display: flex; gap: 14px;">
-                <div class="sr-step-num" style="background: #eef2ff; color: #4338ca;">5</div>
-                <div>
-                    <strong style="color: #1e293b; display: block; margin-bottom: 6px; font-size: 0.92rem;">Bruce fecha</strong>
-                    <span style="color: #64748b; font-size: 0.84rem; line-height: 1.5;">Depois de um debate rápido entre as quatro, lembra a reunião anterior, responde à pauta e propõe até três ações com prazo.</span>
-                </div>
-            </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="sr-card">
+            <div class="sr-kpi-eyebrow" style="color: #4338ca;"><i class="far fa-calendar"></i> Próxima reunião mensal</div>
+            @if($proximaMensal)
+                <div class="sr-kpi-num">{{ $diasSemana[$proximaMensal->dayOfWeek] }} {{ $proximaMensal->format('d/m') }}</div>
+                <div class="sr-kpi-txt">{{ $tenantModel->strategy_monthly_agenda ? 'Pauta fixa: ' . \Illuminate\Support\Str::limit($tenantModel->strategy_monthly_agenda, 80) : 'Diagnóstico geral do mês, de manhã.' }}</div>
+            @else
+                <div class="sr-kpi-num">Desligada</div>
+                <div class="sr-kpi-txt">Ligue para a diretoria se reunir sozinha na 1ª segunda-feira de cada mês.</div>
+            @endif
+            <a href="#sr-config" class="sr-link" data-abrir-config><i class="fas fa-cog"></i> Configurar atas e agenda</a>
         </div>
     </div>
 </div>
 
-{{-- ═══ Atas e reunião mensal ═══════════════════════════════════════════════ --}}
-<div class="mb-3" id="sr-config">
-    <h2 class="sr-section-title">Atas e reunião mensal</h2>
-    <p class="sr-section-sub">A ata de cada reunião chega por e-mail, com o PDF anexo, assim que o Bruce termina.</p>
-</div>
-<div class="sr-card" style="padding: 26px 28px; height: auto; margin-bottom: 36px;">
-    @if($canConfig)
+{{-- ═══ Reuniões + como funciona + configurações ═══════════════════════════ --}}
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="sr-card">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px;">
+                <h2 style="margin: 0; color: #0f172a; font-size: 1.25rem; font-weight: 800;">Reuniões</h2>
+                @if($rows->isNotEmpty())
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;" role="group" aria-label="Filtrar reuniões">
+                        <button type="button" class="sr-filtro ativo" data-filtro="todas">Todas</button>
+                        <button type="button" class="sr-filtro" data-filtro="pendentes">Com ações pendentes</button>
+                        <button type="button" class="sr-filtro" data-filtro="automaticas">Automáticas</button>
+                    </div>
+                @endif
+            </div>
+
+            @if($rows->isEmpty())
+                <div style="text-align: center; padding: 36px 10px 20px;">
+                    <img src="{{ asset('img/bruce/bruceia-icone-128.png') }}" alt="" style="width: 56px; height: 56px; border-radius: 16px; margin-bottom: 14px;">
+                    <div style="color: #0f172a; font-weight: 800; font-size: 1.1rem;">Nenhuma reunião ainda</div>
+                    <div style="color: #64748b; font-size: .9rem; margin-top: 6px;">Escreva uma pauta acima e convoque a primeira. Em 1 a 2 minutos a diretoria debate e propõe até três ações.</div>
+                </div>
+            @else
+                <div id="sr-lista">
+                    @foreach($rows as $i => $r)
+                        @php
+                            $s = $r['session'];
+                            $cor = ['decidir' => '#f59e0b', 'andamento' => '#6366f1', 'sem_sintese' => '#94a3b8'][$r['badge']] ?? '#10b981';
+                            $selo = ['decidir' => 'Decidir', 'andamento' => 'Em reunião', 'sem_sintese' => 'Sem síntese'][$r['badge']] ?? 'Concluída';
+                            $resumo = $r['acoes'] === 0 ? 'sem ações' : $r['acoes'] . ($r['acoes'] === 1 ? ' ação' : ' ações')
+                                . ($r['pendentes'] ? ' · ' . $r['pendentes'] . ' aguardando' : '')
+                                . ($r['aprovadas'] ? ' · ' . $r['aprovadas'] . ($r['aprovadas'] === 1 ? ' aprovada' : ' aprovadas') : '')
+                                . ($r['descartadas'] ? ' · ' . $r['descartadas'] . ($r['descartadas'] === 1 ? ' descartada' : ' descartadas') : '');
+                        @endphp
+                        <a href="{{ route('strategy-room.show', $s->id) }}{{ $r['pendentes'] ? '#sr-decisao' : '' }}"
+                           class="sr-row {{ $i >= 8 ? 'sr-mais' : '' }}"
+                           data-pendentes="{{ $r['pendentes'] ? 1 : 0 }}" data-automatica="{{ $r['automatica'] ? 1 : 0 }}"
+                           @if($i >= 8) hidden @endif>
+                            <span class="sr-row-dot" style="background: {{ $cor }};"></span>
+                            <span style="flex: 1; min-width: 0;">
+                                <span class="sr-row-titulo" style="display: block;">{{ \Illuminate\Support\Str::limit($r['titulo'], 90) }}</span>
+                                <span class="sr-row-meta" style="display: block;">{{ $s->created_at->format('d/m · H:i') }} · {{ $r['origem'] }} · {{ $resumo }}</span>
+                            </span>
+                            <span class="sr-selo sr-selo-{{ $r['badge'] }}">{{ $selo }}</span>
+                        </a>
+                    @endforeach
+                </div>
+                <div id="sr-vazio-filtro" hidden style="color: #64748b; font-size: .9rem; padding: 18px 0 6px;">Nenhuma reunião neste filtro.</div>
+                @if($rows->count() > 8)
+                    <button type="button" class="sr-link" id="sr-ver-todas">Ver todas as reuniões ({{ $rows->count() }}) <i class="fas fa-arrow-down"></i></button>
+                @endif
+            @endif
+        </div>
+    </div>
+
+    <div class="col-lg-4" style="display: flex; flex-direction: column; gap: 16px;">
+        <div class="sr-card" style="height: auto;">
+            <h2 style="margin: 0 0 16px; color: #0f172a; font-size: 1.1rem; font-weight: 800;">Como funciona</h2>
+            @php
+                $passos = [
+                    ['#10b981', 'A equipe fala', 'Olga, Maria, Time Vibra e Sofia consultam os dados de cada área.'],
+                    ['#ec4899', 'Debate', 'Cada uma reage a uma colega: concorda, discorda ou complementa.'],
+                    ['#FF7A1A', 'Bruce decide', 'A BruceIA propõe até 3 ações com prazo. Você aprova, ajusta ou descarta.'],
+                    ['#3b82f6', 'Ata por e-mail', 'O PDF da reunião chega para a diretoria.'],
+                ];
+            @endphp
+            @foreach($passos as $n => [$cor, $titulo, $texto])
+                <div class="sr-passo">
+                    <span class="sr-passo-n" style="border-color: {{ $cor }}; color: {{ $cor }};">{{ $n + 1 }}</span>
+                    <div>
+                        <div style="color: #0f172a; font-weight: 700; font-size: .92rem;">{{ $titulo }}</div>
+                        <div style="color: #64748b; font-size: .83rem; line-height: 1.45; margin-top: 2px;">{{ $texto }}</div>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+
+        <details class="sr-card sr-config" id="sr-config" style="height: auto;" @if($errors->has('ata_emails') || $errors->has('monthly_agenda')) open @endif>
+            <summary style="display: flex; align-items: center; gap: 12px;">
+                <span style="width: 38px; height: 38px; border-radius: 12px; background: #eef2ff; color: #4f46e5; display: flex; align-items: center; justify-content: center; flex: none;"><i class="fas fa-file-signature"></i></span>
+                <span style="flex: 1; min-width: 0;">
+                    <span style="display: block; color: #0f172a; font-weight: 800; font-size: 1rem;">Atas e reunião mensal</span>
+                    <span style="display: block; color: #64748b; font-size: .8rem; line-height: 1.4; margin-top: 2px;">
+                        Atas para {{ $ataPara ? \Illuminate\Support\Str::limit(implode(', ', $ataPara), 60) : 'ninguém ainda' }} · mensal {{ ($tenantModel->strategy_monthly_enabled ?? false) ? 'ligada' : 'desligada' }}
+                    </span>
+                </span>
+                <i class="fas fa-chevron-down sr-config-seta" style="color: #94a3b8; transition: transform .15s ease;"></i>
+            </summary>
+            <div style="margin-top: 18px; padding-top: 18px; border-top: 1px solid #e2e8f0;">
+                @if($canConfig)
         <form action="{{ route('strategy-room.settings') }}" method="POST" style="margin: 0;">
             @csrf
             <div class="row g-4">
-                <div class="col-lg-6">
+                <div class="col-12">
                     <label for="sr-ata-emails" style="display: block; color: #1e293b; font-weight: 800; font-size: 0.92rem; margin-bottom: 4px;">Quem recebe as atas</label>
                     <div style="color: #64748b; font-size: 0.82rem; margin-bottom: 8px;">Um e-mail por linha (até {{ \App\Services\StrategyRoom\StrategyMinutesService::MAX_RECIPIENTS }}). Ex.: presidente, tesoureiro, coordenação.</div>
                     <textarea id="sr-ata-emails" name="ata_emails" rows="4" maxlength="2000"
@@ -316,7 +355,7 @@
                         <div style="color: #64748b; font-size: 0.8rem; margin-top: 6px;">Sem lista, a ata vai para <strong>{{ implode(', ', $ataPara) }}</strong>.</div>
                     @endif
                 </div>
-                <div class="col-lg-6">
+                <div class="col-12">
                     <label style="display: flex; align-items: flex-start; gap: 12px; cursor: pointer;">
                         <input type="hidden" name="monthly_enabled" value="0">
                         <input type="checkbox" name="monthly_enabled" value="1" {{ old('monthly_enabled', $tenantModel->strategy_monthly_enabled ?? false) ? 'checked' : '' }}
@@ -339,62 +378,57 @@
                 </button>
             </div>
         </form>
-    @else
-        <div style="color: #64748b; font-size: 0.9rem;">
-            As atas vão para {{ $ataPara ? implode(', ', $ataPara) : 'os e-mails definidos pela administração' }}. Só a administração da organização muda essas configurações.
-        </div>
-    @endif
+                @else
+                    <div style="color: #64748b; font-size: .88rem;">Só a administração da organização muda essas configurações.</div>
+                @endif
+            </div>
+        </details>
+    </div>
 </div>
 
-{{-- ═══ Reuniões anteriores ═══════════════════════════════════════════════ --}}
-<div class="mb-3">
-    <h2 class="sr-section-title">Reuniões anteriores</h2>
-    <p class="sr-section-sub">Últimas {{ $sessions->count() }} sessões desta organização.</p>
-</div>
+<script>
+(function () {
+    // Temas prontos preenchem a pauta
+    document.querySelectorAll('.sr-tema').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var t = document.getElementById('sr-agenda');
+            t.value = b.dataset.tema;
+            t.focus();
+        });
+    });
 
-@if($sessions->isEmpty())
-    <div class="sr-card" style="padding: 56px 40px; text-align: center; border-style: dashed; border-color: #e2e8f0; background: #f8fafc; height: auto;">
-        <div style="width: 84px; height: 84px; background: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 22px; color: #94a3b8; font-size: 1.8rem; box-shadow: 0 6px 20px rgba(15,23,42,0.06);">
-            <i class="fas fa-comments"></i>
-        </div>
-        <h3 style="color: #1e293b; font-weight: 900; font-size: 1.3rem; margin-bottom: 10px;">Nenhuma reunião ainda</h3>
-        <p style="color: #64748b; max-width: 480px; margin: 0 auto; font-size: 0.92rem;">
-            Clique em <strong>Convocar reunião</strong> acima. Em 1 a 2 minutos a diretoria debate e propõe até três ações.
-        </p>
-    </div>
-@else
-    <div style="display: flex; flex-direction: column; gap: 12px;">
-        @foreach($sessions as $s)
-            @php
-                $triggerLabel = match($s->trigger_type){
-                    'manual_ui'      => ['icon' => 'fa-mouse-pointer', 'label' => 'Painel'],
-                    'manual_debate'  => ['icon' => 'fa-terminal',      'label' => 'CLI (debate)'],
-                    'manual_test'    => ['icon' => 'fa-flask',         'label' => 'CLI (teste)'],
-                    'auto_health_drop' => ['icon' => 'fa-heart-pulse', 'label' => 'Automático · queda de score'],
-                    'auto_donor_decline' => ['icon' => 'fa-hand-holding-heart', 'label' => 'Automático · doadores em declínio'],
-                    default          => ['icon' => 'fa-bolt',          'label' => $s->trigger_type],
-                };
-            @endphp
-            <a href="{{ route('strategy-room.show', $s->id) }}" class="sr-session-card">
-                <div style="width: 50px; height: 50px; background: #f1f5f9; color: #475569; border-radius: 13px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 0.9rem; flex-shrink: 0;">
-                    #{{ $s->id }}
-                </div>
-                <div style="flex: 1; min-width: 0;">
-                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px; flex-wrap: wrap;">
-                        <span style="font-weight: 900; color: #1e293b; font-size: 0.98rem;">{{ $s->agenda ? \Illuminate\Support\Str::limit($s->agenda, 80) : 'Reunião #' . $s->id . ' · diagnóstico geral' }}</span>
-                        <span class="sr-status-chip sr-status-{{ $s->status }}">{{ $s->status === 'em_andamento' ? 'em andamento' : 'concluída' }}</span>
-                    </div>
-                    <div style="color: #64748b; font-size: 0.8rem;">
-                        <i class="fas {{ $triggerLabel['icon'] }}" style="margin-right: 4px;"></i> {{ $triggerLabel['label'] }}
-                        · <i class="fas fa-comment-dots" style="margin-right: 4px;"></i> {{ $s->messages_count }} {{ $s->messages_count === 1 ? 'fala' : 'falas' }}
-                        · <i class="fas fa-clock" style="margin-right: 4px;"></i> {{ $s->created_at->diffForHumans() }}
-                    </div>
-                </div>
-                <div style="color: #94a3b8; font-size: 1.05rem; flex-shrink: 0;">
-                    <i class="fas fa-arrow-right"></i>
-                </div>
-            </a>
-        @endforeach
-    </div>
-@endif
+    // Filtros da lista de reuniões
+    var lista = document.getElementById('sr-lista');
+    var verTodas = document.getElementById('sr-ver-todas');
+    var mostrarTodas = false;
+    function aplicar(filtro) {
+        if (!lista) return;
+        var visiveis = 0;
+        lista.querySelectorAll('.sr-row').forEach(function (r, i) {
+            var ok = filtro === 'todas' || (filtro === 'pendentes' && r.dataset.pendentes === '1') || (filtro === 'automaticas' && r.dataset.automatica === '1');
+            var cabe = mostrarTodas || filtro !== 'todas' || !r.classList.contains('sr-mais');
+            r.hidden = !(ok && cabe);
+            if (!r.hidden) visiveis++;
+        });
+        document.getElementById('sr-vazio-filtro').hidden = visiveis > 0;
+        if (verTodas) verTodas.hidden = mostrarTodas || filtro !== 'todas';
+    }
+    document.querySelectorAll('.sr-filtro').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.querySelectorAll('.sr-filtro').forEach(function (x) { x.classList.remove('ativo'); });
+            b.classList.add('ativo');
+            aplicar(b.dataset.filtro);
+        });
+    });
+    if (verTodas) verTodas.addEventListener('click', function () { mostrarTodas = true; aplicar('todas'); });
+
+    // "Configurar" abre o painel de atas
+    var cfg = document.getElementById('sr-config');
+    function abrirCfg() { if (cfg) { cfg.open = true; cfg.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+    document.querySelectorAll('[data-abrir-config]').forEach(function (a) {
+        a.addEventListener('click', function (e) { e.preventDefault(); abrirCfg(); });
+    });
+    if (location.hash === '#sr-config') abrirCfg();
+})();
+</script>
 @endsection
