@@ -28,6 +28,16 @@ return [
     | Depois: php artisan config:clear (necessário APENAS quando alterar o
     | .env — o cache do config normalmente já está limpo em prod).
     */
+    /*
+    |--------------------------------------------------------------------------
+    | Rodada de debate
+    |--------------------------------------------------------------------------
+    | Depois das 4 falas, cada agente reage a uma colega (concorda, discorda
+    | ou complementa) em 1-2 frases, antes do Bruce sintetizar. Custa 4
+    | chamadas curtas (sem ferramentas) e cerca de 15-25 s a mais.
+    */
+    'debate_round' => (bool) env('STRATEGY_DEBATE_ROUND', true),
+
     'models' => [
         'financeiro'   => env('STRATEGY_MODEL_FINANCEIRO',   'deepseek-v4-flash'),
         'inteligencia' => env('STRATEGY_MODEL_INTELIGENCIA', 'deepseek-v4-flash'),

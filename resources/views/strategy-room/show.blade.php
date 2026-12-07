@@ -184,6 +184,8 @@
         50%      { opacity: 1; }
     }
 
+    @media (max-width: 576px) { .sr-reaction { margin-left: 0 !important; } }
+
     .sr-ask-chip {
         display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
         border: 1px solid #e2e8f0; border-radius: 99px; padding: 6px 12px 6px 8px;
@@ -258,7 +260,16 @@
 
 {{-- Timeline das falas --}}
 <div id="sr-messages" style="display: flex; flex-direction: column; gap: 20px; margin-bottom: 32px;">
+    @php $debateLabelShown = false; @endphp
     @foreach($debateMessages as $m)
+        @if(!$debateLabelShown && \App\Services\StrategyRoom\DebateReactionService::isReaction($m))
+            @php $debateLabelShown = true; @endphp
+            <div style="display: flex; align-items: center; gap: 12px; margin: 4px 0;">
+                <span style="flex: 1; height: 1px; background: rgba(148,163,184,0.35);"></span>
+                <span style="color: #94a3b8; font-size: 0.75rem; font-weight: 900; text-transform: uppercase; letter-spacing: 1px;"><i class="fas fa-comments me-1"></i> Debate</span>
+                <span style="flex: 1; height: 1px; background: rgba(148,163,184,0.35);"></span>
+            </div>
+        @endif
         @include('strategy-room.partials.message')
     @endforeach
 

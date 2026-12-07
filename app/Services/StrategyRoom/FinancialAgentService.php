@@ -310,7 +310,10 @@ class FinancialAgentService
     {
         $factsBlock = '';
         foreach ($factCatalog as $key => $f) {
-            $factsBlock .= "- `{$key}` — {$f['label']}: {$f['valor']} {$f['unit']}\n";
+            // Real vai com o simbolo ANTES do numero ("R$ 5,00"); o modelo copia
+            // o formato que ve aqui.
+            $valor = $f['unit'] === 'R$' ? "R\$ {$f['valor']}" : trim("{$f['valor']} {$f['unit']}");
+            $factsBlock .= "- `{$key}` — {$f['label']}: {$valor}\n";
         }
 
         $contexto = $mode === StrategyRoomMode::Negocio
