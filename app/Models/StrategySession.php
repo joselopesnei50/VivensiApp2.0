@@ -30,6 +30,7 @@ class StrategySession extends Model
     protected $fillable = [
         'tenant_id',
         'trigger_type',
+        'agenda',
         'status',
         'proposed_action',
         'kanban_card_id',
@@ -41,9 +42,13 @@ class StrategySession extends Model
 
     public function isStale(): bool
     {
+        // updated_at: a sessao volta a "em_andamento" quando o gestor faz uma
+        // pergunta depois da reuniao — o prazo conta a partir dali.
+        $since = $this->updated_at ?? $this->created_at;
+
         return $this->status === 'em_andamento'
-            && $this->created_at !== null
-            && $this->created_at->lt(now()->subMinutes(self::STALE_MINUTES));
+            && $since !== null
+            && $since->lt(now()->subMinutes(self::STALE_MINUTES));
     }
 
     /** Marca como concluida se orfa. Devolve true se curou. */
@@ -62,7 +67,7 @@ class StrategySession extends Model
         return static::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
             ->where('status', 'em_andamento')
-            ->where('created_at', '<', now()->subMinutes(self::STALE_MINUTES))
+            ->where('updated_at', '<', now()->subMinutes(self::STALE_MINUTES))
             ->update(['status' => 'concluida']);
     }
 

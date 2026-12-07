@@ -41,7 +41,7 @@ class IntelligenceAgentService
      * agente). Se dado, usa a sessao existente (uso normal via
      * StrategyDebateOrchestrator).
      */
-    public function speak(int $tenantId, ?int $sessionId = null): array
+    public function speak(int $tenantId, ?int $sessionId = null, ?string $agenda = null, ?string $question = null): array
     {
         $session = $sessionId
             ? StrategySession::withoutGlobalScopes()->findOrFail($sessionId)
@@ -61,7 +61,7 @@ class IntelligenceAgentService
             : 'Analise as oportunidades de captacao disponiveis. Consulte editais cadastrados via ferramenta. Devolva SOMENTE o JSON no formato instruido.';
         $messages = [
             ['role' => 'system', 'content' => PromptRules::withLanguage($this->buildSystemPrompt($mode))],
-            ['role' => 'user',   'content' => $userPrompt],
+            ['role' => 'user',   'content' => PromptRules::userTurn($userPrompt, $agenda, $question, ($question && $sessionId) ? StrategyLabels::transcript($sessionId) : null)],
         ];
         $tools = IntelligenceAgentTools::definitions($mode);
 

@@ -107,7 +107,7 @@
 
     .sr-section-title {
         margin: 0;
-        color: #1e293b;
+        color: var(--text-primary, #1e293b);
         font-weight: 900;
         font-size: 1.5rem;
         letter-spacing: -0.5px;
@@ -147,14 +147,46 @@
                     Sala de Estratégia
                 </h1>
                 <p style="color: rgba(255,255,255,0.72); font-size: 1rem; font-weight: 500; line-height: 1.55; margin: 0 0 26px 0;">
-                    Cinco agentes de IA — <strong style="color: #fff;">Bruce</strong>, <strong style="color: #34d399;">Olga</strong>, <strong style="color: #60a5fa;">Maria</strong>, <strong style="color: #fbbf24;">Time Vibra</strong> e <strong style="color: #f472b6;">Sofia</strong> — cruzam dado real do seu painel, debatem entre si e propõem <em style="color: white;">uma</em> ação prioritária. Cada afirmação vem rastreada.
+                    Cinco agentes de IA — <strong style="color: #fff;">Bruce</strong>, <strong style="color: #34d399;">Olga</strong>, <strong style="color: #60a5fa;">Maria</strong>, <strong style="color: #fbbf24;">Time Vibra</strong> e <strong style="color: #f472b6;">Sofia</strong> — cruzam dado real do seu painel, respondem à sua pauta e propõem até três ações. Depois, você conversa com cada um. Cada afirmação vem rastreada.
                 </p>
-                <form action="{{ route('strategy-room.store') }}" method="POST" style="margin: 0;">
+                @php
+                    $temas = ($mode ?? 'institucional') === 'negocio'
+                        ? ['Como faturar mais nos próximos 3 meses?', 'Quais clientes estamos perdendo?', 'Estou perto do teto do MEI?', 'Onde cortar custos sem perder vendas?']
+                        : ['Como fechar o ano no azul?', 'Onde buscar recursos nos próximos 3 meses?', 'Como não perder os doadores que temos?', 'Quais projetos precisam de atenção agora?'];
+                @endphp
+                <form action="{{ route('strategy-room.store') }}" method="POST" style="margin: 0;" id="sr-convocar">
                     @csrf
+                    <label for="sr-agenda" style="display: block; color: rgba(255,255,255,0.85); font-weight: 800; font-size: 0.85rem; margin-bottom: 8px;">
+                        Pauta da reunião <span style="color: rgba(255,255,255,0.5); font-weight: 600;">(opcional)</span>
+                    </label>
+                    <textarea id="sr-agenda" name="agenda" rows="2" maxlength="500"
+                              placeholder="Ex.: Vale a pena entrarmos no edital da Fundação X este mês?"
+                              style="width: 100%; border-radius: 14px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.08); color: white; padding: 12px 14px; font-size: 0.95rem; resize: vertical;">{{ old('agenda') }}</textarea>
+                    @error('agenda')
+                        <div style="color: #fecaca; font-size: 0.82rem; margin-top: 6px;">{{ $message }}</div>
+                    @enderror
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 18px;">
+                        @foreach($temas as $tema)
+                            <button type="button" class="sr-tema" data-tema="{{ $tema }}"
+                                    style="background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.9); border: 1px solid rgba(255,255,255,0.2); border-radius: 99px; padding: 6px 12px; font-size: 0.78rem; font-weight: 700; cursor: pointer;">
+                                {{ $tema }}
+                            </button>
+                        @endforeach
+                    </div>
                     <button type="submit" class="sr-btn-primary">
                         <i class="fas fa-play-circle"></i> Convocar reunião estratégica
                     </button>
+                    <div style="color: rgba(255,255,255,0.55); font-size: 0.78rem; margin-top: 10px;">Sem pauta, a diretoria faz um diagnóstico geral do momento.</div>
                 </form>
+                <script>
+                    document.querySelectorAll('.sr-tema').forEach(function (b) {
+                        b.addEventListener('click', function () {
+                            var t = document.getElementById('sr-agenda');
+                            t.value = b.dataset.tema;
+                            t.focus();
+                        });
+                    });
+                </script>
             </div>
 
             {{-- Preview da diretoria — grade 2x2 --}}
@@ -257,7 +289,7 @@
                 <div class="sr-step-num" style="background: #eef2ff; color: #4338ca;">5</div>
                 <div>
                     <strong style="color: #1e293b; display: block; margin-bottom: 6px; font-size: 0.92rem;">Bruce fecha</strong>
-                    <span style="color: #64748b; font-size: 0.84rem; line-height: 1.5;">Sintetiza as quatro vozes e prioriza uma ação. Sem dado bruto.</span>
+                    <span style="color: #64748b; font-size: 0.84rem; line-height: 1.5;">Responde à pauta e propõe até três ações com prazo. Você aprova, ajusta ou descarta — e pode perguntar a qualquer um.</span>
                 </div>
             </div>
         </div>
@@ -299,8 +331,8 @@
                 </div>
                 <div style="flex: 1; min-width: 0;">
                     <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px; flex-wrap: wrap;">
-                        <span style="font-weight: 900; color: #1e293b; font-size: 0.98rem;">Reunião #{{ $s->id }}</span>
-                        <span class="sr-status-chip sr-status-{{ $s->status }}">{{ $s->status }}</span>
+                        <span style="font-weight: 900; color: #1e293b; font-size: 0.98rem;">{{ $s->agenda ? \Illuminate\Support\Str::limit($s->agenda, 80) : 'Reunião #' . $s->id . ' · diagnóstico geral' }}</span>
+                        <span class="sr-status-chip sr-status-{{ $s->status }}">{{ $s->status === 'em_andamento' ? 'em andamento' : 'concluída' }}</span>
                     </div>
                     <div style="color: #64748b; font-size: 0.8rem;">
                         <i class="fas {{ $triggerLabel['icon'] }}" style="margin-right: 4px;"></i> {{ $triggerLabel['label'] }}

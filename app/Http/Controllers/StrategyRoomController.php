@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\StrategyRoomMode;
+use App\Jobs\AnswerStrategyQuestionJob;
 use App\Jobs\RunStrategyDebateJob;
 use App\Models\StrategyMessage;
 use App\Models\StrategySession;
@@ -18,7 +19,9 @@ use Illuminate\Http\Request;
  *   GET  /strategy-room                     → index (diretoria + sessoes)
  *   GET  /strategy-room/{session}           → detalhe (timeline das falas)
  *   GET  /strategy-room/{session}/status    → JSON pra polling AJAX
- *   POST /strategy-room                     → dispara novo debate em queue
+ *   POST /strategy-room                     → dispara novo debate em queue (com pauta opcional)
+ *   POST /strategy-room/{session}/ask       → pergunta do gestor a um membro da diretoria
+ *   POST /strategy-room/{session}/actions/{i} → aprova (vira card) ou descarta uma ação proposta
  *
  * Feature flag: config('strategy_room.enabled'). Se off, 404.
  */
@@ -51,7 +54,7 @@ class StrategyRoomController extends Controller
                 'name'      => 'Bruce',
                 'role'      => 'Estrategista-Chefe',
                 'sub_role'  => 'CEO · Moderador',
-                'bio'       => 'Sintetiza as vozes dos outros quatro e prioriza uma ação. Nunca recebe dado bruto — só as falas dos colegas.',
+                'bio'       => 'Responde à sua pauta, propõe até três ações com prazo e conversa com você. Nunca recebe dado bruto — só as falas da equipe.',
                 'icon'      => 'fa-chess-king',
                 'color'     => '#4f46e5',
                 'from'      => '#6366f1',
@@ -140,7 +143,7 @@ class StrategyRoomController extends Controller
         $mode   = auth()->user()->tenant?->strategyRoomMode() ?? StrategyRoomMode::Institucional;
         $agents = collect(self::agentsMeta($mode))->sortBy('ordem')->values()->all();
 
-        return view('strategy-room.index', compact('sessions', 'agents'));
+        return view('strategy-room.index', compact('sessions', 'agents', 'mode'));
     }
 
     public function show(Request $request, StrategySession $session)
@@ -187,12 +190,25 @@ class StrategyRoomController extends Controller
         ]);
     }
 
+    /** Máximo de perguntas do gestor por reunião (custo de IA). */
+    public const MAX_QUESTIONS_PER_SESSION = 10;
+
+    /** Quem pode receber pergunta do gestor. */
+    public const ASKABLE = ['financeiro', 'inteligencia', 'mobilizacao', 'programas', 'estrategista_chefe'];
+
     public function store(Request $request)
     {
         $this->ensureEnabled();
 
         $tenantId = (int) auth()->user()->tenant_id;
         if (!$tenantId) abort(403);
+
+        $data = $request->validate([
+            'agenda' => ['nullable', 'string', 'max:500'],
+        ], [
+            'agenda.max' => 'A pauta pode ter até 500 caracteres.',
+        ]);
+        $agenda = trim((string) ($data['agenda'] ?? ''));
 
         // Cota diaria por tenant (Fase 3) — protege custo de API.
         $quota = (int) config('strategy_room.daily_quota', 10);
@@ -211,6 +227,7 @@ class StrategyRoomController extends Controller
         $session = StrategySession::create([
             'tenant_id'    => $tenantId,
             'trigger_type' => 'manual_ui',
+            'agenda'       => $agenda !== '' ? $agenda : null,
             'status'       => 'em_andamento',
         ]);
 
@@ -219,6 +236,133 @@ class StrategyRoomController extends Controller
         return redirect()
             ->route('strategy-room.show', $session->id)
             ->with('success', 'Reunião estratégica iniciada. A página atualiza sozinha assim que a diretoria concluir (~40-90s).');
+    }
+
+    /**
+     * Pergunta do gestor a um membro da diretoria, depois da reunião.
+     * Grava a pergunta como fala do "gestor" e responde em fila; a tela faz
+     * polling igual ao da reunião.
+     */
+    public function ask(Request $request, StrategySession $session)
+    {
+        $this->ensureEnabled();
+
+        if ((int) $session->tenant_id !== (int) auth()->user()->tenant_id) {
+            abort(403);
+        }
+
+        $data = $request->validate([
+            'agent'    => ['required', 'in:' . implode(',', self::ASKABLE)],
+            'question' => ['required', 'string', 'min:3', 'max:500'],
+        ], [
+            'question.required' => 'Escreva a sua pergunta.',
+            'question.max'      => 'A pergunta pode ter até 500 caracteres.',
+        ]);
+
+        $session->healIfStale();
+        if ($session->status !== 'concluida') {
+            return back()->with('error', 'A diretoria ainda está falando. Espere terminar para perguntar.');
+        }
+
+        $feitas = StrategyMessage::where('strategy_session_id', $session->id)
+            ->where('agent', 'gestor')->count();
+        if ($feitas >= self::MAX_QUESTIONS_PER_SESSION) {
+            return back()->with('error', 'Esta reunião já recebeu ' . self::MAX_QUESTIONS_PER_SESSION . ' perguntas. Convoque uma nova reunião com essa pauta.');
+        }
+
+        StrategyMessage::create([
+            'tenant_id'           => (int) $session->tenant_id,
+            'strategy_session_id' => $session->id,
+            'agent'               => 'gestor',
+            'content'             => trim($data['question']),
+            'facts_used'          => ['para:' . $data['agent']],
+            'confidence'          => 'alta',
+        ]);
+
+        $session->update(['status' => 'em_andamento']);
+
+        AnswerStrategyQuestionJob::dispatch((int) $session->tenant_id, $session->id, $data['agent'], trim($data['question']));
+
+        return redirect()->to(route('strategy-room.show', $session->id) . '#sr-fim');
+    }
+
+    /**
+     * Decisão do gestor sobre uma das ações propostas pelo Bruce:
+     * aprovar (com título e prazo ajustáveis → card no Kanban) ou descartar.
+     */
+    public function decideAction(Request $request, StrategySession $session, int $index, KanbanService $kanban)
+    {
+        $this->ensureEnabled();
+
+        if ((int) $session->tenant_id !== (int) auth()->user()->tenant_id) {
+            abort(403);
+        }
+
+        $data = $request->validate([
+            'decision'   => ['required', 'in:aprovar,descartar'],
+            'titulo'     => ['nullable', 'string', 'max:120'],
+            'prazo_dias' => ['nullable', 'integer', 'min:1', 'max:365'],
+        ]);
+
+        $proposed = is_array($session->proposed_action) ? $session->proposed_action : [];
+        $acoes    = is_array($proposed['acoes'] ?? null) ? $proposed['acoes'] : [];
+        if (!isset($acoes[$index]) || !is_array($acoes[$index])) {
+            abort(404);
+        }
+
+        $acao = $acoes[$index];
+        if (($acao['status'] ?? 'proposta') !== 'proposta') {
+            return back()->with('success', 'Essa ação já foi decidida.');
+        }
+
+        if ($data['decision'] === 'descartar') {
+            $acoes[$index]['status'] = 'descartada';
+            $proposed['acoes'] = $acoes;
+            $session->update(['proposed_action' => $proposed]);
+
+            return redirect()->to(route('strategy-room.show', $session->id) . '#sr-decisao')
+                ->with('success', 'Ação descartada.');
+        }
+
+        $titulo = trim((string) ($data['titulo'] ?? '')) ?: (string) $acao['titulo'];
+        $prazo  = (int) ($data['prazo_dias'] ?? 0) ?: (int) ($acao['prazo_dias'] ?? 14);
+
+        $tenant = Tenant::findOrFail((int) $session->tenant_id);
+        $board  = $kanban->ensureDefaultBoard($tenant, auth()->user());
+        $column = $board->columns()->orderBy('position')->firstOrFail();
+
+        $descricao = trim((string) ($acao['descricao'] ?? ''));
+        $descricao .= ($descricao !== '' ? "\n\n" : '')
+            . "— Decisão da Sala de Estratégia (reunião #{$session->id}): "
+            . route('strategy-room.show', $session->id);
+
+        $card = $kanban->createCard($column, [
+            'title'       => mb_substr($titulo, 0, 120),
+            'description' => mb_substr($descricao, 0, 2000),
+            'due_date'    => now()->addDays($prazo)->toDateString(),
+            'meta'        => [
+                'source'              => 'strategy_room',
+                'strategy_session_id' => $session->id,
+                'strategy_action'     => $index,
+            ],
+        ], auth()->user());
+
+        $acoes[$index] = array_merge($acao, [
+            'titulo'     => mb_substr($titulo, 0, 120),
+            'prazo_dias' => $prazo,
+            'status'     => 'aprovada',
+            'card_id'    => $card->id,
+        ]);
+        $proposed['acoes'] = $acoes;
+
+        $update = ['proposed_action' => $proposed];
+        if (!$session->kanban_card_id) {
+            $update['kanban_card_id'] = $card->id;
+        }
+        $session->update($update);
+
+        return redirect()->to(route('strategy-room.show', $session->id) . '#sr-decisao')
+            ->with('success', "Ação aprovada: \"{$card->title}\" está no Kanban com prazo de {$prazo} dias.");
     }
 
     /**

@@ -51,11 +51,11 @@ class FinancialAgentService
      *   - Success: ['fala' => '...', 'fatos_usados' => [...], 'confianca' => '...', 'session_id', 'message_id']
      *   - Falha:   ['error' => '...', 'session_id' => ...]
      */
-    public function speak(int $tenantId, ?int $sessionId = null): array
+    public function speak(int $tenantId, ?int $sessionId = null, ?string $agenda = null, ?string $question = null): array
     {
         $ctx           = $this->tenantCtx->for($tenantId);
         $projectScores = $this->activeProjectFinancialScores($tenantId);
-        $factCatalog   = $this->buildFactCatalog($ctx, $projectScores);
+        $factCatalog   = $this->buildFactCatalog($ctx, $projectScores, $this->monthComparison($tenantId));
 
         $session = $sessionId
             ? StrategySession::withoutGlobalScopes()->findOrFail($sessionId)
@@ -70,7 +70,7 @@ class FinancialAgentService
         $systemPrompt = $this->buildSystemPrompt($factCatalog, $mode);
         $messages     = [
             ['role' => 'system', 'content' => PromptRules::withLanguage($systemPrompt)],
-            ['role' => 'user',   'content' => 'Analise a situacao financeira. Use as ferramentas quando quiser detalhar por projeto ou ver tendencia. Devolva SOMENTE o JSON no formato instruido.'],
+            ['role' => 'user',   'content' => PromptRules::userTurn('Analise a situacao financeira. Use as ferramentas quando quiser detalhar por projeto ou ver tendencia. Devolva SOMENTE o JSON no formato instruido.', $agenda, $question, ($question && $sessionId) ? StrategyLabels::transcript($sessionId) : null)],
         ];
         $tools = FinancialAgentTools::definitions();
 
@@ -209,9 +209,65 @@ class FinancialAgentService
      * Catalogo de fatos que o agente pode citar. Cada chave e um "handle"
      * curto — o modelo vai devolver esses handles em facts_used.
      */
-    private function buildFactCatalog(array $ctx, array $projectScores): array
+    /**
+     * Mês anterior e média dos 3 meses fechados. Sem isso, no começo do mês
+     * a receita "do mês" parece despencar só porque o mês ainda não andou.
+     *
+     * @return array{receita_ant:float,despesa_ant:float,receita_media:float,despesa_media:float,dia:int,dias_no_mes:int}
+     */
+    private function monthComparison(int $tenantId): array
     {
+        $sum = function (string $type, \Carbon\Carbon $from, \Carbon\Carbon $to) use ($tenantId): float {
+            return (float) \App\Models\Transaction::where('tenant_id', $tenantId)
+                ->where('type', $type)->where('status', 'paid')
+                ->whereBetween('date', [$from->toDateString(), $to->toDateString()])
+                ->sum('amount');
+        };
+
+        $prevStart = now()->startOfMonth()->subMonthNoOverflow();
+        $prevEnd   = $prevStart->copy()->endOfMonth();
+        $threeFrom = now()->startOfMonth()->subMonthsNoOverflow(3);
+
         return [
+            'receita_ant'   => $sum('income', $prevStart, $prevEnd),
+            'despesa_ant'   => $sum('expense', $prevStart, $prevEnd),
+            'receita_media' => $sum('income', $threeFrom, $prevEnd) / 3,
+            'despesa_media' => $sum('expense', $threeFrom, $prevEnd) / 3,
+            'dia'           => (int) now()->day,
+            'dias_no_mes'   => (int) now()->daysInMonth,
+        ];
+    }
+
+    private function buildFactCatalog(array $ctx, array $projectScores, array $cmp = []): array
+    {
+        $money = fn ($v) => number_format((float) $v, 2, ',', '.');
+
+        return [
+            'dia_do_mes' => [
+                'label' => 'Hoje e o dia do mes corrente (o mes ainda nao fechou)',
+                'valor' => isset($cmp['dia']) ? "{$cmp['dia']} de {$cmp['dias_no_mes']}" : (string) now()->day,
+                'unit'  => '',
+            ],
+            'receita_mes_anterior' => [
+                'label' => 'Receita paga do mes anterior (fechado)',
+                'valor' => $money($cmp['receita_ant'] ?? 0),
+                'unit'  => 'R$',
+            ],
+            'despesa_mes_anterior' => [
+                'label' => 'Despesa paga do mes anterior (fechado)',
+                'valor' => $money($cmp['despesa_ant'] ?? 0),
+                'unit'  => 'R$',
+            ],
+            'receita_media_3m' => [
+                'label' => 'Media mensal de receita paga nos 3 meses fechados',
+                'valor' => $money($cmp['receita_media'] ?? 0),
+                'unit'  => 'R$',
+            ],
+            'despesa_media_3m' => [
+                'label' => 'Media mensal de despesa paga nos 3 meses fechados',
+                'valor' => $money($cmp['despesa_media'] ?? 0),
+                'unit'  => 'R$',
+            ],
             'saldo_mes' => [
                 'label' => 'Saldo do mes corrente',
                 'valor' => number_format($ctx['balance'], 2, ',', '.'),
@@ -295,6 +351,9 @@ Regras do JSON:
 
 ## O QUE VOCE FAZ
 Analisa a saude financeira do tenant no momento, aponta o que chama atencao (positivo ou negativo), e sugere UM foco de acao. Nao propoe cenario. Nao inventa historico. So o que os fatos mostram agora.
+
+## MES EM ANDAMENTO
+O mes corrente ainda nao fechou (veja `dia_do_mes`). NAO conclua que a receita caiu so porque o valor do mes esta baixo no comeco do mes: compare com `receita_mes_anterior` e `receita_media_3m` levando em conta quantos dias ja passaram. Se o mes anterior e a media estiverem zerados, diga que nao ha historico suficiente.
 PROMPT;
     }
 

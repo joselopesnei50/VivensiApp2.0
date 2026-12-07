@@ -54,6 +54,8 @@ class StrategyDebateOrchestrator
                 'status'       => 'em_andamento',
             ]);
 
+        $agenda = $session->agenda;
+
         $out = [
             'session_id'   => $session->id,
             'financeiro'   => null,
@@ -65,7 +67,7 @@ class StrategyDebateOrchestrator
         ];
 
         // 1) Financeiro
-        $fin = $this->financeiro->speak($tenantId, $session->id);
+        $fin = $this->financeiro->speak($tenantId, $session->id, $agenda);
         if (isset($fin['error'])) {
             $out['erros'][] = ['agente' => 'financeiro', 'msg' => $fin['error']];
             Log::warning('StrategyRoom/Orquestrador: financeiro falhou', [
@@ -76,7 +78,7 @@ class StrategyDebateOrchestrator
         }
 
         // 2) Inteligencia
-        $int = $this->inteligencia->speak($tenantId, $session->id);
+        $int = $this->inteligencia->speak($tenantId, $session->id, $agenda);
         if (isset($int['error'])) {
             $out['erros'][] = ['agente' => 'inteligencia', 'msg' => $int['error']];
             Log::warning('StrategyRoom/Orquestrador: inteligencia falhou', [
@@ -87,7 +89,7 @@ class StrategyDebateOrchestrator
         }
 
         // 3) Mobilizacao
-        $mob = $this->mobilizacao->speak($tenantId, $session->id);
+        $mob = $this->mobilizacao->speak($tenantId, $session->id, $agenda);
         if (isset($mob['error'])) {
             $out['erros'][] = ['agente' => 'mobilizacao', 'msg' => $mob['error']];
             Log::warning('StrategyRoom/Orquestrador: mobilizacao falhou', [
@@ -98,7 +100,7 @@ class StrategyDebateOrchestrator
         }
 
         // 4) Programas (Sofia)
-        $prog = $this->programas->speak($tenantId, $session->id);
+        $prog = $this->programas->speak($tenantId, $session->id, $agenda);
         if (isset($prog['error'])) {
             $out['erros'][] = ['agente' => 'programas', 'msg' => $prog['error']];
             Log::warning('StrategyRoom/Orquestrador: programas falhou', [

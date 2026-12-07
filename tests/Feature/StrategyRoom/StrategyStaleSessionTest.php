@@ -42,8 +42,10 @@ class StrategyStaleSessionTest extends TestCase
             'trigger_type' => 'manual_ui',
             'status'       => $status,
         ]);
-        // created_at nao e fillable — ajusta depois do create.
+        // created_at/updated_at nao sao fillable — ajusta depois do create.
+        // O prazo de orfa conta do updated_at (ultima mudanca de status).
         $session->created_at = now()->subMinutes($minutesAgo);
+        $session->updated_at = now()->subMinutes($minutesAgo);
         $session->save();
 
         return $session;
@@ -111,6 +113,7 @@ class StrategyStaleSessionTest extends TestCase
             'status'       => 'em_andamento',
         ]);
         $orfaAlheia->created_at = now()->subHour();
+        $orfaAlheia->updated_at = now()->subHour();
         $orfaAlheia->save();
 
         $this->actingAs($this->user)
