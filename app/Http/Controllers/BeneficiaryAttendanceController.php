@@ -195,25 +195,33 @@ class BeneficiaryAttendanceController extends Controller
         $tenantId = auth()->user()->tenant_id;
         $beneficiary = Beneficiary::where('tenant_id', $tenantId)->where('id', $id)->firstOrFail();
 
-        $referral = AttendanceReferral::where('tenant_id', $tenantId)
-            ->where('beneficiary_id', $beneficiary->id)
-            ->where('id', $referralId)
-            ->firstOrFail();
-
-        if ($referral->retorno_em !== null) {
-            return redirect()->back()->with('error', 'O retorno deste encaminhamento já foi registrado.');
-        }
-
         $validated = $request->validate([
             'retorno_obs' => 'nullable|string|max:2000',
         ]);
 
-        $referral->retorno_em = now();
-        $referral->retorno_obs = trim((string) ($validated['retorno_obs'] ?? '')) ?: null;
-        $referral->retorno_user_id = auth()->id();
-        $referral->save();
+        // Trava a linha: dois cliques ao mesmo tempo não gravam o retorno duas vezes.
+        $registrado = DB::transaction(function () use ($tenantId, $beneficiary, $referralId, $validated) {
+            $referral = AttendanceReferral::where('tenant_id', $tenantId)
+                ->where('beneficiary_id', $beneficiary->id)
+                ->where('id', $referralId)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        return redirect()->back()->with('success', 'Retorno do encaminhamento registrado.');
+            if ($referral->retorno_em !== null) {
+                return false;
+            }
+
+            $referral->retorno_em = now();
+            $referral->retorno_obs = trim((string) ($validated['retorno_obs'] ?? '')) ?: null;
+            $referral->retorno_user_id = auth()->id();
+            $referral->save();
+
+            return true;
+        });
+
+        return $registrado
+            ? redirect()->back()->with('success', 'Retorno do encaminhamento registrado.')
+            : redirect()->back()->with('error', 'O retorno deste encaminhamento já foi registrado.');
     }
 
     /**

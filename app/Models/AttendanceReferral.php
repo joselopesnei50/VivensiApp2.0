@@ -49,7 +49,8 @@ class AttendanceReferral extends Model
             // "Outros" ou detalhe que já começa pelo nome ("CRAS Vale Verde")
             return $this->detalhe;
         }
-        return $this->label() . ($this->detalhe ? ' (' . $this->detalhe . ')' : '');
+
+        return $this->label().($this->detalhe ? ' ('.$this->detalhe.')' : '');
     }
 
     public function aguardandoRetorno(): bool

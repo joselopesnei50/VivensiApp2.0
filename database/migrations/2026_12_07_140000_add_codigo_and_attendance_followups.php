@@ -74,9 +74,16 @@ return new class extends Migration
         Schema::dropIfExists('attendance_complements');
         Schema::dropIfExists('attendance_referrals');
 
-        Schema::table('beneficiaries', function (Blueprint $table) {
-            $table->dropUnique('beneficiaries_tenant_codigo_unique');
-            $table->dropColumn('codigo_seq');
-        });
+        // No SQLite, remover coluna recria a tabela; com as chaves estrangeiras
+        // ligadas isso apagaria em cascata os atendimentos. Desliga só aqui.
+        Schema::disableForeignKeyConstraints();
+        try {
+            Schema::table('beneficiaries', function (Blueprint $table) {
+                $table->dropUnique('beneficiaries_tenant_codigo_unique');
+                $table->dropColumn('codigo_seq');
+            });
+        } finally {
+            Schema::enableForeignKeyConstraints();
+        }
     }
 };

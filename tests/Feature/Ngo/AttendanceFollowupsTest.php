@@ -23,6 +23,7 @@ class AttendanceFollowupsTest extends TestCase
     use RefreshDatabase;
 
     private Tenant $tenant;
+
     private User $admin;
 
     protected function setUp(): void
@@ -39,8 +40,8 @@ class AttendanceFollowupsTest extends TestCase
     {
         return User::factory()->create([
             'tenant_id' => ($tenant ?? $this->tenant)->id,
-            'role'      => $role,
-            'email'     => $role . '_' . uniqid() . '@example.com',
+            'role' => $role,
+            'email' => $role.'_'.uniqid().'@example.com',
         ]);
     }
 
@@ -48,20 +49,20 @@ class AttendanceFollowupsTest extends TestCase
     {
         return Beneficiary::create([
             'tenant_id' => ($tenant ?? $this->tenant)->id,
-            'name'      => $name,
-            'status'    => 'active',
+            'name' => $name,
+            'status' => 'active',
         ]);
     }
 
     private function makeAttendance(Beneficiary $b, array $attrs = []): Attendance
     {
         return Attendance::create(array_merge([
-            'tenant_id'      => $b->tenant_id,
+            'tenant_id' => $b->tenant_id,
             'beneficiary_id' => $b->id,
-            'user_id'        => $this->admin->id,
-            'date'           => '2026-12-01',
-            'type'           => 'Atendimento Social',
-            'description'    => 'Evolucao original',
+            'user_id' => $this->admin->id,
+            'date' => '2026-12-01',
+            'type' => 'Atendimento Social',
+            'description' => 'Evolucao original',
         ], $attrs));
     }
 
@@ -115,12 +116,12 @@ class AttendanceFollowupsTest extends TestCase
         $b = $this->makeBeneficiary();
 
         $this->post("/ngo/beneficiaries/{$b->id}/attendance", [
-            'date'             => '2026-12-05',
-            'type'             => 'Atendimento Social',
-            'description'      => 'Familia relata falta de alimentos.',
+            'date' => '2026-12-05',
+            'type' => 'Atendimento Social',
+            'description' => 'Familia relata falta de alimentos.',
             'tipificacao_suas' => 'scfv',
-            'gratuito'         => '1',
-            'encaminhamentos'  => ['cras', 'saude', 'cesta_basica'],
+            'gratuito' => '1',
+            'encaminhamentos' => ['cras', 'saude', 'cesta_basica'],
             'encaminhamento_detalhe' => ['saude' => 'UBS Vila Xavier', 'cras' => ''],
         ])->assertRedirect()->assertSessionHasNoErrors();
 
@@ -143,18 +144,18 @@ class AttendanceFollowupsTest extends TestCase
         $b = $this->makeBeneficiary();
 
         $this->post("/ngo/beneficiaries/{$b->id}/attendance", [
-            'date'            => '2026-12-05',
-            'type'            => 'Atendimento Social',
-            'description'     => 'Texto',
+            'date' => '2026-12-05',
+            'type' => 'Atendimento Social',
+            'description' => 'Texto',
             'encaminhamentos' => ['outros'],
         ])->assertSessionHasErrors('encaminhamento_detalhe.outros');
 
         expect(Attendance::where('beneficiary_id', $b->id)->count())->toBe(0);
 
         $this->post("/ngo/beneficiaries/{$b->id}/attendance", [
-            'date'            => '2026-12-05',
-            'type'            => 'Atendimento Social',
-            'description'     => 'Texto',
+            'date' => '2026-12-05',
+            'type' => 'Atendimento Social',
+            'description' => 'Texto',
             'encaminhamentos' => ['outros'],
             'encaminhamento_detalhe' => ['outros' => 'Defensoria Pública'],
         ])->assertSessionHasNoErrors();
@@ -168,11 +169,11 @@ class AttendanceFollowupsTest extends TestCase
         $b = $this->makeBeneficiary();
 
         $this->post("/ngo/beneficiaries/{$b->id}/attendance", [
-            'date'             => '2026-12-05',
-            'type'             => 'Atendimento Social',
-            'description'      => 'Texto',
+            'date' => '2026-12-05',
+            'type' => 'Atendimento Social',
+            'description' => 'Texto',
             'tipificacao_suas' => 'inventada',
-            'encaminhamentos'  => ['policia'],
+            'encaminhamentos' => ['policia'],
         ])->assertSessionHasErrors(['tipificacao_suas', 'encaminhamentos.0']);
 
         expect(Attendance::count())->toBe(0);
@@ -184,8 +185,8 @@ class AttendanceFollowupsTest extends TestCase
         $b = $this->makeBeneficiary();
 
         $this->post("/ngo/beneficiaries/{$b->id}/attendance", [
-            'date'        => '2026-12-05',
-            'type'        => 'Visita Domiciliar',
+            'date' => '2026-12-05',
+            'type' => 'Visita Domiciliar',
             'description' => 'Visita sem encaminhamento',
         ])->assertSessionHasNoErrors();
 
@@ -331,6 +332,29 @@ class AttendanceFollowupsTest extends TestCase
         expect($log->new_values['description'])->toBe('Evolucao original');
         expect($log->new_values['complementos'])->toBe(['compl']);
         expect($log->new_values['encaminhamentos'])->toBe(['cras']);
+    }
+
+    /** @test */
+    public function formulario_que_volta_com_erro_reabre_com_o_texto_digitado(): void
+    {
+        $b = $this->makeBeneficiary();
+        $a = $this->makeAttendance($b);
+
+        $this->from("/ngo/beneficiaries/{$b->id}")
+            ->delete("/ngo/beneficiaries/{$b->id}/attendance/{$a->id}", ['motivo' => 'curto', 'delete_for' => $a->id])
+            ->assertRedirect("/ngo/beneficiaries/{$b->id}");
+
+        $html = $this->get("/ngo/beneficiaries/{$b->id}")->assertOk()->getContent();
+        expect($html)->toContain('value="curto"');
+        expect($html)->toMatch('/<form id="attDel'.$a->id.'"\s+method="POST"/');
+        expect($html)->toMatch('/<form id="attComp'.$a->id.'"\s+hidden/');
+
+        $this->from("/ngo/beneficiaries/{$b->id}")
+            ->post("/ngo/beneficiaries/{$b->id}/attendance/{$a->id}/complement", ['text' => str_repeat('a', 5001), 'complement_for' => $a->id])
+            ->assertSessionHasErrors('text');
+        $html = $this->get("/ngo/beneficiaries/{$b->id}")->getContent();
+        expect($html)->toMatch('/<form id="attComp'.$a->id.'"\s+method="POST"/');
+        expect($html)->toContain(str_repeat('a', 5001));
     }
 
     // ── Tela ─────────────────────────────────────────────────────────────────

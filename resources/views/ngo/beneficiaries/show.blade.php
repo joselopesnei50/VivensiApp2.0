@@ -501,7 +501,11 @@
         <!-- Timeline -->
         <div class="timeline">
             @foreach($attendances as $attendance)
-            @php $aid = (int) $attendance->id; @endphp
+            @php
+                $aid = (int) $attendance->id;
+                $compVoltou = (string) old('complement_for') === (string) $aid;
+                $delVoltou = (string) old('delete_for') === (string) $aid;
+            @endphp
             <div class="att-item" id="att-{{ $aid }}" style="display: flex; gap: 15px; margin-bottom: 20px;">
                 <div style="display: flex; flex-direction: column; align-items: center;">
                     <div style="width: 12px; height: 12px; background: #4f46e5; border-radius: 50%; margin-top: 5px;"></div>
@@ -566,10 +570,12 @@
                         </div>
                     </div>
 
-                    <form id="attComp{{ $aid }}" hidden method="POST" action="{{ url('/ngo/beneficiaries/' . $beneficiary->id . '/attendance/' . $aid . '/complement') }}" class="att-box">
+                    <form id="attComp{{ $aid }}" @unless($compVoltou) hidden @endunless method="POST" action="{{ url('/ngo/beneficiaries/' . $beneficiary->id . '/attendance/' . $aid . '/complement') }}" class="att-box">
                         @csrf
+                        <input type="hidden" name="complement_for" value="{{ $aid }}">
                         <label for="attCompText{{ $aid }}" style="display:block; font-size:.8rem; margin-bottom:5px;">Complemento</label>
-                        <textarea id="attCompText{{ $aid }}" name="text" rows="3" maxlength="5000" class="form-control-vivensi" required placeholder="O que faltou ou mudou desde este registro?"></textarea>
+                        <textarea id="attCompText{{ $aid }}" name="text" rows="3" maxlength="5000" class="form-control-vivensi" required placeholder="O que faltou ou mudou desde este registro?">{{ $compVoltou ? old('text') : '' }}</textarea>
+                        @if($compVoltou) @error('text')<small style="color:#dc2626; display:block;">{{ $message }}</small>@enderror @endif
                         <small style="color: var(--ds-text-muted); font-size: .75rem;">Fica abaixo da evolução, com seu nome, data e hora. Também não pode ser editado.</small>
                         <div style="text-align:right; margin-top: 10px;">
                             <button type="button" onclick="toggleBox('attComp{{ $aid }}')" style="border:none; background:none; color: var(--ds-text-muted); margin-right: 12px; cursor:pointer;">Cancelar</button>
@@ -578,11 +584,13 @@
                     </form>
 
                     @if($canDeleteAttendances ?? false)
-                        <form id="attDel{{ $aid }}" hidden method="POST" action="{{ url('/ngo/beneficiaries/' . $beneficiary->id . '/attendance/' . $aid) }}" class="att-box att-box-danger" onsubmit="return confirm('Excluir este atendimento? Ele sai do histórico; uma cópia e o motivo ficam no log de auditoria.');">
+                        <form id="attDel{{ $aid }}" @unless($delVoltou) hidden @endunless method="POST" action="{{ url('/ngo/beneficiaries/' . $beneficiary->id . '/attendance/' . $aid) }}" class="att-box att-box-danger" onsubmit="return confirm('Excluir este atendimento? Ele sai do histórico; uma cópia e o motivo ficam no log de auditoria.');">
                             @csrf
                             @method('DELETE')
+                            <input type="hidden" name="delete_for" value="{{ $aid }}">
                             <label for="attDelText{{ $aid }}" style="display:block; font-size:.8rem; margin-bottom:5px;">Motivo da exclusão</label>
-                            <input id="attDelText{{ $aid }}" type="text" name="motivo" minlength="10" maxlength="500" class="form-control-vivensi" required placeholder="Ex.: registrado no beneficiário errado">
+                            <input id="attDelText{{ $aid }}" type="text" name="motivo" minlength="10" maxlength="500" class="form-control-vivensi" required placeholder="Ex.: registrado no beneficiário errado" value="{{ $delVoltou ? old('motivo') : '' }}">
+                            @if($delVoltou) @error('motivo')<small style="color:#dc2626; display:block;">{{ $message }}</small>@enderror @endif
                             <small style="color: var(--ds-text-muted); font-size: .75rem;">Só a administração exclui. Para corrigir uma informação, use "Complementar".</small>
                             <div style="text-align:right; margin-top: 10px;">
                                 <button type="button" onclick="toggleBox('attDel{{ $aid }}')" style="border:none; background:none; color: var(--ds-text-muted); margin-right: 12px; cursor:pointer;">Cancelar</button>
