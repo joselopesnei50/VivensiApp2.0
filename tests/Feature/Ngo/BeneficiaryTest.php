@@ -532,7 +532,7 @@ class BeneficiaryTest extends TestCase
     }
 
     /** @test */
-    public function attendance_update_atualiza_registro_do_proprio_tenant(): void
+    public function attendance_nao_pode_ser_editada(): void
     {
         $b = $this->makeBeneficiary();
         $a = Attendance::create([
@@ -548,11 +548,11 @@ class BeneficiaryTest extends TestCase
             'date'        => '2026-07-05',
             'type'        => 'psicologico',
             'description' => 'Sessao ajustada',
-        ])->assertRedirect();
+        ])->assertStatus(405);
 
         $a->refresh();
-        expect($a->type)->toBe('psicologico');
-        expect($a->description)->toBe('Sessao ajustada');
+        expect($a->type)->toBe('social');
+        expect($a->description)->toBe('Sessao inicial');
     }
 
     /** @test */
@@ -583,7 +583,7 @@ class BeneficiaryTest extends TestCase
             'description'    => 'x',
         ]);
 
-        $this->delete("/ngo/beneficiaries/{$b->id}/attendance/{$a->id}")
+        $this->delete("/ngo/beneficiaries/{$b->id}/attendance/{$a->id}", ['motivo' => 'Registrado no beneficiario errado'])
             ->assertRedirect();
 
         expect(Attendance::where('id', $a->id)->exists())->toBeFalse();

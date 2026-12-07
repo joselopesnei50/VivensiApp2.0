@@ -51,8 +51,18 @@
             @foreach($attendances as $a)
                 <tr>
                     <td>{{ optional($a->date)->format('d/m/Y') ?? '—' }}</td>
-                    <td><strong>{{ $a->type }}</strong></td>
-                    <td>{{ $a->description }}</td>
+                    <td><strong>{{ $a->type }}</strong>@if($a->tipificacaoLabel())<div class="muted" style="font-size:11px;">{{ $a->tipificacaoLabel() }}</div>@endif</td>
+                    <td>
+                        <div style="white-space: pre-line;">{{ $a->description }}</div>
+                        @if($a->referrals->isNotEmpty())
+                            <div style="margin-top:6px; font-size:11px;"><strong>Encaminhamentos:</strong>
+                                @foreach($a->referrals as $r){{ $r->fullLabel() }} ({{ $r->retorno_em ? 'retorno em ' . $r->retorno_em->format('d/m/Y') : 'aguardando retorno' }})@if(!$loop->last); @endif @endforeach
+                            </div>
+                        @endif
+                        @foreach($a->complements as $c)
+                            <div style="margin-top:6px; font-size:11px; border-left:2px solid #999; padding-left:6px;"><strong>Complemento em {{ $c->created_at->format('d/m/Y H:i') }} por {{ $c->user->name ?? 'Sistema' }}:</strong> <span style="white-space: pre-line;">{{ $c->text }}</span></div>
+                        @endforeach
+                    </td>
                     <td>{{ $a->user->name ?? 'Sistema' }}</td>
                 </tr>
             @endforeach

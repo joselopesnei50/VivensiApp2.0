@@ -3,13 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\Attendance;
+use App\Models\AttendanceComplement;
+use App\Models\AttendanceReferral;
 use App\Models\Beneficiary;
+use App\Support\AtendimentoCatalogo;
 use App\Support\AuditDownload;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 /**
  * Atendimentos vinculados a beneficiarios (rota /ngo/beneficiaries/{id}/attendance/*
@@ -107,57 +111,158 @@ class BeneficiaryAttendanceController extends Controller
         // Ensure beneficiary belongs to current tenant (critical for multi-tenant safety)
         $beneficiary = Beneficiary::where('tenant_id', $tenantId)->where('id', $id)->firstOrFail();
 
-        $validated = $request->validate([
-            'date' => 'required|date',
-            // Mesmos limites da edição (antes texto longo no tipo dava erro 500)
-            'type' => 'required|string|max:150',
-            'description' => 'required|string|max:5000'
-        ]);
-
-        $attendance = new Attendance($validated);
-        $attendance->tenant_id = $tenantId;
-        $attendance->beneficiary_id = $beneficiary->id;
-        $attendance->user_id = auth()->id();
-        $attendance->save();
-
-        return redirect()->back()->with('success', 'Atendimento registrado com sucesso!');
-    }
-
-    public function updateAttendance(Request $request, $id, $attendanceId)
-    {
-        $tenantId = auth()->user()->tenant_id;
-        $beneficiary = Beneficiary::where('tenant_id', $tenantId)->where('id', $id)->firstOrFail();
-
-        $attendance = Attendance::where('tenant_id', $tenantId)
-            ->where('beneficiary_id', $beneficiary->id)
-            ->where('id', $attendanceId)
-            ->firstOrFail();
+        $destinos = array_keys(AtendimentoCatalogo::ENCAMINHAMENTOS);
 
         $validated = $request->validate([
             'date' => 'required|date',
             'type' => 'required|string|max:150',
             'description' => 'required|string|max:5000',
+            'tipificacao_suas' => ['nullable', 'string', Rule::in(array_keys(AtendimentoCatalogo::tipificacoesPlanas()))],
+            'gratuito' => 'nullable|boolean',
+            'encaminhamentos' => 'nullable|array',
+            'encaminhamentos.*' => ['string', Rule::in($destinos)],
+            'encaminhamento_detalhe' => 'nullable|array',
+            'encaminhamento_detalhe.*' => 'nullable|string|max:255',
+        ], [
+            'encaminhamentos.*.in' => 'Encaminhamento inválido.',
         ]);
 
-        $attendance->fill($validated);
-        $attendance->save();
+        $escolhidos = array_values(array_unique($validated['encaminhamentos'] ?? []));
+        $detalhes = $validated['encaminhamento_detalhe'] ?? [];
 
-        return redirect()->back()->with('success', 'Atendimento atualizado.');
+        if (in_array('outros', $escolhidos, true) && trim((string) ($detalhes['outros'] ?? '')) === '') {
+            return back()->withInput()->withErrors([
+                'encaminhamento_detalhe.outros' => 'Descreva para onde foi o encaminhamento em "Outros".',
+            ]);
+        }
+
+        DB::transaction(function () use ($validated, $tenantId, $beneficiary, $escolhidos, $detalhes) {
+            $attendance = new Attendance([
+                'date' => $validated['date'],
+                'type' => $validated['type'],
+                'description' => $validated['description'],
+                'tipificacao_suas' => $validated['tipificacao_suas'] ?? null,
+                'gratuito' => (bool) ($validated['gratuito'] ?? false),
+            ]);
+            $attendance->tenant_id = $tenantId;
+            $attendance->beneficiary_id = $beneficiary->id;
+            $attendance->user_id = auth()->id();
+            $attendance->save();
+
+            foreach ($escolhidos as $destino) {
+                $detalhe = trim((string) ($detalhes[$destino] ?? ''));
+                AttendanceReferral::create([
+                    'tenant_id' => $tenantId,
+                    'beneficiary_id' => $beneficiary->id,
+                    'attendance_id' => $attendance->id,
+                    'destino' => $destino,
+                    'detalhe' => $detalhe !== '' ? $detalhe : null,
+                ]);
+            }
+        });
+
+        return redirect()->back()->with('success', 'Atendimento registrado com sucesso!');
     }
 
-    public function destroyAttendance($id, $attendanceId)
+    /**
+     * A evolução não é editada: o que faltou entra como complemento, com autor
+     * e data. A rota PUT antiga responde 405 (removida).
+     */
+    public function storeComplement(Request $request, $id, $attendanceId)
+    {
+        $tenantId = auth()->user()->tenant_id;
+        $attendance = $this->findAttendance($tenantId, $id, $attendanceId);
+
+        $validated = $request->validate([
+            'text' => 'required|string|max:5000',
+        ], [
+            'text.required' => 'Escreva o complemento.',
+        ]);
+
+        AttendanceComplement::create([
+            'tenant_id' => $tenantId,
+            'attendance_id' => $attendance->id,
+            'user_id' => auth()->id(),
+            'text' => $validated['text'],
+        ]);
+
+        return redirect()->back()->with('success', 'Complemento registrado.');
+    }
+
+    /** Registra o retorno de um encaminhamento. Uma vez registrado, não muda. */
+    public function storeReferralReturn(Request $request, $id, $referralId)
     {
         $tenantId = auth()->user()->tenant_id;
         $beneficiary = Beneficiary::where('tenant_id', $tenantId)->where('id', $id)->firstOrFail();
 
-        $attendance = Attendance::where('tenant_id', $tenantId)
+        $referral = AttendanceReferral::where('tenant_id', $tenantId)
+            ->where('beneficiary_id', $beneficiary->id)
+            ->where('id', $referralId)
+            ->firstOrFail();
+
+        if ($referral->retorno_em !== null) {
+            return redirect()->back()->with('error', 'O retorno deste encaminhamento já foi registrado.');
+        }
+
+        $validated = $request->validate([
+            'retorno_obs' => 'nullable|string|max:2000',
+        ]);
+
+        $referral->retorno_em = now();
+        $referral->retorno_obs = trim((string) ($validated['retorno_obs'] ?? '')) ?: null;
+        $referral->retorno_user_id = auth()->id();
+        $referral->save();
+
+        return redirect()->back()->with('success', 'Retorno do encaminhamento registrado.');
+    }
+
+    /**
+     * Excluir uma evolução fica só com a administração da organização e exige
+     * motivo, que vai para o log de auditoria junto com a cópia do registro.
+     */
+    public function destroyAttendance(Request $request, $id, $attendanceId)
+    {
+        abort_unless(self::canDeleteAttendances(auth()->user()), 403);
+
+        $tenantId = auth()->user()->tenant_id;
+        $attendance = $this->findAttendance($tenantId, $id, $attendanceId);
+
+        $validated = $request->validate([
+            'motivo' => 'required|string|min:10|max:500',
+        ], [
+            'motivo.required' => 'Informe o motivo da exclusão.',
+            'motivo.min' => 'Descreva o motivo com pelo menos 10 caracteres.',
+        ]);
+
+        DB::transaction(function () use ($attendance, $validated) {
+            $attendance->recordAudit('exclusao_motivo', null, [
+                'motivo' => $validated['motivo'],
+                'beneficiary_id' => $attendance->beneficiary_id,
+                'date' => optional($attendance->date)->format('Y-m-d'),
+                'type' => $attendance->type,
+                'description' => $attendance->description,
+                'complementos' => $attendance->complements()->pluck('text')->all(),
+                'encaminhamentos' => $attendance->referrals()->pluck('destino')->all(),
+            ]);
+            $attendance->delete();
+        });
+
+        return redirect()->back()->with('success', 'Atendimento excluído. O registro e o motivo ficaram no log de auditoria.');
+    }
+
+    public static function canDeleteAttendances($user): bool
+    {
+        return $user !== null && in_array($user->role, ['ngo', 'manager', 'super_admin'], true);
+    }
+
+    private function findAttendance(int $tenantId, $beneficiaryId, $attendanceId): Attendance
+    {
+        $beneficiary = Beneficiary::where('tenant_id', $tenantId)->where('id', $beneficiaryId)->firstOrFail();
+
+        return Attendance::where('tenant_id', $tenantId)
             ->where('beneficiary_id', $beneficiary->id)
             ->where('id', $attendanceId)
             ->firstOrFail();
-
-        $attendance->delete();
-
-        return redirect()->back()->with('success', 'Atendimento removido.');
     }
 
     public function exportAttendanceCsv(Request $request, $id)
@@ -185,11 +290,11 @@ class BeneficiaryAttendanceController extends Controller
             if ($out === false) return;
 
             fwrite($out, "\xEF\xBB\xBF");
-            \App\Support\Csv::put($out, ['Data', 'Tipo', 'Descrição', 'Registrado por']);
+            \App\Support\Csv::put($out, ['Data', 'Tipo', 'Tipificação SUAS', 'Descrição', 'Encaminhamentos', 'Complementos', 'Registrado por']);
 
             $baseQ = Attendance::where('tenant_id', $tenantId)
                 ->where('beneficiary_id', $beneficiary->id)
-                ->with('user');
+                ->with(['user', 'referrals', 'complements.user']);
 
             if (!empty($from)) $baseQ->whereDate('date', '>=', $from);
             if (!empty($to)) $baseQ->whereDate('date', '<=', $to);
@@ -206,7 +311,10 @@ class BeneficiaryAttendanceController extends Controller
                     \App\Support\Csv::put($out, [
                         optional($a->date)->format('Y-m-d'),
                         $a->type,
+                        $a->tipificacaoLabel(),
                         $a->description,
+                        $a->referrals->map(fn ($r) => $r->fullLabel() . ' (' . ($r->retorno_em ? 'retorno em ' . $r->retorno_em->format('d/m/Y') : 'aguardando retorno') . ')')->implode('; '),
+                        $a->complements->map(fn ($c) => $c->created_at->format('d/m/Y H:i') . ' ' . ($c->user?->name ?? 'Sistema') . ': ' . $c->text)->implode(' | '),
                         $a->user?->name ?? 'Sistema',
                     ]);
                 }
@@ -230,7 +338,7 @@ class BeneficiaryAttendanceController extends Controller
 
         $baseQ = Attendance::where('tenant_id', $tenantId)
             ->where('beneficiary_id', $beneficiary->id)
-            ->with('user')
+            ->with(['user', 'referrals', 'complements.user'])
             ->orderBy('date', 'desc')
             ->orderBy('id', 'desc');
 

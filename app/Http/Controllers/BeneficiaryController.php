@@ -206,9 +206,14 @@ class BeneficiaryController extends Controller
             ? hash_hmac('sha256', $digits, config('app.key'))
             : null;
 
-        $query->where(function ($w) use ($q, $bidx) {
+        $codigo = Beneficiary::parseCodigo($q);
+
+        $query->where(function ($w) use ($q, $bidx, $codigo) {
             $w->where('name', 'like', '%' . $q . '%')
               ->orWhere('phone', 'like', '%' . $q . '%');
+            if ($codigo !== null) {
+                $w->orWhere('codigo_seq', $codigo);
+            }
             if ($bidx !== null) {
                 $w->orWhere('cpf_bidx', $bidx)
                   ->orWhere('nis_bidx', $bidx);
@@ -694,7 +699,7 @@ class BeneficiaryController extends Controller
 
         $attendancesQ = Attendance::where('tenant_id', $tenantId)
             ->where('beneficiary_id', $beneficiary->id)
-            ->with('user');
+            ->with(['user', 'referrals.retornoUser', 'complements.user']);
 
         if (!empty($from)) $attendancesQ->whereDate('date', '>=', $from);
         if (!empty($to)) $attendancesQ->whereDate('date', '<=', $to);
@@ -746,7 +751,21 @@ class BeneficiaryController extends Controller
         $consentHistory = $beneficiary->consents()->with('recorder:id,name')->limit(10)->get();
         $consentMinor = app(\App\Services\ConsentService::class)->isMinor($beneficiary);
 
-        return view('ngo.beneficiaries.show', compact('beneficiary', 'attendances', 'stats', 'from', 'to', 'type', 'q', 'types', 'historicoMatriculas', 'consentHistory', 'consentMinor'));
+        // Tipificação mais usada pela organização nos últimos registros: vem
+        // marcada no formulário para poupar cliques (a equipe pode trocar).
+        $tipificacaoPadrao = Attendance::where('tenant_id', $tenantId)
+            ->whereNotNull('tipificacao_suas')
+            ->latest('id')
+            ->limit(50)
+            ->pluck('tipificacao_suas')
+            ->countBy()
+            ->sortDesc()
+            ->keys()
+            ->first();
+
+        $canDeleteAttendances = BeneficiaryAttendanceController::canDeleteAttendances(auth()->user());
+
+        return view('ngo.beneficiaries.show', compact('beneficiary', 'attendances', 'stats', 'from', 'to', 'type', 'q', 'types', 'historicoMatriculas', 'consentHistory', 'consentMinor', 'tipificacaoPadrao', 'canDeleteAttendances'));
     }
 
     public function store(Request $request)
@@ -1049,7 +1068,7 @@ class BeneficiaryController extends Controller
             if ($out === false) return;
 
             fwrite($out, "\xEF\xBB\xBF");
-            \App\Support\Csv::put($out, ['Nome', 'NIS', 'CPF', 'Nascimento', 'Telefone', 'Endereço', 'Status', 'Atendimentos']);
+            \App\Support\Csv::put($out, ['Código', 'Nome', 'NIS', 'CPF', 'Nascimento', 'Telefone', 'Endereço', 'Status', 'Atendimentos']);
 
             $baseQ = Beneficiary::where('tenant_id', $tenantId)->withCount('attendances')->orderBy('name');
             $this->applyBeneficiaryListFilters($baseQ, $filters, $tenantId);
@@ -1057,6 +1076,7 @@ class BeneficiaryController extends Controller
             $baseQ->chunk(500, function ($rows) use ($out) {
                 foreach ($rows as $b) {
                     \App\Support\Csv::put($out, [
+                        $b->codigo,
                         $b->name,
                         $b->nis,
                         $b->cpf,

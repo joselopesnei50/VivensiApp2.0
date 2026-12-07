@@ -73,6 +73,7 @@
     .bl-l1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .bl-name{font-weight:700;font-size:1rem;color:var(--ds-text)!important;text-decoration:none}
     .bl-name:hover{color:var(--vv-link)!important}
+    .bl-cod{font:600 .72rem/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ds-text-muted);background:var(--vv-surface-soft);border:1px solid var(--ds-border);border-radius:6px;padding:3px 6px;letter-spacing:.02em}
     .bl-tag{font-size:.7rem;font-weight:800;border-radius:6px;padding:2px 7px;letter-spacing:.02em}
     .bl-tag.novo{color:#047857;background:rgba(16,185,129,.16)}
     .bl-tag.termo{color:#92400e;background:rgba(245,158,11,.18);font-weight:700;letter-spacing:0}
@@ -218,6 +219,7 @@
                     <div class="bl-main">
                         <div class="bl-l1">
                             <a href="{{ $show }}" class="bl-name">{{ $b->name }}</a>
+                            @if($b->codigo)<span class="bl-cod" title="Código do beneficiário">{{ $b->codigo }}</span>@endif
                             @if($b->created_at && $b->created_at->gte($novoCut))<span class="bl-tag novo">NOVO</span>@endif
                             @if(is_null($b->consent_at))<span class="bl-tag termo" title="Termo de consentimento LGPD ainda não registrado">Termo pendente</span>@endif
                         </div>
