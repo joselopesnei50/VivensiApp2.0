@@ -413,6 +413,25 @@
     </div>
 @endif
 
+{{-- Síntese faltando: reunião terminou com falas, sem o Bruce --}}
+@php
+    $agentesFalaram = $messages->whereIn('agent', ['financeiro', 'inteligencia', 'mobilizacao', 'programas'])->isNotEmpty();
+@endphp
+@if(!$inProgress && !$chiefSpoke && $agentesFalaram)
+    <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 20px; padding: 22px 26px; margin-bottom: 24px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap;">
+        <div style="flex: 1; min-width: 240px;">
+            <div style="color: #92400e; font-weight: 900; font-size: 1rem; margin-bottom: 4px;"><i class="fas fa-chess-king me-1"></i> O Bruce não conseguiu fechar a síntese</div>
+            <div style="color: #92400e; font-size: 0.88rem; line-height: 1.5;">As falas da equipe estão salvas. Pode ter sido uma instabilidade na IA — peça a síntese de novo.</div>
+        </div>
+        <form action="{{ route('strategy-room.resynthesize', $session->id) }}" method="POST" style="margin: 0;">
+            @csrf
+            <button type="submit" style="background: #4f46e5; color: white; border: none; padding: 12px 20px; border-radius: 12px; font-weight: 900; font-size: 0.9rem; cursor: pointer;">
+                <i class="fas fa-redo"></i> Pedir a síntese de novo
+            </button>
+        </form>
+    </div>
+@endif
+
 {{-- ═══ Conversa com a diretoria ═══════════════════════════════════════ --}}
 @if($chiefSpoke)
     <div id="sr-fim" style="background: white; border: 1px solid #e2e8f0; border-radius: 20px; padding: 24px 26px; margin-bottom: 24px;">

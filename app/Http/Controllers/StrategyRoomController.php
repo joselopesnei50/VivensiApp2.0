@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\StrategyRoomMode;
 use App\Jobs\AnswerStrategyQuestionJob;
+use App\Jobs\FinishStrategyDebateJob;
 use App\Jobs\RunStrategyDebateJob;
 use App\Models\StrategyMessage;
 use App\Models\StrategySession;
@@ -284,6 +285,44 @@ class StrategyRoomController extends Controller
         AnswerStrategyQuestionJob::dispatch((int) $session->tenant_id, $session->id, $data['agent'], trim($data['question']));
 
         return redirect()->to(route('strategy-room.show', $session->id) . '#sr-fim');
+    }
+
+    /**
+     * "Pedir a síntese de novo": quando a reunião terminou com as falas mas
+     * sem a síntese do Bruce (falha ou tempo esgotado na IA).
+     */
+    public function resynthesize(StrategySession $session)
+    {
+        $this->ensureEnabled();
+
+        if ((int) $session->tenant_id !== (int) auth()->user()->tenant_id) {
+            abort(403);
+        }
+
+        $session->healIfStale();
+        if ($session->status !== 'concluida') {
+            return back()->with('error', 'A diretoria ainda está em reunião. Aguarde terminar.');
+        }
+
+        $msgs = StrategyMessage::where('strategy_session_id', $session->id)->get(['agent', 'facts_used']);
+        if ($msgs->contains('agent', 'estrategista_chefe')) {
+            return back()->with('success', 'O Bruce já fez a síntese desta reunião.');
+        }
+        $falaram = $msgs->whereIn('agent', ['financeiro', 'inteligencia', 'mobilizacao', 'programas'])
+            ->pluck('agent')->unique()->values()->all();
+        if (!$falaram) {
+            return back()->with('error', 'Esta reunião não tem falas para resumir. Convoque uma nova.');
+        }
+
+        // Se o debate já aconteceu, não repete: só a síntese.
+        $jaDebateu = $msgs->contains(fn ($m) => collect((array) $m->facts_used)
+            ->contains(fn ($f) => is_string($f) && str_starts_with($f, 'reacao:')));
+
+        $session->update(['status' => 'em_andamento']);
+        FinishStrategyDebateJob::dispatch((int) $session->tenant_id, $session->id, $falaram, !$jaDebateu);
+
+        return redirect()->route('strategy-room.show', $session->id)
+            ->with('success', 'Pedimos a síntese ao Bruce de novo. A página atualiza sozinha.');
     }
 
     /**

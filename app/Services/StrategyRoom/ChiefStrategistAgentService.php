@@ -22,6 +22,9 @@ use Illuminate\Support\Facades\Log;
  */
 class ChiefStrategistAgentService
 {
+    /** Tempo da chamada de síntese (s). Cabe no FinishStrategyDebateJob (300 s). */
+    public const HTTP_TIMEOUT = 150;
+
     public const AGENT_KEY     = 'estrategista_chefe';
     public const DEFAULT_MODEL = 'deepseek-v4-pro';
 
@@ -71,7 +74,9 @@ class ChiefStrategistAgentService
             ['role' => 'user',   'content' => PromptRules::userTurn('Sintetize as falas acima e proponha ate 3 acoes, a primeira sendo a prioritaria. Devolva SOMENTE o JSON no formato instruido.', $session->agenda)],
         ];
 
-        $response = $this->deepSeek->chat($messages, $this->model(), null, (int) $session->tenant_id);
+        // O modelo do Bruce é o mais lento e o prompt é grande (falas, debate,
+        // memória): 150 s numa tentativa só, em vez de 60 s x 3.
+        $response = $this->deepSeek->chat($messages, $this->model(), null, (int) $session->tenant_id, self::HTTP_TIMEOUT);
 
         if (isset($response['error'])) {
             Log::warning('StrategyRoom/Chefe: DeepSeek erro', [
@@ -178,7 +183,7 @@ PROMPT;
             ['role' => 'user',   'content' => PromptRules::userTurn('Responda a pergunta do gestor. Devolva SOMENTE o JSON no formato instruido.', $session->agenda, $question, StrategyLabels::transcript($sessionId))],
         ];
 
-        $response = $this->deepSeek->chat($messages, $this->model(), null, (int) $session->tenant_id);
+        $response = $this->deepSeek->chat($messages, $this->model(), null, (int) $session->tenant_id, 90);
         if (isset($response['error'])) {
             return ['error' => $response['error'], 'session_id' => $sessionId];
         }

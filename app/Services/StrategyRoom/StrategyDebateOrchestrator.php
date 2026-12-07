@@ -47,6 +47,15 @@ class StrategyDebateOrchestrator
      */
     public function run(int $tenantId, ?int $sessionId = null): array
     {
+        return $this->runAgents($tenantId, $sessionId, true);
+    }
+
+    /**
+     * Fase 1: as quatro falas. Com $finish = false para aí (o job da tela
+     * despacha o FinishStrategyDebateJob em seguida).
+     */
+    public function runAgents(int $tenantId, ?int $sessionId = null, bool $finish = false): array
+    {
         $session = $sessionId
             ? StrategySession::withoutGlobalScopes()->findOrFail($sessionId)
             : StrategySession::create([
@@ -111,13 +120,50 @@ class StrategyDebateOrchestrator
             $out['programas'] = $prog;
         }
 
-        // 4b) Rodada de debate: cada agente que falou reage a uma colega.
-        //     Falha aqui não derruba a reunião — só fica sem aquela reação.
+        if (!$finish) {
+            return $out;
+        }
+
+        // 4b + 5) Debate e síntese — no fluxo da tela rodam num job separado
+        //         (FinishStrategyDebateJob) para não estourar o tempo do job.
         $falaram = array_values(array_filter(
             ['financeiro', 'inteligencia', 'mobilizacao', 'programas'],
             fn ($a) => $out[$a] !== null,
         ));
-        if (config('strategy_room.debate_round', true) && count($falaram) >= 2) {
+        $fim = $this->finish($session->id, $falaram);
+        $out['sintese'] = $fim['sintese'];
+        $out['erros']   = array_merge($out['erros'], $fim['erros']);
+
+        return $out;
+    }
+
+    /**
+     * Fase 2: rodada de debate (opcional) + síntese do Bruce. Sem nenhuma
+     * fala dos agentes, só encerra a sessão.
+     *
+     * @param  string[]  $falaram  agentes que falaram (vazio = descobre no banco)
+     * @return array{sintese: ?array, erros: array}
+     */
+    public function finish(int $sessionId, array $falaram = [], bool $withDebate = true): array
+    {
+        $session = StrategySession::withoutGlobalScopes()->findOrFail($sessionId);
+        $out = ['sintese' => null, 'erros' => []];
+
+        if (!$falaram) {
+            $falaram = \App\Models\StrategyMessage::withoutGlobalScopes()
+                ->where('strategy_session_id', $sessionId)
+                ->whereIn('agent', ['financeiro', 'inteligencia', 'mobilizacao', 'programas'])
+                ->pluck('agent')->unique()->values()->all();
+        }
+
+        if (!$falaram) {
+            $session->update(['status' => 'concluida']);
+            return $out;
+        }
+
+        // Rodada de debate: cada agente que falou reage a uma colega.
+        // Falha aqui não derruba a reunião — só fica sem aquela reação.
+        if ($withDebate && config('strategy_room.debate_round', true) && count($falaram) >= 2) {
             foreach ($falaram as $agent) {
                 $r = $this->debate->react($session->id, $agent);
                 if (isset($r['error'])) {
@@ -128,20 +174,15 @@ class StrategyDebateOrchestrator
             }
         }
 
-        // 5) Chefe — sintetiza se pelo menos 1 agente falou
-        if ($out['financeiro'] || $out['inteligencia'] || $out['mobilizacao'] || $out['programas']) {
-            $chief = $this->chefe->synthesize($session->id);
-            if (isset($chief['error'])) {
-                $out['erros'][] = ['agente' => 'estrategista_chefe', 'msg' => $chief['error']];
-                Log::warning('StrategyRoom/Orquestrador: chefe falhou', [
-                    'session' => $session->id, 'err' => $chief['error'],
-                ]);
-                $session->update(['status' => 'concluida']);
-            } else {
-                $out['sintese'] = $chief;
-            }
-        } else {
+        $chief = $this->chefe->synthesize($session->id);
+        if (isset($chief['error'])) {
+            $out['erros'][] = ['agente' => 'estrategista_chefe', 'msg' => $chief['error']];
+            Log::warning('StrategyRoom/Orquestrador: chefe falhou', [
+                'session' => $session->id, 'err' => $chief['error'],
+            ]);
             $session->update(['status' => 'concluida']);
+        } else {
+            $out['sintese'] = $chief;
         }
 
         return $out;
