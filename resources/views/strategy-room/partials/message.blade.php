@@ -18,21 +18,20 @@
                 $rf = (array) $m->facts_used;
                 $alvo = $agents[$rf[0] ?? ''] ?? null;
                 $pos = substr((string) collect($rf)->first(fn ($f) => is_string($f) && str_starts_with($f, 'reacao:')), 7);
-                // Artigo certo: "com a Maria", "da Olga", "o Time Vibra".
-                $masc = ($rf[0] ?? '') === 'mobilizacao';
                 $posMeta = [
-                    'concorda'    => ['Concorda com ' . ($masc ? 'o' : 'a'), '#047857', '#ecfdf5', 'fa-thumbs-up'],
-                    'discorda'    => ['Discorda ' . ($masc ? 'do' : 'da'), '#b91c1c', '#fef2f2', 'fa-hand-paper'],
-                    'complementa' => ['Complementa ' . ($masc ? 'o' : 'a'), '#1d4ed8', '#eff6ff', 'fa-plus-circle'],
-                ][$pos] ?? ['Comenta', '#475569', '#f1f5f9', 'fa-comment'];
+                    'concorda'    => ['#047857', '#ecfdf5', 'fa-thumbs-up'],
+                    'discorda'    => ['#b91c1c', '#fef2f2', 'fa-hand-paper'],
+                    'complementa' => ['#1d4ed8', '#eff6ff', 'fa-plus-circle'],
+                ][$pos] ?? ['#475569', '#f1f5f9', 'fa-comment'];
+                $rotulo = \App\Services\StrategyRoom\StrategyLabels::reactionLabel($pos, (string) ($rf[0] ?? ''));
             @endphp
             <div class="sr-reaction" style="display: flex; gap: 14px; align-items: flex-start; background: white; border: 1px solid #e2e8f0; border-radius: 16px; padding: 14px 18px; margin-left: 48px;">
                 <div style="flex: none; width: 36px; height: 36px; border-radius: 11px; background: linear-gradient(135deg, {{ $a['from'] }}, {{ $a['to'] }}); color: white; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 0.85rem;">{{ $a['initials'] }}</div>
                 <div style="flex: 1; min-width: 0;">
                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px;">
                         <strong style="color: #1e293b; font-size: 0.92rem;">{{ $a['name'] }}</strong>
-                        <span style="background: {{ $posMeta[2] }}; color: {{ $posMeta[1] }}; border-radius: 99px; padding: 2px 10px; font-size: 0.72rem; font-weight: 800;">
-                            <i class="fas {{ $posMeta[3] }}"></i> {{ $posMeta[0] }}{{ $alvo ? ' ' . $alvo['name'] : '' }}
+                        <span style="background: {{ $posMeta[1] }}; color: {{ $posMeta[0] }}; border-radius: 99px; padding: 2px 10px; font-size: 0.72rem; font-weight: 800;">
+                            <i class="fas {{ $posMeta[2] }}"></i> {{ $rotulo }}
                         </span>
                     </div>
                     <div style="color: #334155; font-size: 0.92rem; line-height: 1.55;">{!! \App\Services\StrategyRoom\StrategyLabels::renderContent((string) $m->content) !!}</div>

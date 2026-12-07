@@ -261,6 +261,13 @@ class Kernel extends ConsoleKernel
                  ->withoutOverlapping()
                  ->runInBackground();
 
+        // Sala de Estratégia: reunião mensal automática (1ª segunda-feira do
+        // mês; o comando confere a data). Só organizações que ligaram a opção.
+        $schedule->command('strategy:monthly-meeting')
+                 ->dailyAt('07:53')
+                 ->withoutOverlapping()
+                 ->runInBackground();
+
         // Anti-Ban 2026 (Fase 3): calcula taxa de resposta 7d por instância
         // ativa e emite Log::critical se ficar abaixo do limiar saudável (5%).
         // Semanal aos domingos 03:00 — período de baixíssima carga.

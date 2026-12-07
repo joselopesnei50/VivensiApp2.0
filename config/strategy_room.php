@@ -38,6 +38,16 @@ return [
     */
     'debate_round' => (bool) env('STRATEGY_DEBATE_ROUND', true),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Ata por e-mail
+    |--------------------------------------------------------------------------
+    | Ao fim de cada reunião com síntese, envia a ata (resumo + PDF) para os
+    | destinatários configurados na Sala (ou e-mail do relatório semanal /
+    | administrador). Reunião mensal automática: 1ª segunda-feira do mês.
+    */
+    'ata_email' => (bool) env('STRATEGY_ATA_EMAIL', true),
+
     'models' => [
         'financeiro'   => env('STRATEGY_MODEL_FINANCEIRO',   'deepseek-v4-flash'),
         'inteligencia' => env('STRATEGY_MODEL_INTELIGENCIA', 'deepseek-v4-flash'),
