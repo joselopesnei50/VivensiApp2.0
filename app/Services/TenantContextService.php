@@ -40,11 +40,11 @@ class TenantContextService
         return Cache::remember($this->cacheKey($tenantId), self::CACHE_TTL, function () use ($tenantId) {
             $income  = (float) Transaction::where('tenant_id', $tenantId)
                 ->where('type', 'income')->where('status', 'paid')
-                ->whereMonth('date', now()->month)->sum('amount');
+                ->whereYear('date', now()->year)->whereMonth('date', now()->month)->sum('amount');
 
             $expense = (float) Transaction::where('tenant_id', $tenantId)
                 ->where('type', 'expense')->where('status', 'paid')
-                ->whereMonth('date', now()->month)->sum('amount');
+                ->whereYear('date', now()->year)->whereMonth('date', now()->month)->sum('amount');
 
             $tenant   = Tenant::find($tenantId);
             $waConfig = WhatsappConfig::withoutGlobalScopes()

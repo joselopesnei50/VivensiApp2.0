@@ -35,7 +35,7 @@ class ProgramsAgentService
         private DeepSeekService $deepSeek,
     ) {}
 
-    public function speak(int $tenantId, ?int $sessionId = null): array
+    public function speak(int $tenantId, ?int $sessionId = null, ?string $agenda = null, ?string $question = null): array
     {
         $session = $sessionId
             ? StrategySession::withoutGlobalScopes()->findOrFail($sessionId)
@@ -52,7 +52,7 @@ class ProgramsAgentService
             : 'Analise a execucao dos programas do tenant — frequencia/evasao e tarefas dos projetos. Chame as ferramentas relevantes. Devolva SOMENTE o JSON no formato instruido.';
         $messages = [
             ['role' => 'system', 'content' => PromptRules::withLanguage($this->buildSystemPrompt($mode))],
-            ['role' => 'user',   'content' => $userPrompt],
+            ['role' => 'user',   'content' => PromptRules::userTurn($userPrompt, $agenda, $question, ($question && $sessionId) ? StrategyLabels::transcript($sessionId) : null)],
         ];
         $tools = ProgramsAgentTools::definitions($mode);
 

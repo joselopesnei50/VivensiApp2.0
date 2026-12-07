@@ -34,7 +34,7 @@ class MobilizationAgentService
         private DeepSeekService $deepSeek,
     ) {}
 
-    public function speak(int $tenantId, ?int $sessionId = null): array
+    public function speak(int $tenantId, ?int $sessionId = null, ?string $agenda = null, ?string $question = null): array
     {
         $session = $sessionId
             ? StrategySession::withoutGlobalScopes()->findOrFail($sessionId)
@@ -48,7 +48,7 @@ class MobilizationAgentService
 
         $messages = [
             ['role' => 'system', 'content' => PromptRules::withLanguage($this->buildSystemPrompt($mode))],
-            ['role' => 'user',   'content' => 'Analise a mobilizacao do tenant — canais de campanha e saude da base. Chame as ferramentas relevantes. Devolva SOMENTE o JSON no formato instruido.'],
+            ['role' => 'user',   'content' => PromptRules::userTurn('Analise a mobilizacao do tenant — canais de campanha e saude da base. Chame as ferramentas relevantes. Devolva SOMENTE o JSON no formato instruido.', $agenda, $question, ($question && $sessionId) ? StrategyLabels::transcript($sessionId) : null)],
         ];
         $tools = MobilizationAgentTools::definitions();
 
