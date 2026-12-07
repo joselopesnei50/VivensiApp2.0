@@ -20,7 +20,16 @@
         </div>
 
         @if($ata['sintese'])
-            <p style="margin:0 0 6px;font-size:0.8rem;font-weight:700;color:#4338ca;text-transform:uppercase;letter-spacing:.06em;">O que o Bruce concluiu</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 8px;">
+                <tr>
+                    <td style="vertical-align:middle;padding-right:10px;">
+                        <img src="{{ asset('img/bruce/bruceia-icone-128.png') }}" alt="BruceIA" width="32" height="32" style="display:block;border-radius:9px;">
+                    </td>
+                    <td style="vertical-align:middle;font-size:0.8rem;font-weight:700;color:#c2410c;text-transform:uppercase;letter-spacing:.06em;">
+                        O que o Bruce concluiu <span style="color:#94a3b8;font-weight:600;text-transform:none;letter-spacing:0;">· BruceIA</span>
+                    </td>
+                </tr>
+            </table>
             <p style="margin:0 0 20px;font-size:0.95rem;color:#334155;line-height:1.65;">{{ $ata['sintese'] }}</p>
         @endif
 

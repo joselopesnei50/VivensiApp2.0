@@ -47,16 +47,23 @@
             if ($isFailure) { $facts = []; }
         @endphp
         <div class="sr-message-card" style="border-left: 5px solid {{ $a['color'] }};">
+            @if(!empty($a['img']))
+                <img src="{{ $a['img'] }}" alt="{{ $a['name'] }} · BruceIA" class="sr-avatar-big" style="padding: 0; object-fit: cover; box-shadow: 0 0 0 3px rgba(255,122,26,.18), 0 10px 26px rgba(234,88,12,.28);">
+            @else
             <div class="sr-avatar-big" style="background: linear-gradient(135deg, {{ $a['from'] }}, {{ $a['to'] }});">
                 {{ $a['initials'] }}
                 <span class="sr-avatar-icon" style="color: {{ $a['color'] }};">
                     <i class="fas {{ $a['icon'] }}"></i>
                 </span>
             </div>
+            @endif
 
             <div style="flex: 1; min-width: 0;">
                 <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px; flex-wrap: wrap;">
                     <strong style="color: #1e293b; font-size: 1.1rem; font-weight: 900;">{{ $a['name'] }}</strong>
+                    @if(!empty($a['img']))
+                        <span style="background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; border-radius: 99px; padding: 2px 9px; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em;">BruceIA</span>
+                    @endif
 @unless($isFailure)
                     <span class="sr-conf-badge" style="background: {{ $conf['bg'] }}; color: {{ $conf['fg'] }}; border: 1px solid {{ $conf['border'] }};">
                         <i class="fas {{ $conf['icon'] }}"></i> {{ $conf['label'] }}

@@ -59,10 +59,12 @@ class StrategyRoomController extends Controller
                 'sub_role'  => 'CEO · Moderador',
                 'bio'       => 'Responde à sua pauta, propõe até três ações com prazo e conversa com você. Nunca recebe dado bruto — só as falas da equipe.',
                 'icon'      => 'fa-chess-king',
-                'color'     => '#4f46e5',
-                'from'      => '#6366f1',
-                'to'        => '#4338ca',
+                // Identidade BruceIA: laranja da marca e o ícone oficial.
+                'color'     => '#ea580c',
+                'from'      => '#FF7A1A',
+                'to'        => '#ea580c',
                 'initials'  => 'B',
+                'img'       => '/img/bruce/bruceia-icone-256.png',
                 'ordem'     => 5,
             ],
             'financeiro' => [
@@ -150,7 +152,78 @@ class StrategyRoomController extends Controller
         $ataPara     = $tenantModel ? app(StrategyMinutesService::class)->recipients($tenantModel) : [];
         $canConfig   = in_array(auth()->user()->role, ['ngo', 'manager', 'super_admin'], true);
 
-        return view('strategy-room.index', compact('sessions', 'agents', 'mode', 'tenantModel', 'ataPara', 'canConfig'));
+        // Resumo de cada reunião para a lista e os cartões do topo.
+        $rows = $sessions->map(function (StrategySession $s) {
+            $acoes = is_array($s->proposed_action['acoes'] ?? null) ? $s->proposed_action['acoes'] : [];
+            if (!$acoes && !empty($s->proposed_action['titulo'])) {
+                $acoes = [['status' => $s->kanban_card_id ? 'aprovada' : 'proposta']];
+            }
+            $st = collect($acoes)->countBy(fn ($a) => $a['status'] ?? 'proposta');
+            $pend = (int) ($st['proposta'] ?? 0);
+
+            $badge = match (true) {
+                $s->status === 'em_andamento'                 => 'andamento',
+                $pend > 0                                     => 'decidir',
+                !$acoes && $s->messages_count > 0             => 'sem_sintese',
+                default                                       => 'concluida',
+            };
+
+            return [
+                'session'    => $s,
+                'titulo'     => $s->agenda ?: match ($s->trigger_type) {
+                    'auto_health_drop'   => 'Queda na nota de um projeto',
+                    'auto_donor_decline' => 'Doadores em declínio',
+                    'mensal'             => 'Reunião mensal',
+                    default              => 'Diagnóstico geral',
+                },
+                'origem'     => match ($s->trigger_type) {
+                    'manual_ui'                               => 'Painel',
+                    'mensal'                                  => 'Mensal',
+                    'auto_health_drop', 'auto_donor_decline'  => 'Automática',
+                    default                                   => 'Sistema',
+                },
+                'automatica' => in_array($s->trigger_type, ['mensal', 'auto_health_drop', 'auto_donor_decline'], true),
+                'acoes'      => count($acoes),
+                'aprovadas'  => (int) ($st['aprovada'] ?? 0),
+                'descartadas'=> (int) ($st['descartada'] ?? 0),
+                'pendentes'  => $pend,
+                'badge'      => $badge,
+            ];
+        });
+
+        $pendentesTotal = $rows->sum('pendentes');
+        $pendenteRow    = $rows->firstWhere('pendentes', '>', 0);
+        $ultimaAta      = $sessions->whereNotNull('ata_sent_at')->sortByDesc('ata_sent_at')->first();
+        $proximaMensal  = ($tenantModel && $tenantModel->strategy_monthly_enabled) ? self::nextMonthlyDate((int) $tenantModel->id) : null;
+
+        return view('strategy-room.index', compact(
+            'sessions', 'agents', 'mode', 'tenantModel', 'ataPara', 'canConfig',
+            'rows', 'pendentesTotal', 'pendenteRow', 'ultimaAta', 'proximaMensal'
+        ));
+    }
+
+    /**
+     * Próxima reunião mensal: 1ª segunda-feira deste mês se ainda não
+     * aconteceu; senão, a do mês que vem.
+     */
+    public static function nextMonthlyDate(int $tenantId): \Carbon\Carbon
+    {
+        $primeira = fn (\Carbon\Carbon $mes) => $mes->copy()->startOfMonth()->modify('first monday of this month')->startOfDay();
+
+        $deste = $primeira(now());
+        $jaTeve = StrategySession::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('trigger_type', 'mensal')
+            ->where('created_at', '>=', now()->startOfMonth())
+            ->exists();
+
+        // Hoje é a 1ª segunda? Só conta se o agendador (07:53) ainda não passou.
+        $aindaVem = $deste->gt(today()) || ($deste->isToday() && now()->format('H:i') < self::MONTHLY_TIME);
+        if ($aindaVem && !$jaTeve) {
+            return $deste;
+        }
+
+        return $primeira(now()->addMonthNoOverflow()->startOfMonth());
     }
 
     public function show(Request $request, StrategySession $session)
@@ -196,6 +269,9 @@ class StrategyRoomController extends Controller
             'is_running'     => $session->status === 'em_andamento',
         ]);
     }
+
+    /** Horário da reunião mensal automática (igual ao agendador em Console\\Kernel). */
+    public const MONTHLY_TIME = '07:53';
 
     /** Máximo de perguntas do gestor por reunião (custo de IA). */
     public const MAX_QUESTIONS_PER_SESSION = 10;

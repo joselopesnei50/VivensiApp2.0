@@ -508,7 +508,11 @@
                         @if($ag)
                             <label class="sr-ask-chip">
                                 <input type="radio" name="agent" value="{{ $key }}" {{ old('agent', $lastAsked) === $key ? 'checked' : '' }}>
+                                @if(!empty($ag['img']))
+                                    <img src="{{ $ag['img'] }}" alt="" style="width: 22px; height: 22px; border-radius: 7px;">
+                                @else
                                 <span style="width: 22px; height: 22px; border-radius: 7px; background: linear-gradient(135deg, {{ $ag['from'] }}, {{ $ag['to'] }}); color: white; display: inline-flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 900;">{{ $ag['initials'] }}</span>
+                                @endif
                                 {{ $ag['name'] }} <span style="color: #94a3b8; font-weight: 600;">· {{ $ag['role'] }}</span>
                             </label>
                         @endif
