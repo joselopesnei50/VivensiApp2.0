@@ -17,8 +17,9 @@ use Illuminate\Support\Facades\Log;
  * Controller cria uma StrategySession vazia em_andamento e dispatcha esse job.
  * A view do detalhe faz polling (auto-refresh) ate o status virar concluida.
  *
- * Timeout: 180s cobre com folga um debate tipico de ~40-90s no atual
- * mix flash x3 + pro. Se explodir, marca session como concluida com erro.
+ * So as quatro falas (tipico 60-120 s); o debate e a sintese do Bruce
+ * seguem no FinishStrategyDebateJob. Se explodir, marca a session como
+ * concluida.
  */
 class RunStrategyDebateJob implements ShouldQueue
 {
@@ -35,7 +36,23 @@ class RunStrategyDebateJob implements ShouldQueue
     public function handle(StrategyDebateOrchestrator $orchestrator): void
     {
         try {
-            $orchestrator->run($this->tenantId, $this->sessionId);
+            // Fase 1: as quatro falas. A fase 2 (debate + Bruce) roda em outro
+            // job, com o próprio tempo limite — tudo junto passava de 4 min e
+            // o job era interrompido justo na vez do Bruce.
+            $out = $orchestrator->runAgents($this->tenantId, $this->sessionId);
+
+            $falaram = array_values(array_filter(
+                ['financeiro', 'inteligencia', 'mobilizacao', 'programas'],
+                fn ($a) => !empty($out[$a]),
+            ));
+
+            if ($falaram) {
+                FinishStrategyDebateJob::dispatch($this->tenantId, $this->sessionId, $falaram);
+            } else {
+                StrategySession::withoutGlobalScopes()
+                    ->where('id', $this->sessionId)
+                    ->update(['status' => 'concluida']);
+            }
         } catch (\Throwable $e) {
             Log::error('StrategyRoom/Job: debate falhou', [
                 'session_id' => $this->sessionId,
