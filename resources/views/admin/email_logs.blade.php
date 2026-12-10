@@ -26,7 +26,7 @@
 <div class="vivensi-card" style="padding: 0; overflow: hidden;">
     <div style="padding: 20px 25px; border-bottom: 1px solid #f1f5f9; background: #f8fafc;">
         <h4 style="margin: 0; font-size: 1rem; color: #334155;">Campanhas de e-mail disparadas</h4>
-        <p style="margin: 4px 0 0; font-size: 0.82rem; color: #64748b;">Da Vivensi e dos clientes. Clique na campanha para ver o conteúdo e as métricas.</p>
+        <p style="margin: 4px 0 0; font-size: 0.82rem; color: #64748b;">Das campanhas dos clientes, a Vivensi vê só o operacional: organização, data, quantidade e status. Nome, assunto, conteúdo e destinatários são da organização.</p>
     </div>
     <div class="table-responsive">
         <table class="table" style="width: 100%; border-collapse: collapse; margin-bottom: 0;">
@@ -37,6 +37,7 @@
                     <th style="padding: 15px 25px; text-align: left; font-size: 0.8rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Campanha / Assunto</th>
                     <th style="padding: 15px 25px; text-align: center; font-size: 0.8rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Destinatários</th>
                     <th style="padding: 15px 25px; text-align: center; font-size: 0.8rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Status</th>
+                    <th style="padding: 15px 25px; text-align: right; font-size: 0.8rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Ações</th>
                 </tr>
             </thead>
             <tbody>
@@ -60,17 +61,40 @@
                         </span>
                     </td>
                     <td style="padding: 15px 25px;">
-                        <a href="{{ route('admin.email_campaigns.show', $c) }}" style="color: #1e293b; font-weight: 700; font-size: 0.9rem; text-decoration: none;">{{ $c->name }}</a>
-                        <div style="color: #64748b; font-size: 0.8rem;">{{ \Illuminate\Support\Str::limit($c->subject, 70) }}</div>
+                        @if($own)
+                            <a href="{{ route('admin.email_campaigns.show', $c) }}" style="color: #1e293b; font-weight: 700; font-size: 0.9rem; text-decoration: none;">{{ $c->name }}</a>
+                            <div style="color: #64748b; font-size: 0.8rem;">{{ \Illuminate\Support\Str::limit($c->subject, 70) }}</div>
+                        @else
+                            <span style="color: #94a3b8; font-size: 0.82rem;"><i class="fas fa-lock me-1"></i> Conteúdo da organização</span>
+                        @endif
                     </td>
                     <td style="padding: 15px 25px; text-align: center; color: #1e293b; font-weight: 700;">{{ $c->recipient_count ? number_format($c->recipient_count, 0, ',', '.') : '—' }}</td>
                     <td style="padding: 15px 25px; text-align: center;">
                         <span style="background: {{ $st[0] }}; color: {{ $st[1] }}; padding: 4px 12px; border-radius: 8px; font-size: 0.75rem; font-weight: 700;">{{ $st[2] }}</span>
                     </td>
+                    <td style="padding: 15px 25px; text-align: right; white-space: nowrap;">
+                        @if(!$own && $c->usesOwnDelivery() && $c->status === 'sending')
+                            <form method="POST" action="{{ route('admin.email_campaigns.pause', $c) }}" style="margin:0;"
+                                  onsubmit="return confirm('Pausar o envio desta campanha do cliente? Use só em emergência (spam, abuso ou erro grave). A ação fica registrada no log do admin.');">
+                                @csrf
+                                <button type="submit" style="padding: 6px 12px; border-radius: 8px; border: none; background: #fffbeb; color: #b45309; font-size: 0.75rem; font-weight: 700; cursor: pointer;">
+                                    <i class="fas fa-pause me-1"></i> Pausa de emergência
+                                </button>
+                            </form>
+                        @elseif(!$own && $c->usesOwnDelivery() && $c->status === 'paused')
+                            <form method="POST" action="{{ route('admin.email_campaigns.resume', $c) }}" style="margin:0;"
+                                  onsubmit="return confirm('Retomar o envio desta campanha do cliente? A ação fica registrada no log do admin.');">
+                                @csrf
+                                <button type="submit" style="padding: 6px 12px; border-radius: 8px; border: none; background: #eef2ff; color: #4f46e5; font-size: 0.75rem; font-weight: 700; cursor: pointer;">
+                                    <i class="fas fa-play me-1"></i> Retomar
+                                </button>
+                            </form>
+                        @endif
+                    </td>
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="5" style="padding: 40px; text-align: center; color: #94a3b8;">Nenhuma campanha disparada ainda.</td>
+                    <td colspan="6" style="padding: 40px; text-align: center; color: #94a3b8;">Nenhuma campanha disparada ainda.</td>
                 </tr>
                 @endforelse
             </tbody>
