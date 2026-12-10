@@ -13,10 +13,33 @@ use Illuminate\Support\Facades\Log;
 
 class EmailCampaignController extends Controller
 {
-    public function index()
+    /**
+     * Lista todas as campanhas (o super admin vê as de todas as organizações).
+     * Filtro: ?origem=vivensi | clientes, ou ?org=<tenant_id>.
+     */
+    public function index(Request $request)
     {
-        $campaigns = EmailCampaign::with('creator')->latest()->paginate(20);
-        return view('admin.email_campaigns.index', compact('campaigns'));
+        $origem = $request->query('origem');
+        $org    = (int) $request->query('org');
+
+        $q = EmailCampaign::with(['creator', 'tenant:id,name'])->latest();
+        if ($org > 0) {
+            $q->where('tenant_id', $org);
+        } elseif ($origem === 'vivensi') {
+            $q->where(fn ($w) => $this->whereOwn($w));
+        } elseif ($origem === 'clientes') {
+            $q->where(fn ($w) => $this->whereClient($w));
+        }
+        $campaigns = $q->paginate(20)->withQueryString();
+
+        // Organizações (clientes) que têm campanhas, para o filtro
+        $orgs = \App\Models\Tenant::whereIn('id',
+                EmailCampaign::query()->where(fn ($w) => $this->whereClient($w))->select('tenant_id')->distinct()
+            )->orderBy('name')->get(['id', 'name']);
+
+        $ownTenantId = $this->ownTenantId();
+
+        return view('admin.email_campaigns.index', compact('campaigns', 'orgs', 'origem', 'org', 'ownTenantId'));
     }
 
     public function create()
@@ -78,6 +101,10 @@ class EmailCampaignController extends Controller
     /** Editar: só rascunho, ou campanha com erro que ainda não enviou nada. */
     public function edit(EmailCampaign $emailCampaign)
     {
+        if ($blocked = $this->blockClientCampaign($emailCampaign)) {
+            return $blocked;
+        }
+
         if (!$this->isEditable($emailCampaign)) {
             return redirect()->route('admin.email_campaigns.show', $emailCampaign)
                 ->with('error', 'Só é possível editar campanhas que ainda não foram enviadas. Use "Duplicar" para reaproveitar o conteúdo.');
@@ -96,6 +123,10 @@ class EmailCampaignController extends Controller
 
     public function update(Request $request, EmailCampaign $emailCampaign)
     {
+        if ($blocked = $this->blockClientCampaign($emailCampaign)) {
+            return $blocked;
+        }
+
         if (!$this->isEditable($emailCampaign)) {
             return redirect()->route('admin.email_campaigns.show', $emailCampaign)
                 ->with('error', 'Esta campanha já foi enviada e não pode mais ser editada.');
@@ -113,6 +144,10 @@ class EmailCampaignController extends Controller
     /** Duplicar: copia conteúdo e público para um novo rascunho. */
     public function duplicate(EmailCampaign $emailCampaign)
     {
+        if ($blocked = $this->blockClientCampaign($emailCampaign)) {
+            return $blocked;
+        }
+
         $driver = $emailCampaign->delivery_driver ?: config('campaign_mail.default_driver', EmailCampaign::DRIVER_BREVO);
         // Campanha antiga da Brevo vira envio próprio se este for o padrão atual
         if ($driver === EmailCampaign::DRIVER_BREVO && config('campaign_mail.default_driver') === EmailCampaign::DRIVER_OWN) {
@@ -279,7 +314,10 @@ class EmailCampaignController extends Controller
             $engaged->each(fn ($r) => $r->setRelation('chat', $convs->get($r->id)));
         }
 
+        $emailCampaign->loadMissing('tenant:id,name');
+
         return view('admin.email_campaigns.show', [
+            'isOwn'             => $this->isOwnCampaign($emailCampaign),
             'campaign'          => $emailCampaign,
             'problemRecipients' => $problemRecipients,
             'chatFunnel'        => $chatFunnel,
@@ -289,6 +327,10 @@ class EmailCampaignController extends Controller
 
     public function destroy(EmailCampaign $emailCampaign)
     {
+        if ($blocked = $this->blockClientCampaign($emailCampaign)) {
+            return $blocked;
+        }
+
         if ($emailCampaign->status === 'sent') {
             return back()->with('error', 'Não é possível excluir uma campanha já enviada.');
         }
@@ -306,6 +348,10 @@ class EmailCampaignController extends Controller
      */
     public function send(EmailCampaign $emailCampaign)
     {
+        if ($blocked = $this->blockClientCampaign($emailCampaign)) {
+            return $blocked;
+        }
+
         // Envio próprio concluído com falhas pode ser reprocessado (só os que falharam)
         $retryFailed = $emailCampaign->usesOwnDelivery() && $emailCampaign->status === 'sent' && $emailCampaign->stat_failed > 0;
         if ($emailCampaign->status === 'sent' && !$retryFailed) {
@@ -404,6 +450,12 @@ class EmailCampaignController extends Controller
         if (!$emailCampaign->usesOwnDelivery() || $emailCampaign->status !== 'sending') {
             return back()->with('error', 'Só é possível pausar campanhas de envio próprio em andamento.');
         }
+        if (!$this->isOwnCampaign($emailCampaign)) {
+            // Pausa de emergência numa campanha de cliente (abuso, spam, erro grave)
+            $emailCampaign->update(['status' => 'paused', 'error_message' => 'Pausada pela equipe Vivensi em ' . now()->format('d/m/Y H:i') . '. Fale com o suporte para retomar.']);
+            \App\Models\AdminAuditLog::record('email_campaign.emergency_pause', $this->auditContext($emailCampaign));
+            return back()->with('success', 'Campanha do cliente pausada. A ação ficou registrada no log do admin.');
+        }
         $emailCampaign->update(['status' => 'paused', 'error_message' => 'Pausada manualmente em ' . now()->format('d/m/Y H:i') . '.']);
         return back()->with('success', 'Campanha pausada. Quem ainda não recebeu continua na fila.');
     }
@@ -416,6 +468,11 @@ class EmailCampaignController extends Controller
         }
         $emailCampaign->update(['status' => 'sending', 'error_message' => null]);
         \App\Jobs\SendOwnCampaignBatchJob::dispatch($emailCampaign->id)->onQueue('emails');
+        if (!$this->isOwnCampaign($emailCampaign)) {
+            // Retoma a fila que a própria campanha do cliente montou (não usa o público do admin)
+            \App\Models\AdminAuditLog::record('email_campaign.emergency_resume', $this->auditContext($emailCampaign));
+            return back()->with('success', 'Envio da campanha do cliente retomado. A ação ficou registrada no log do admin.');
+        }
         return back()->with('success', 'Envio retomado.');
     }
 
@@ -445,6 +502,68 @@ class EmailCampaignController extends Controller
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
+
+    /**
+     * Organização da Vivensi = a do super admin logado. Campanhas sem
+     * organização (criadas por admin sem tenant) também são da Vivensi.
+     */
+    private function ownTenantId(): ?int
+    {
+        $id = auth()->user()?->tenant_id;
+        return $id ? (int) $id : null;
+    }
+
+    public function isOwnCampaign(EmailCampaign $c): bool
+    {
+        return $c->tenant_id === null || (int) $c->tenant_id === $this->ownTenantId();
+    }
+
+    private function whereOwn($q)
+    {
+        $q->whereNull('tenant_id');
+        if ($own = $this->ownTenantId()) {
+            $q->orWhere('tenant_id', $own);
+        }
+        return $q;
+    }
+
+    private function whereClient($q)
+    {
+        $q->whereNotNull('tenant_id');
+        if ($own = $this->ownTenantId()) {
+            $q->where('tenant_id', '!=', $own);
+        }
+        return $q;
+    }
+
+    /**
+     * Campanha de cliente é só leitura no painel admin: editar, duplicar,
+     * excluir ou disparar daqui usaria o público do admin (todos os usuários
+     * da plataforma) com o conteúdo do cliente.
+     */
+    private function blockClientCampaign(EmailCampaign $c)
+    {
+        if ($this->isOwnCampaign($c)) {
+            return null;
+        }
+        $org = optional($c->tenant)->name ?? 'outra organização';
+        return redirect()->route('admin.email_campaigns.show', $c)
+            ->with('error', "Esta campanha é de {$org}. No painel admin ela é só para consulta: editar, duplicar, excluir e disparar ficam com o próprio cliente.");
+    }
+
+    private function auditContext(EmailCampaign $c): array
+    {
+        return [
+            'target_type'   => 'email_campaign',
+            'target_id'     => $c->id,
+            'target_name'   => $c->name,
+            'tenant_id'     => $c->tenant_id,
+            'tenant_name'   => optional($c->tenant)->name,
+            'subject'       => $c->subject,
+            'stat_sent'     => $c->stat_sent,
+            'recipient_count' => $c->recipient_count,
+        ];
+    }
 
     private function resolveRecipients(string $type, ?string $manualEmailsJson = null, ?int $contactListId = null): array
     {

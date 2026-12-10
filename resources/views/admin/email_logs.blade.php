@@ -4,14 +4,89 @@
 <div class="header-page" style="margin-bottom: 30px;">
     <div>
         <h6 style="color: #6366f1; font-weight: 700; text-transform: uppercase; margin: 0 0 5px 0; letter-spacing: 1px;">Auditoria de Comunicação</h6>
-        <h2 style="margin: 0; color: #111827; font-weight: 800; font-size: 2rem;">Logs de E-mail (Brevo)</h2>
+        <h2 style="margin: 0; color: #111827; font-weight: 800; font-size: 2rem;">Logs de E-mail</h2>
         <p style="color: #6b7280; margin: 5px 0 0 0;">Histórico completo de disparos e entregabilidade.</p>
     </div>
 </div>
 
+@php
+    $tipo = $tipo ?? 'automaticos';
+    $aba = fn ($on) => 'padding:9px 16px; border-radius:10px; font-weight:800; font-size:0.85rem; text-decoration:none; ' . ($on ? 'background:#6366f1; color:#fff;' : 'background:#fff; color:#475569; border:1px solid #e2e8f0;');
+@endphp
+<nav aria-label="Tipo de e-mail" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+    <a href="{{ route('admin.email_logs') }}" style="{{ $aba($tipo === 'automaticos') }}" @if($tipo === 'automaticos') aria-current="page" @endif>
+        <i class="fas fa-robot me-1"></i> E-mails automáticos
+    </a>
+    <a href="{{ route('admin.email_logs', ['tipo' => 'campanhas']) }}" style="{{ $aba($tipo === 'campanhas') }}" @if($tipo === 'campanhas') aria-current="page" @endif>
+        <i class="fas fa-bullhorn me-1"></i> Campanhas (todas as organizações)
+    </a>
+</nav>
+
+@if($tipo === 'campanhas')
+<div class="vivensi-card" style="padding: 0; overflow: hidden;">
+    <div style="padding: 20px 25px; border-bottom: 1px solid #f1f5f9; background: #f8fafc;">
+        <h4 style="margin: 0; font-size: 1rem; color: #334155;">Campanhas de e-mail disparadas</h4>
+        <p style="margin: 4px 0 0; font-size: 0.82rem; color: #64748b;">Da Vivensi e dos clientes. Clique na campanha para ver o conteúdo e as métricas.</p>
+    </div>
+    <div class="table-responsive">
+        <table class="table" style="width: 100%; border-collapse: collapse; margin-bottom: 0;">
+            <thead style="background: white; border-bottom: 1px solid #e2e8f0;">
+                <tr>
+                    <th style="padding: 15px 25px; text-align: left; font-size: 0.8rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Data/Hora</th>
+                    <th style="padding: 15px 25px; text-align: left; font-size: 0.8rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Organização</th>
+                    <th style="padding: 15px 25px; text-align: left; font-size: 0.8rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Campanha / Assunto</th>
+                    <th style="padding: 15px 25px; text-align: center; font-size: 0.8rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Destinatários</th>
+                    <th style="padding: 15px 25px; text-align: center; font-size: 0.8rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($campaigns as $c)
+                @php
+                    $own = $c->tenant_id === null || (int) $c->tenant_id === (int) ($ownTenantId ?? 0);
+                    $st = [
+                        'sending' => ['#fffbeb', '#d97706', 'ENVIANDO'],
+                        'sent'    => ['#f0fdf4', '#16a34a', 'ENVIADA'],
+                        'paused'  => ['#fffbeb', '#b45309', 'PAUSADA'],
+                        'error'   => ['#fef2f2', '#dc2626', 'ERRO'],
+                        'scheduled' => ['#eff6ff', '#3b82f6', 'AGENDADA'],
+                    ][$c->status] ?? ['#f1f5f9', '#64748b', mb_strtoupper((string) $c->status)];
+                    $quando = $c->sent_at ?? $c->updated_at;
+                @endphp
+                <tr style="border-bottom: 1px solid #f1f5f9;">
+                    <td style="padding: 15px 25px; color: #64748b; font-size: 0.85rem; white-space: nowrap;">{{ $quando ? $quando->format('d/m/Y H:i') : '—' }}</td>
+                    <td style="padding: 15px 25px;">
+                        <span style="background: {{ $own ? '#eef2ff' : '#e0f2fe' }}; color: {{ $own ? '#4f46e5' : '#0284c7' }}; padding: 3px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 600;">
+                            {{ $own ? 'Vivensi' : (optional($c->tenant)->name ?? ('Organização #' . $c->tenant_id)) }}
+                        </span>
+                    </td>
+                    <td style="padding: 15px 25px;">
+                        <a href="{{ route('admin.email_campaigns.show', $c) }}" style="color: #1e293b; font-weight: 700; font-size: 0.9rem; text-decoration: none;">{{ $c->name }}</a>
+                        <div style="color: #64748b; font-size: 0.8rem;">{{ \Illuminate\Support\Str::limit($c->subject, 70) }}</div>
+                    </td>
+                    <td style="padding: 15px 25px; text-align: center; color: #1e293b; font-weight: 700;">{{ $c->recipient_count ? number_format($c->recipient_count, 0, ',', '.') : '—' }}</td>
+                    <td style="padding: 15px 25px; text-align: center;">
+                        <span style="background: {{ $st[0] }}; color: {{ $st[1] }}; padding: 4px 12px; border-radius: 8px; font-size: 0.75rem; font-weight: 700;">{{ $st[2] }}</span>
+                    </td>
+                </tr>
+                @empty
+                <tr>
+                    <td colspan="5" style="padding: 40px; text-align: center; color: #94a3b8;">Nenhuma campanha disparada ainda.</td>
+                </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+    @if($campaigns->hasPages())
+    <div style="padding: 20px; border-top: 1px solid #f1f5f9;">
+        {{ $campaigns->links() }}
+    </div>
+    @endif
+</div>
+@else
 <div class="vivensi-card" style="padding: 0; overflow: hidden;">
     <div style="padding: 20px 25px; border-bottom: 1px solid #f1f5f9; background: #f8fafc;">
         <h4 style="margin: 0; font-size: 1rem; color: #334155;">Monitoramento de Disparos</h4>
+        <p style="margin: 4px 0 0; font-size: 0.82rem; color: #64748b;">E-mails automáticos do sistema, um por destinatário (relatórios, avisos, convites).</p>
     </div>
     
     <div class="table-responsive">
@@ -79,6 +154,7 @@
     </div>
     @endif
 </div>
+@endif
 
 <!-- Modal com Design Premium -->
 <div class="modal fade" id="responseModal" role="dialog" aria-modal="true" aria-labelledby="responseModalLabel" tabindex="-1" aria-hidden="true">

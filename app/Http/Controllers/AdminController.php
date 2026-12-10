@@ -515,13 +515,27 @@ class AdminController extends Controller
             abort(403);
         }
 
+        $tipo = request('tipo') === 'campanhas' ? 'campanhas' : 'automaticos';
+
+        // Aba "Campanhas": disparos em massa de todas as organizações (não
+        // passam pela tabela email_logs, que guarda só os e-mails automáticos).
+        if ($tipo === 'campanhas') {
+            $campaigns = \App\Models\EmailCampaign::with('tenant:id,name')
+                ->where('status', '!=', 'draft')
+                ->orderByRaw('COALESCE(sent_at, updated_at) DESC')
+                ->paginate(50)->withQueryString();
+            $ownTenantId = auth()->user()->tenant_id ? (int) auth()->user()->tenant_id : null;
+
+            return view('admin.email_logs', compact('tipo', 'campaigns', 'ownTenantId'));
+        }
+
         $logs = DB::table('email_logs')
                   ->leftJoin('tenants', 'email_logs.tenant_id', '=', 'tenants.id')
                   ->select('email_logs.*', 'tenants.name as tenant_name')
                   ->orderBy('email_logs.created_at', 'desc')
-                  ->paginate(50);
+                  ->paginate(50)->withQueryString();
 
-        return view('admin.email_logs', compact('logs'));
+        return view('admin.email_logs', compact('tipo', 'logs'));
     }
     public function suspendTenant($id)
     {
