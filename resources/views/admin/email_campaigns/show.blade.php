@@ -18,21 +18,19 @@
                 $canEdit = $campaign->status === 'draft'
                     || ($campaign->status === 'error' && !$campaign->brevo_campaign_id && !(int) $campaign->stat_sent);
             @endphp
-            @if($canEdit && ($isOwn ?? true))
+            @if($canEdit)
                 <a href="{{ route('admin.email_campaigns.edit', $campaign) }}"
                    style="padding:14px 22px; border-radius:14px; background:#f1f5f9; color:#334155; font-weight:800; font-size:0.9rem; text-decoration:none; display:inline-flex; align-items:center;">
                     <i class="fas fa-pen me-2"></i>Editar
                 </a>
             @endif
-            @if($isOwn ?? true)
             <form action="{{ route('admin.email_campaigns.duplicate', $campaign) }}" method="POST" style="margin:0;">
                 @csrf
                 <button type="submit" style="padding:14px 22px; border:none; border-radius:14px; background:#f1f5f9; color:#334155; font-weight:800; font-size:0.9rem; cursor:pointer;">
                     <i class="fas fa-copy me-2"></i>Duplicar
                 </button>
             </form>
-            @endif
-            @if(($isOwn ?? true) && (in_array($campaign->status, ['draft', 'error']) || $retryOwnFailed))
+            @if(in_array($campaign->status, ['draft', 'error']) || $retryOwnFailed)
                 <form id="formDispararCampanha" action="{{ route('admin.email_campaigns.send', $campaign) }}" method="POST">
                     @csrf
                     <button type="button"
@@ -43,17 +41,15 @@
                 </form>
             @endif
             @if($campaign->usesOwnDelivery() && $campaign->status === 'sending')
-                <form action="{{ route('admin.email_campaigns.pause', $campaign) }}" method="POST"
-                      @unless($isOwn ?? true) onsubmit="return confirm('Pausar a campanha deste cliente? Use só em emergência (spam, abuso ou erro grave). A ação fica registrada no log do admin.');" @endunless>
+                <form action="{{ route('admin.email_campaigns.pause', $campaign) }}" method="POST">
                     @csrf
                     <button type="submit" style="padding:14px 24px; border:none; border-radius:14px; background:#fffbeb; color:#b45309; font-weight:800; font-size:0.9rem; cursor:pointer;">
-                        <i class="fas fa-pause me-2"></i>{{ ($isOwn ?? true) ? 'Pausar' : 'Pausa de emergência' }}
+                        <i class="fas fa-pause me-2"></i>Pausar
                     </button>
                 </form>
             @endif
             @if($campaign->usesOwnDelivery() && $campaign->status === 'paused')
-                <form action="{{ route('admin.email_campaigns.resume', $campaign) }}" method="POST"
-                      @unless($isOwn ?? true) onsubmit="return confirm('Retomar o envio da campanha deste cliente? Ela continua para quem ainda não recebeu. A ação fica registrada no log do admin.');" @endunless>
+                <form action="{{ route('admin.email_campaigns.resume', $campaign) }}" method="POST">
                     @csrf
                     <button type="submit" style="padding:14px 24px; border:none; border-radius:14px; background:#6366f1; color:white; font-weight:800; font-size:0.9rem; cursor:pointer;">
                         <i class="fas fa-play me-2"></i>Retomar envio
@@ -72,16 +68,6 @@
         </div>
     </div>
 </div>
-
-@unless($isOwn ?? true)
-    <div class="ec-cliente" style="background:#f0fdfa; color:#115e59; padding:16px 20px; border-radius:12px; margin-bottom:24px; border:1px solid #99f6e4; display:flex; align-items:flex-start; gap:12px;">
-        <i class="fas fa-building" style="margin-top:3px;"></i>
-        <div>
-            <strong>Campanha de {{ optional($campaign->tenant)->name ?? ('Organização #' . $campaign->tenant_id) }}</strong>
-            <div style="font-size:0.88rem; margin-top:3px;">Só para consulta. Editar, duplicar, excluir e disparar ficam com o próprio cliente. Em emergência (spam, abuso ou erro grave), você pode pausar o envio; a ação fica registrada no log do admin.</div>
-        </div>
-    </div>
-@endunless
 
 @if(session('success'))
     <div style="background:#ecfdf5; color:#065f46; padding:16px 20px; border-radius:12px; margin-bottom:24px; border:1px solid #a7f3d0; font-weight:700; display:flex; align-items:center; gap:10px;">

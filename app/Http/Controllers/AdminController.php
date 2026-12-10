@@ -113,7 +113,8 @@ class AdminController extends Controller
                               ->get();
 
         // 6. Últimas campanhas de e-mail
-        $latestCampaigns = \App\Models\EmailCampaign::with('creator')
+        // Só as da Vivensi: campanhas de clientes são dados deles
+        $latestCampaigns = \App\Support\AdminCampaignScope::own(\App\Models\EmailCampaign::with('creator'))
             ->latest()
             ->limit(5)
             ->get();
@@ -517,8 +518,10 @@ class AdminController extends Controller
 
         $tipo = request('tipo') === 'campanhas' ? 'campanhas' : 'automaticos';
 
-        // Aba "Campanhas": disparos em massa de todas as organizações (não
-        // passam pela tabela email_logs, que guarda só os e-mails automáticos).
+        // Aba "Campanhas": disparos em massa (não passam pela tabela email_logs,
+        // que guarda só os e-mails automáticos). Das campanhas de clientes a
+        // view mostra só dados operacionais: organização, data, quantidade e
+        // status. Nome, assunto e conteúdo são da organização.
         if ($tipo === 'campanhas') {
             $campaigns = \App\Models\EmailCampaign::with('tenant:id,name')
                 ->where('status', '!=', 'draft')
