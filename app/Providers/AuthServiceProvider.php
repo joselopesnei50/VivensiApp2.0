@@ -31,10 +31,20 @@ class AuthServiceProvider extends ServiceProvider
             return !($u->role === 'employee' && optional($u->tenant)->type === 'ngo');
         });
 
-        // super_admin sempre passa — verificado antes de qualquer Gate/Policy
-        Gate::before(function (User $user, string $ability) {
-            if ($user->role === 'super_admin') return true;
-            return null;
+        // super_admin passa nos gates de módulo, mas nunca sobre um registro de
+        // outra organização: os dados das organizações são delas (auditoria
+        // 12/12/2026). Com um model de outro tenant nos argumentos, nega.
+        Gate::before(function (User $user, string $ability, array $arguments = []) {
+            if ($user->role !== 'super_admin') return null;
+            foreach ($arguments as $arg) {
+                if ($arg instanceof \Illuminate\Database\Eloquent\Model
+                    && array_key_exists('tenant_id', $arg->getAttributes())
+                    && $arg->getAttribute('tenant_id') !== null
+                    && (int) $arg->getAttribute('tenant_id') !== (int) $user->tenant_id) {
+                    return false;
+                }
+            }
+            return true;
         });
 
         // ── Gates de módulo ───────────────────────────────────────────────────

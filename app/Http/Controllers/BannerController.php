@@ -22,7 +22,7 @@ class BannerController extends Controller
     public function index()
     {
         $this->checkAccess();
-        $banners = Banner::latest()->get();
+        $banners = Banner::forCurrentTenant()->latest()->get();
         $formats = Banner::formats();
         return view('banners.index', compact('banners', 'formats'));
     }
@@ -66,7 +66,7 @@ class BannerController extends Controller
         Gate::authorize('update', $banner);
         $banner->load('sections');
         $sectionTypes   = $this->getSectionTypes();
-        $scheduledPosts = ScheduledPost::where('status', 'scheduled')->get();
+        $scheduledPosts = ScheduledPost::forCurrentTenant()->where('status', 'scheduled')->get();
         $formats        = Banner::formats();
         return view('banners.builder', compact('banner', 'sectionTypes', 'scheduledPosts', 'formats'));
     }

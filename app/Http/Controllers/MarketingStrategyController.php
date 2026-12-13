@@ -13,7 +13,7 @@ class MarketingStrategyController extends Controller
 {
     public function index()
     {
-        $plans = MarketingPlan::orderByDesc('created_at')->paginate(10);
+        $plans = MarketingPlan::forCurrentTenant()->orderByDesc('created_at')->paginate(10);
         return view('marketing.index', compact('plans'));
     }
 
@@ -80,11 +80,13 @@ class MarketingStrategyController extends Controller
 
     public function show(MarketingPlan $marketing)
     {
+        abort_unless($marketing->belongsToCurrentTenant(), 404);
         return view('marketing.show', compact('marketing'));
     }
 
     public function status(MarketingPlan $marketing)
     {
+        abort_unless($marketing->belongsToCurrentTenant(), 404);
         return response()->json([
             'status'          => $marketing->status,
             'mindmap_data'    => $marketing->mindmap_data,
@@ -100,6 +102,7 @@ class MarketingStrategyController extends Controller
      */
     public function regenerateGuide(MarketingPlan $marketing, MarketingAIService $ai)
     {
+        abort_unless($marketing->belongsToCurrentTenant(), 404);
         if ($marketing->status !== 'done') {
             return response()->json([
                 'success' => false,
@@ -133,6 +136,7 @@ class MarketingStrategyController extends Controller
 
     public function destroy(MarketingPlan $marketing)
     {
+        abort_unless($marketing->belongsToCurrentTenant(), 404);
         $marketing->delete();
         return redirect()->route('marketing.index')->with('success', 'Plano removido.');
     }

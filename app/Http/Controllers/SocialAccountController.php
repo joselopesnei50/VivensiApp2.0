@@ -20,7 +20,7 @@ class SocialAccountController extends Controller
     /** Lista contas conectadas do tenant */
     public function index()
     {
-        $accounts  = SocialAccount::orderByDesc('created_at')->get();
+        $accounts  = SocialAccount::forCurrentTenant()->orderByDesc('created_at')->get();
         $configured = $this->auth->isConfigured();
         return view('social.accounts', compact('accounts', 'configured'));
     }
@@ -68,6 +68,7 @@ class SocialAccountController extends Controller
     /** Desconecta (desativa) uma conta */
     public function disconnect(SocialAccount $account)
     {
+        abort_unless($account->belongsToCurrentTenant(), 404);
         Gate::authorize('disconnect', $account);
 
         $account->update(['is_active' => false, 'access_token' => '']);
@@ -78,6 +79,7 @@ class SocialAccountController extends Controller
     /** Remove permanentemente */
     public function destroy(SocialAccount $account)
     {
+        abort_unless($account->belongsToCurrentTenant(), 404);
         Gate::authorize('delete', $account);
         $account->delete();
         return back()->with('success', 'Conta removida.');

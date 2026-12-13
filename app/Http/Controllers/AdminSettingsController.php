@@ -84,8 +84,12 @@ class AdminSettingsController extends Controller
         // Bot Vendedor "Bruno" — id do tenant designado como "Vivensi Comercial".
         // Conversas inbound nesse tenant viram Bruno automaticamente.
         $bruno_sales_bot_tenant_id = (int) SystemSetting::getValue('bruno_sales_bot_tenant_id', 0);
+        // Só organizações da Vivensi (com usuário super admin) + a já configurada:
+        // apontar o Bruno para um cliente traria as conversas de WhatsApp dele
+        // para os handoffs do admin.
         try {
-            $bruno_tenants = \App\Models\Tenant::orderBy('name')->get(['id', 'name']);
+            $bruno_tenants = \App\Models\Tenant::whereIn('id', self::brunoAllowedTenantIds())
+                ->orderBy('name')->get(['id', 'name']);
         } catch (\Throwable $e) {
             $bruno_tenants = collect();
         }
@@ -216,6 +220,14 @@ class AdminSettingsController extends Controller
             'social_ai_monthly_quota'   => 'nullable|integer|min:1|max:500',
             'together_image_model'      => 'nullable|string|max:200',
         ]);
+
+        // Valida antes de gravar qualquer configuração (evita salvar pela metade)
+        $brunoTidReq = (int) ($validated['bruno_sales_bot_tenant_id'] ?? 0);
+        if ($brunoTidReq > 0 && !in_array($brunoTidReq, self::brunoAllowedTenantIds(), true)) {
+            return back()->withInput()->withErrors([
+                'bruno_sales_bot_tenant_id' => 'O Bruno só pode atender numa organização da Vivensi.',
+            ]);
+        }
 
         // Only overwrite secret keys if user provided a non-empty value.
         foreach ([
@@ -381,5 +393,18 @@ class AdminSettingsController extends Controller
         ]);
 
         return redirect()->back()->with('success', 'Configurações de API atualizadas com sucesso!');
+    }
+
+    /** Organizações onde o Bruno pode atender: as que têm super admin, mais a já configurada. */
+    public static function brunoAllowedTenantIds(): array
+    {
+        $ids = \App\Models\User::where('role', 'super_admin')
+            ->whereNotNull('tenant_id')->distinct()->pluck('tenant_id')
+            ->map(fn ($v) => (int) $v)->all();
+        $atual = (int) SystemSetting::getValue('bruno_sales_bot_tenant_id', 0);
+        if ($atual > 0) {
+            $ids[] = $atual;
+        }
+        return array_values(array_unique($ids));
     }
 }
