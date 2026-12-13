@@ -424,8 +424,8 @@
     <div class="exec-card p-0">
         <div class="exec-card-head px-4 py-3 border-bottom">
             <div>
-                <div class="exec-card-title">Usuários com Acesso ao Bot</div>
-                <div class="exec-card-sub">Usuários com telefone cadastrado podem interagir via WhatsApp</div>
+                <div class="exec-card-title">Equipe Vivensi no Bot</div>
+                <div class="exec-card-sub">Só a equipe da Vivensi aparece aqui. Quem é de uma organização cliente cadastra o próprio WhatsApp em Meu Perfil.</div>
             </div>
             <span class="tab-count-lg">{{ $users->where('phone', '!=', null)->count() }} com acesso</span>
         </div>

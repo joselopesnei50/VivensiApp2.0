@@ -124,21 +124,14 @@ class ProfileController extends Controller
             'projetos' => DB::table('project_members')
                 ->join('projects', 'projects.id', '=', 'project_members.project_id')
                 ->where('project_members.user_id', $user->id)
-                ->select('projects.id', 'projects.title', 'projects.status', 'project_members.role', 'project_members.created_at')
+                ->where('projects.tenant_id', $user->tenant_id)
+                ->select('projects.id', 'projects.name', 'projects.status', 'project_members.access_level', 'project_members.created_at')
                 ->get(),
-            'mensagens_whatsapp' => DB::table('whatsapp_messages')
-                ->where('tenant_id', $user->tenant_id)
-                ->where('direction', 'outbound')
-                ->select('id', 'to_number', 'body', 'status', 'created_at')
-                ->limit(500)
-                ->get(),
-            'chats_internos' => DB::table('internal_chat_messages')
-                ->where('sender_id', $user->id)
-                ->select('id', 'body', 'created_at')
-                ->get(),
+            // Só o que é da pessoa: mensagens de WhatsApp da organização não
+            // são dado pessoal dela (antes saíam as 500 últimas da organização).
             'notificacoes' => DB::table('notifications')
-                ->where('notifiable_id', $user->id)
-                ->select('id', 'type', 'data', 'read_at', 'created_at')
+                ->where('user_id', $user->id)
+                ->select('id', 'type', 'title', 'message', 'read_at', 'created_at')
                 ->limit(200)
                 ->get(),
             'historico_acessos' => DB::table('login_activities')

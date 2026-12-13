@@ -67,9 +67,11 @@ class BotController extends Controller
         $tenantId    = auth()->user()->tenant_id;
         $waConfig    = WhatsappConfig::withoutGlobalScopes()->where('tenant_id', $tenantId)->first();
 
-        // Usuários do sistema com seus telefones
-        $users = User::withoutGlobalScopes()
-            ->whereNotNull('tenant_id')
+        // Só a equipe da Vivensi. O WhatsApp de quem é de uma organização
+        // cliente é cadastrado pela própria pessoa em Meu Perfil: o bot age
+        // em nome de quem tem o número, então a Vivensi não define número de
+        // cliente (auditoria de isolamento 13/12/2026).
+        $users = self::teamUsersQuery()
             ->orderBy('name')
             ->get(['id', 'name', 'email', 'role', 'phone', 'status']);
 
@@ -145,7 +147,7 @@ class BotController extends Controller
     {
         $request->validate(['phone' => 'nullable|string|max:20']);
 
-        $user = User::withoutGlobalScopes()->findOrFail($id);
+        $user = self::teamUsersQuery()->where('id', $id)->firstOrFail();
         $previousPhone = $user->phone;
 
         $phone = $request->filled('phone')
@@ -164,6 +166,16 @@ class BotController extends Controller
         ]);
 
         return back()->with('success', "✅ Telefone de {$user->name} atualizado.");
+    }
+
+    /** Pessoas da equipe da Vivensi: marcadas como time da plataforma ou da organização matriz de quem está logado. */
+    private static function teamUsersQuery()
+    {
+        $matriz = (int) auth()->user()->tenant_id;
+
+        return User::withoutGlobalScopes()->where(function ($q) use ($matriz) {
+            $q->where('is_platform_team', true)->orWhere('tenant_id', $matriz);
+        });
     }
 
     public function createInstance(Request $request)
