@@ -9,7 +9,7 @@ class SocialAccountPolicy
 {
     public function before(User $user): ?bool
     {
-        if ($user->role === 'super_admin') return true;
+        // super_admin: o Gate::before já libera (só dentro da organização dele)
         return null;
     }
 

@@ -23,18 +23,18 @@ class ScheduledPostController extends Controller
         // geração, descartados) ficam só na tela de Posts Automáticos.
         $hidden = ['generating', 'pending_approval', 'gen_error', 'discarded'];
 
-        $posts = ScheduledPost::with(['account', 'metrics'])
+        $posts = ScheduledPost::forCurrentTenant()->with(['account', 'metrics'])
             ->whereNotIn('status', $hidden)
             ->when($filter, fn ($q) => $q->where('status', $filter))
             ->orderByDesc('scheduled_at')
             ->paginate(12)
             ->withQueryString();
 
-        $accounts = SocialAccount::where('is_active', true)->get();
+        $accounts = SocialAccount::forCurrentTenant()->where('is_active', true)->get();
 
-        // Contadores por status pros filtros no topo — usa withoutGlobalScopes
-        // não; queremos respeitar tenant (BelongsToTenant já filtra automático).
-        $counts = ScheduledPost::query()
+        // Contadores por status pros filtros no topo, só da organização do
+        // usuário (o super admin não tem o filtro automático).
+        $counts = ScheduledPost::forCurrentTenant()
             ->whereNotIn('status', $hidden)
             ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
@@ -47,7 +47,7 @@ class ScheduledPostController extends Controller
 
     public function create()
     {
-        $accounts = SocialAccount::where('is_active', true)->get();
+        $accounts = SocialAccount::forCurrentTenant()->where('is_active', true)->get();
         return view('social.posts.create', compact('accounts'));
     }
 
@@ -96,7 +96,7 @@ class ScheduledPostController extends Controller
 
         // Conta é opcional — sem conta o post fica como rascunho
         $accountId = $data['social_account_id'] ?? null;
-        $account   = $accountId ? SocialAccount::findOrFail($accountId) : null;
+        $account   = $accountId ? SocialAccount::forCurrentTenant()->findOrFail($accountId) : null;
 
         $mediaUrl   = null;
         $mediaType  = 'none';
@@ -180,13 +180,15 @@ class ScheduledPostController extends Controller
 
     public function edit(ScheduledPost $post)
     {
+        abort_unless($post->belongsToCurrentTenant(), 404);
         abort_if($post->status !== 'scheduled', 403, 'Apenas posts agendados podem ser editados.');
-        $accounts = SocialAccount::where('is_active', true)->get();
+        $accounts = SocialAccount::forCurrentTenant()->where('is_active', true)->get();
         return view('social.posts.edit', compact('post', 'accounts'));
     }
 
     public function update(Request $request, ScheduledPost $post)
     {
+        abort_unless($post->belongsToCurrentTenant(), 404);
         abort_if($post->status !== 'scheduled', 403, 'Apenas posts agendados podem ser editados.');
 
         // Grava BRT direto (app.timezone = America/Sao_Paulo). Ver comentário no store().
@@ -214,6 +216,7 @@ class ScheduledPostController extends Controller
 
     public function destroy(ScheduledPost $post)
     {
+        abort_unless($post->belongsToCurrentTenant(), 404);
         Gate::authorize('delete', $post);
         abort_if($post->status === 'published', 403, 'Não é possível excluir um post já publicado.');
         $post->delete();
@@ -223,7 +226,7 @@ class ScheduledPostController extends Controller
     /** API: retorna posts para o calendário (JSON) */
     public function calendar()
     {
-        $posts = ScheduledPost::with(['account', 'metrics'])
+        $posts = ScheduledPost::forCurrentTenant()->with(['account', 'metrics'])
             ->whereIn('status', ['draft', 'scheduled', 'publishing', 'published', 'failed', 'pending_approval'])
             ->get()
             ->map(function ($p) {

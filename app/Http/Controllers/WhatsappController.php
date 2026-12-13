@@ -1111,7 +1111,15 @@ class WhatsappController extends Controller
             abort(403);
         }
 
-        $chat = WhatsappChat::findOrFail($chatId);
+        // Só conversas da própria Vivensi (organização do super admin ou a do
+        // bot vendedor Bruno). Contato de WhatsApp de cliente é dado do cliente.
+        $vivensiTenants = array_values(array_filter([
+            (int) auth()->user()->tenant_id,
+            (int) \App\Models\SystemSetting::getValue('bruno_sales_bot_tenant_id', 0),
+        ]));
+        $chat = WhatsappChat::withoutGlobalScopes()
+            ->whereIn('tenant_id', $vivensiTenants)
+            ->findOrFail($chatId);
 
         $validated = $request->validate([
             'stage_id' => 'required|exists:sales_stages,id',

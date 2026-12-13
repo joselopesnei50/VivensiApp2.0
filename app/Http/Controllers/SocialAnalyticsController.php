@@ -23,7 +23,7 @@ class SocialAnalyticsController extends Controller
         $to   = now()->endOfDay();
 
         // Posts publicados no período (com métricas eager loaded)
-        $posts = ScheduledPost::with(['account', 'metrics'])
+        $posts = ScheduledPost::forCurrentTenant()->with(['account', 'metrics'])
             ->where('status', 'published')
             ->whereBetween('scheduled_at', [$from, $to])
             ->orderByDesc('scheduled_at')
@@ -68,7 +68,7 @@ class SocialAnalyticsController extends Controller
             ->values();
 
         // Breakdown por rede (soma métricas de todas linhas do período)
-        $byNetwork = PostMetric::whereBetween('created_at', [$from, $to])
+        $byNetwork = PostMetric::forCurrentTenant()->whereBetween('created_at', [$from, $to])
             ->selectRaw('source, SUM(impressions) as impressions, SUM(reach) as reach,
                          SUM(likes) as likes, SUM(comments) as comments, SUM(shares) as shares,
                          SUM(saved) as saved, SUM(engagement) as engagement, COUNT(*) as posts')

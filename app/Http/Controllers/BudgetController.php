@@ -105,7 +105,7 @@ class BudgetController extends Controller
             ->groupBy('category_id', 'type')
             ->get();
 
-        $categories = FinancialCategory::orderBy('type')->orderBy('name')->get()->keyBy('id');
+        $categories = FinancialCategory::forCurrentTenant()->orderBy('type')->orderBy('name')->get()->keyBy('id');
 
         $filename = 'orcamento-' . $year . '-' . date('Y-m-d_His') . '.csv';
 
@@ -177,8 +177,8 @@ class BudgetController extends Controller
             ->groupBy('category_id', 'type')
             ->get();
 
-        $incomeCategories = FinancialCategory::where('type', 'income')->orderBy('name')->get();
-        $expenseCategories = FinancialCategory::where('type', 'expense')->orderBy('name')->get();
+        $incomeCategories = FinancialCategory::forCurrentTenant()->where('type', 'income')->orderBy('name')->get();
+        $expenseCategories = FinancialCategory::forCurrentTenant()->where('type', 'expense')->orderBy('name')->get();
 
         $plannedIncome = (float) $targets->where('type', 'income')->sum('amount');
         $plannedExpense = (float) $targets->where('type', 'expense')->sum('amount');
@@ -221,7 +221,7 @@ class BudgetController extends Controller
         foreach ($items as $catId => $amount) {
             if ($amount === null) continue;
 
-            $category = FinancialCategory::find($catId);
+            $category = FinancialCategory::forCurrentTenant()->find($catId);
             if (!$category) continue;
 
             BudgetTarget::updateOrCreate(

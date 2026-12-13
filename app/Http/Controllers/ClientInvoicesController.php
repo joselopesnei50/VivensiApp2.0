@@ -34,12 +34,12 @@ class ClientInvoicesController extends Controller
                 }
             }
 
-            // Tenant scope aplicado pelo trait BelongsToTenant em Invoice.
-            $unpaid = Invoice::unpaid()
+            // Filtro explícito: o super admin não tem o filtro automático.
+            $unpaid = Invoice::forCurrentTenant()->unpaid()
                 ->orderBy('due_date')
                 ->get();
 
-            $paid = Invoice::paid()
+            $paid = Invoice::forCurrentTenant()->paid()
                 ->orderByDesc('paid_at')
                 ->limit(24) // 2 anos de histórico já bastam pro cliente
                 ->get();

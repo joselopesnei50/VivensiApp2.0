@@ -20,6 +20,10 @@ class FailedJobsController extends Controller
             $payload        = json_decode($job->payload, true);
             $job->job_class = data_get($payload, 'displayName', 'N/A');
             $job->attempts  = data_get($payload, 'attempts', '?');
+            // O texto do erro pode trazer dados de clientes (valores de SQL,
+            // e-mails, telefones): mostra mascarado.
+            $job->exception = \App\Support\PiiMask::apply($job->exception);
+            unset($job->payload);
             return $job;
         });
 

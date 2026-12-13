@@ -28,7 +28,7 @@ class WhatsappConsumoController extends Controller
         $from = now()->subDays($days)->startOfDay();
         $to   = now()->endOfDay();
 
-        $base = WhatsappConversation::billable()->between($from, $to);
+        $base = WhatsappConversation::forCurrentTenant()->billable()->between($from, $to);
 
         $summary = [
             'total_conversations' => (clone $base)->count(),

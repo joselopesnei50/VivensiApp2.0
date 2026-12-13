@@ -27,6 +27,26 @@ trait BelongsToTenant
             ->where((new static)->getTable() . '.tenant_id', $tenantId);
     }
 
+    /**
+     * Consulta já filtrada pela organização do usuário logado. Use nas telas
+     * das organizações: o super admin não tem o filtro automático, então sem
+     * isto ele veria os dados de todas as organizações.
+     */
+    public static function forCurrentTenant(): Builder
+    {
+        return static::query()->where(
+            (new static)->getTable() . '.tenant_id',
+            (int) (Auth::user()?->tenant_id ?? 0)
+        );
+    }
+
+    /** O registro é da organização do usuário logado? (inclusive para o super admin) */
+    public function belongsToCurrentTenant(): bool
+    {
+        $user = Auth::user();
+        return $user !== null && $this->tenant_id !== null && (int) $this->tenant_id === (int) $user->tenant_id;
+    }
+
     protected static function bootBelongsToTenant()
     {
         // 1. Aplicar filtro global de tenant_id em todas as consultas (SELECT)

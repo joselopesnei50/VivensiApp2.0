@@ -82,9 +82,6 @@ class AdminController extends Controller
 
         // 4. Adoção de Features (Lego Builder vs Doações)
         $totalBlocks = LandingPageSection::count();
-        $totalDonations = Transaction::where('type', 'income')
-                                     ->where('description', 'LIKE', '%doação%')
-                                     ->count();
 
         // 5. Origem dos Leads (Atribuição que criamos)
         $leadSourceData = LandingPageMetric::select('page_key', DB::raw('SUM(registrations) as count'))
@@ -126,7 +123,7 @@ class AdminController extends Controller
             'mrr', 'newClientsMonth', 'churnRate',
             'growthLabels', 'growthValues',
             'churnRiskUsers',
-            'totalBlocks', 'totalDonations',
+            'totalBlocks',
             'leadSourceData',
             'totalTenants', 'totalUsers', 'onlineUsers', 'recentTenants', 'lpMetrics', 'planDistribution',
             'latestCampaigns',
