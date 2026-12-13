@@ -179,9 +179,14 @@ final class StrategyLabels
     {
         $safe = e($content);
 
-        return preg_replace_callback('/`([^`\n]{1,80})`/u', function ($m) {
+        $out = preg_replace_callback('/`([^`\n]{1,80})`/u', function ($m) {
             return '<strong>' . e(self::fact(html_entity_decode($m[1], ENT_QUOTES))) . '</strong>';
         }, $safe) ?? $safe;
+
+        // Código de beneficiário (B-00042) abre o cadastro, dentro da organização.
+        return preg_replace_callback('/\bB-\d{5,}\b/u', function ($m) {
+            return '<a href="' . e(url('/ngo/beneficiaries/codigo/' . $m[0])) . '" class="sr-codigo" title="Abrir o caso">' . $m[0] . '</a>';
+        }, $out) ?? $out;
     }
 
     /**

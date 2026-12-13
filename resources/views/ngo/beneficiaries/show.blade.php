@@ -100,6 +100,8 @@
     </div>
 </div>
 
+@include('ngo.beneficiaries.partials.acompanhamento_card')
+
 <div class="grid-2" style="grid-template-columns: 1fr 2fr; gap: 20px;">
     <!-- Coluna Esquerda: Dados e Família -->
     <div style="display: flex; flex-direction: column; gap: 20px;">

@@ -52,6 +52,7 @@
 @endphp
 
 <style>
+    .sr-codigo { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: #0f766e; text-decoration: underline dotted; }
     .sr-show-hero {
         position: relative;
         background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);

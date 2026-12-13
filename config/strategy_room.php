@@ -70,6 +70,12 @@ return [
     'daily_quota' => (int) env('STRATEGY_ROOM_DAILY_QUOTA', 10),
 
     /*
+    | Orientações da Noêmia por caso (cadastro do beneficiário), por organização
+    | e por dia. 0 = sem limite.
+    */
+    'case_review_daily_quota' => (int) env('STRATEGY_CASE_REVIEW_DAILY_QUOTA', 40),
+
+    /*
     |--------------------------------------------------------------------------
     | Trigger automático por queda de health score (Fase 3.1)
     |--------------------------------------------------------------------------

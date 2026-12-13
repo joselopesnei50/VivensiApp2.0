@@ -103,6 +103,10 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         // Beneficiários
         Route::get('/beneficiaries',           [App\Http\Controllers\BeneficiaryController::class, 'index']);
         Route::get('/beneficiaries/insights',  [App\Http\Controllers\BeneficiaryController::class, 'insights']);
+        // Acompanhamento caso a caso (Noêmia, etapa 3)
+        Route::get('/beneficiaries/acompanhamento',    [App\Http\Controllers\BeneficiaryCaseController::class, 'index'])->name('ngo.beneficiaries.cases');
+        Route::get('/beneficiaries/codigo/{codigo}',   [App\Http\Controllers\BeneficiaryCaseController::class, 'byCode'])->name('ngo.beneficiaries.by_code');
+        Route::post('/beneficiaries/{id}/orientacao',  [App\Http\Controllers\BeneficiaryCaseController::class, 'review'])->name('ngo.beneficiaries.case_review')->middleware('throttle:web_ai');
         // Attendance export global — movido pra BeneficiaryAttendanceController em 2026-07-18
         Route::get('/beneficiaries/attendances/export', [App\Http\Controllers\BeneficiaryAttendanceController::class, 'exportAllAttendancesCsv'])->middleware('throttle:web_export');
         // Reports — movidos pra BeneficiaryReportController em 2026-07-18
