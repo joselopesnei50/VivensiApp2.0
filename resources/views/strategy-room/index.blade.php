@@ -9,8 +9,11 @@
     $temas  = ($mode ?? null) === \App\Enums\StrategyRoomMode::Negocio
         ? ['Como faturar mais nos próximos 3 meses?', 'Quais clientes estamos perdendo?', 'Estou perto do teto do MEI?', 'Onde cortar custos sem perder vendas?']
         : ['Como fechar o ano no azul?', 'Onde buscar recursos nos próximos 3 meses?', 'Como não perder os doadores que temos?', 'Quais projetos precisam de atenção agora?'];
-    // Posições na mesa (px dentro de uma área de 460 x 420), na ordem da equipe.
-    $lugares = [[70, 150], [390, 150], [110, 305], [350, 305]];
+    // Posições na mesa (px dentro de uma área de 460 de largura), na ordem da equipe.
+    $mesaCheia = $equipe->count() > 4;
+    $lugares = $mesaCheia
+        ? [[60, 132], [400, 132], [76, 282], [384, 282], [160, 372], [300, 372]]
+        : [[70, 150], [390, 150], [110, 305], [350, 305]];
     $diasSemana = ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.'];
 @endphp
 <style>
@@ -58,6 +61,9 @@
     }
     .sr-mesa-tampo::after { content: ""; position: absolute; inset: 40px 40px; border-radius: 50%; border: 1px dashed rgba(165,180,252,.35); }
     .sr-mesa-centro { position: absolute; left: 130px; top: 205px; width: 200px; text-align: center; }
+    .sr-mesa-6 { height: 490px; }
+    .sr-mesa-6 .sr-mesa-tampo { top: 140px; height: 215px; }
+    .sr-mesa-6 .sr-mesa-centro { top: 222px; }
     .sr-seat {
         position: absolute; width: 150px; margin-left: -75px; background: none; border: none; padding: 0; color: inherit;
         display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; cursor: default;
@@ -83,6 +89,9 @@
     }
     .sr-fila { display: flex; justify-content: space-between; gap: 6px; margin-top: 22px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.12); }
     .sr-fila .sr-seat { position: relative; width: auto; margin: 0; flex: 1; }
+    /* Sete à mesa: duas fileiras (4 + 3) no celular. */
+    .sr-fila-7 { flex-wrap: wrap; justify-content: center; row-gap: 14px; }
+    .sr-fila-7 .sr-seat { flex: 0 0 23%; }
 
     /* Cartões */
     .sr-card { background: #fff; border-radius: 22px; padding: 22px 24px; border: 1px solid #eef2f7; height: 100%; }
@@ -141,7 +150,7 @@
             <p class="sr-lead">O <strong style="color: #fdba74;">Bruce</strong>, a inteligência da BruceIA, conduz uma diretoria de agentes que lê o seu painel, debate e entrega um plano com prazo. A ata chega por e-mail.</p>
 
             {{-- Celular / telas menores: a mesa vira uma fileira --}}
-            <div class="sr-fila d-xl-none">
+            <div class="sr-fila d-xl-none{{ $mesaCheia ? ' sr-fila-7' : '' }}">
                 @foreach(array_merge([$bruce], $equipe->all()) as $a)
                     @continue(!$a)
                     <button type="button" class="sr-seat" aria-label="{{ $a['name'] }}: {{ $a['bio'] }}">
@@ -171,14 +180,14 @@
                 </div>
                 <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
                     <button type="submit" class="sr-btn-go"><i class="fas fa-play"></i> Convocar reunião</button>
-                    <span style="color: rgba(199,210,254,.78); font-size: .82rem; line-height: 1.4;">1 a 2 minutos · sem pauta,<br>vira um diagnóstico geral</span>
+                    <span style="color: rgba(199,210,254,.78); font-size: .82rem; line-height: 1.4;">Leva alguns minutos · sem pauta,<br>vira um diagnóstico geral</span>
                 </div>
             </form>
         </div>
 
         {{-- Computador: a mesa --}}
         <div class="col-xl-5 d-none d-xl-block">
-            <div class="sr-mesa">
+            <div class="sr-mesa{{ $mesaCheia ? ' sr-mesa-6' : '' }}">
                 <div class="sr-mesa-tampo"></div>
                 <div class="sr-mesa-centro">
                     <div style="color: rgba(199,210,254,.7); font-size: .68rem; font-weight: 700; letter-spacing: .14em;">NA MESA HOJE</div>
@@ -272,7 +281,7 @@
                 <div style="text-align: center; padding: 36px 10px 20px;">
                     <img src="{{ asset('img/bruce/bruceia-icone-128.png') }}" alt="" style="width: 56px; height: 56px; border-radius: 16px; margin-bottom: 14px;">
                     <div style="color: #0f172a; font-weight: 800; font-size: 1.1rem;">Nenhuma reunião ainda</div>
-                    <div style="color: #64748b; font-size: .9rem; margin-top: 6px;">Escreva uma pauta acima e convoque a primeira. Em 1 a 2 minutos a diretoria debate e propõe até três ações.</div>
+                    <div style="color: #64748b; font-size: .9rem; margin-top: 6px;">Escreva uma pauta acima e convoque a primeira. Em alguns minutos a diretoria debate e propõe até três ações.</div>
                 </div>
             @else
                 <div id="sr-lista">
@@ -312,7 +321,7 @@
             <h2 style="margin: 0 0 16px; color: #0f172a; font-size: 1.1rem; font-weight: 800;">Como funciona</h2>
             @php
                 $passos = [
-                    ['#10b981', 'A equipe fala', 'Olga, Maria, Time Vibra e Sofia consultam os dados de cada área.'],
+                    ['#10b981', 'A equipe fala', $equipe->pluck('name')->join(', ', ' e ') . ' consultam os dados de cada área.'],
                     ['#ec4899', 'Debate', 'Cada uma reage a uma colega: concorda, discorda ou complementa.'],
                     ['#FF7A1A', 'Bruce decide', 'A BruceIA propõe até 3 ações com prazo. Você aprova, ajusta ou descarta.'],
                     ['#3b82f6', 'Ata por e-mail', 'O PDF da reunião chega para a diretoria.'],

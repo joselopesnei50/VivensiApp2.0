@@ -96,7 +96,9 @@ class StrategyMinutesService
             default              => 'Convocada pelo sistema',
         };
 
-        $text = fn ($m) => trim(preg_replace('/`([^`]+)`/u', '$1', strip_tags(StrategyLabels::renderContent((string) $m->content))));
+        // A ata sai por e-mail e em PDF: o código do beneficiário (B-00042)
+        // fica só na plataforma, onde o acesso é controlado.
+        $text = fn ($m) => self::maskCodes(trim(preg_replace('/`([^`]+)`/u', '$1', strip_tags(StrategyLabels::renderContent((string) $m->content)))));
 
         return [
             'session'   => $session,
@@ -105,6 +107,7 @@ class StrategyMinutesService
             'data'      => $session->created_at?->timezone(config('app.timezone'))->format('d/m/Y \à\s H:i'),
             'gatilho'   => $gatilho,
             'pauta'     => $session->agenda,
+            'participantes' => self::participantes($reuniao->pluck('agent')->all()),
             'falas'     => $falas->map(fn ($m) => ['nome' => StrategyLabels::persona($m->agent), 'area' => StrategyLabels::ROLES[$m->agent] ?? '', 'texto' => $text($m)])->values()->all(),
             'debate'    => $debate->map(function ($m) use ($text) {
                 $f = (array) $m->facts_used;
@@ -113,8 +116,8 @@ class StrategyMinutesService
             })->values()->all(),
             'sintese'   => $sintese ? $text($sintese) : null,
             'acoes'     => array_map(fn ($a) => [
-                'titulo'    => (string) ($a['titulo'] ?? ''),
-                'descricao' => (string) ($a['descricao'] ?? ''),
+                'titulo'    => self::maskCodes((string) ($a['titulo'] ?? ''), false),
+                'descricao' => self::maskCodes((string) ($a['descricao'] ?? '')),
                 'prazo'     => $a['prazo_dias'] ?? null,
                 'area'      => !empty($a['area']) ? StrategyLabels::persona($a['area']) : null,
                 'status'    => match ($a['status'] ?? 'proposta') {
@@ -130,6 +133,32 @@ class StrategyMinutesService
             ])->values()->all(),
             'url'       => route('strategy-room.show', $session->id),
         ];
+    }
+
+    /** "Bruce (Estrategista-Chefe), Olga (Financeiro) e Noêmia (Atendimentos)" — só quem falou. */
+    public static function participantes(array $agentes): string
+    {
+        $quem = array_values(array_intersect(array_merge(['estrategista_chefe'], StrategyLabels::TEAM), $agentes));
+        if (!$quem) {
+            $quem = ['estrategista_chefe'];
+        }
+        $nomes = array_map(fn ($a) => StrategyLabels::persona($a) . ' (' . StrategyLabels::ROLES[$a] . ')', $quem);
+        $ultimo = array_pop($nomes);
+
+        return $nomes ? implode(', ', $nomes) . ' e ' . $ultimo : $ultimo;
+    }
+
+    public const CODES_NOTE = '(Por sigilo, os códigos dos beneficiários aparecem só na Sala de Estratégia.)';
+
+    /** Troca códigos de beneficiário por "B-•••" e avisa onde ver. */
+    public static function maskCodes(string $text, bool $note = true): string
+    {
+        $masked = preg_replace('/\bB-\d{3,}\b/u', 'B-•••', $text, -1, $n);
+        if (!$n || $masked === null) {
+            return $text;
+        }
+
+        return $note ? rtrim($masked) . ' ' . self::CODES_NOTE : $masked;
     }
 
     /** PDF da ata (binário). */

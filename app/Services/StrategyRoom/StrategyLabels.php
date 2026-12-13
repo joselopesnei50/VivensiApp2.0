@@ -20,6 +20,8 @@ final class StrategyLabels
         'inteligencia'       => 'Maria',
         'mobilizacao'        => 'Time Vibra',
         'programas'          => 'Sofia',
+        'marketing'          => 'Cristiane',
+        'atendimentos'       => 'Noêmia',
         'estrategista_chefe' => 'Bruce',
         'gestor'             => 'Você',
     ];
@@ -30,6 +32,8 @@ final class StrategyLabels
         'inteligencia'       => 'Inteligência',
         'mobilizacao'        => 'Mobilização',
         'programas'          => 'Programas',
+        'marketing'          => 'Marketing e Captação',
+        'atendimentos'       => 'Atendimentos',
         'estrategista_chefe' => 'Estrategista-Chefe',
         'gestor'             => 'Gestor da organização',
     ];
@@ -63,7 +67,52 @@ final class StrategyLabels
         'termometro_teto_mei'              => 'teto anual do MEI',
         'notas_fiscais_pendentes'          => 'notas fiscais pendentes',
         'execucao_de_tarefas'              => 'execução das tarefas',
+        'vitrine_de_captacao'              => 'vaquinhas, rifas e páginas de captação',
+        'doadores_e_recorrencia'           => 'doadores e recorrência',
+        'conteudo_e_redes'                 => 'posts e redes sociais',
+        'calendario_de_captacao'           => 'calendário de captação',
+        'panorama_atendimentos'            => 'panorama dos atendimentos',
+        'alertas_de_acompanhamento'        => 'alertas de acompanhamento',
     ];
+
+    /**
+     * A equipe que fala na reunião (sem o Bruce), na ordem de fala.
+     * Cristiane e Noêmia só sentam à mesa no modo institucional.
+     */
+    public const TEAM = ['financeiro', 'inteligencia', 'mobilizacao', 'programas', 'marketing', 'atendimentos'];
+
+    private const SO_INSTITUCIONAL = ['marketing', 'atendimentos'];
+
+    /** Quem fala na reunião deste tenant. @return string[] */
+    public static function team(string $mode): array
+    {
+        return $mode === \App\Enums\StrategyRoomMode::Negocio
+            ? array_values(array_diff(self::TEAM, self::SO_INSTITUCIONAL))
+            : self::TEAM;
+    }
+
+    /**
+     * A reunião roda em etapas de até 3 falas, cada uma num job com o próprio
+     * tempo limite (6 falas seguidas passam dos 4 minutos de um job).
+     * O modo negócio (4 falas) continua numa etapa só.
+     *
+     * @return array<int, string[]>
+     */
+    public static function stages(string $mode): array
+    {
+        $team = self::team($mode);
+
+        return count($team) > 4 ? array_chunk($team, 3) : [$team];
+    }
+
+    /** "Olga (Financeiro), Maria (Inteligência) e Sofia (Programas)" — para os prompts. */
+    public static function teamLine(string $mode): string
+    {
+        $nomes = array_map(fn ($a) => self::persona($a) . ' (' . self::ROLES[$a] . ')', self::team($mode));
+        $ultimo = array_pop($nomes);
+
+        return $nomes ? implode(', ', $nomes) . ' e ' . $ultimo : (string) $ultimo;
+    }
 
     private const ENTITY = [
         'projeto'  => 'projeto',
@@ -87,6 +136,12 @@ final class StrategyLabels
             'complementa' => 'Complementa ' . ($masc ? 'o ' : 'a ') . $nome,
             default       => 'Comenta',
         };
+    }
+
+    /** Minúsculas e sem acento — para achar "Noemia" quando a fala diz "Noêmia". */
+    public static function fold(string $text): string
+    {
+        return mb_strtolower(\Illuminate\Support\Str::ascii($text));
     }
 
     public static function persona(string $agent): string
@@ -133,7 +188,7 @@ final class StrategyLabels
      * Conversa da reunião em texto, para dar contexto a quem vai responder
      * uma pergunta do gestor. Usa os nomes das personas.
      */
-    public static function transcript(int $sessionId, int $maxChars = 6000): string
+    public static function transcript(int $sessionId, int $maxChars = 9000): string
     {
         $lines = StrategyMessage::withoutGlobalScopes()
             ->where('strategy_session_id', $sessionId)

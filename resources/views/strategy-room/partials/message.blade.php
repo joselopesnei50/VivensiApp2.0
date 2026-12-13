@@ -98,9 +98,9 @@
                                 } elseif ($type === 'tool') {
                                     $tip = 'Consulta feita no painel';
                                     $kind = 'tool';
-                                } elseif (in_array($handle, ['financeiro', 'inteligencia', 'mobilizacao', 'programas'], true)) {
+                                } elseif (in_array($handle, \App\Services\StrategyRoom\StrategyLabels::TEAM, true)) {
                                     $refAgent = $agents[$handle] ?? null;
-                                    $tip = 'Referência ao ' . ($refAgent['name'] ?? ucfirst($handle));
+                                    $tip = 'Referência: ' . ($refAgent['name'] ?? ucfirst($handle));
                                     $kind = 'agent';
                                 } else {
                                     $tip = 'Número do painel';

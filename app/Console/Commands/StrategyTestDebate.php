@@ -57,6 +57,11 @@ class StrategyTestDebate extends Command
         $this->renderAgent('INTELIGENCIA',  $result['inteligencia']);
         $this->renderAgent('MOBILIZACAO',   $result['mobilizacao']);
         $this->renderAgent('PROGRAMAS',     $result['programas']);
+        $this->renderAgent('MARKETING (CRISTIANE)', $result['marketing']);
+        $this->renderAgent('ATENDIMENTOS (NOÊMIA)', $result['atendimentos']);
+        foreach ($result['pulados'] ?? [] as $p) {
+            $this->line("<fg=gray>{$p['agente']} não falou: {$p['motivo']}</>");
+        }
         $this->renderAgent('ESTRATEGISTA-CHEFE', $result['sintese'], sintese: true);
 
         if (!empty($result['erros'])) {

@@ -24,7 +24,7 @@ class FinishStrategyDebateJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $timeout = 300;
+    public int $timeout = 420; // até 6 reações do debate + síntese do Bruce (pro, até 150 s)
     public int $tries   = 1;
 
     /** @param string[] $falaram */
