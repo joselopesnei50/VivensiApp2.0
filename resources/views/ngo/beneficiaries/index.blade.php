@@ -46,6 +46,9 @@
                 <a href="{{ url('/ngo/beneficiaries/print') . '?' . http_build_query(request()->query()) }}"><i class="fas fa-print"></i> Imprimir lista</a>
             </div>
         </details>
+        <a href="{{ url('/ngo/beneficiaries/acompanhamento') }}" class="ben-btn-outline" @if(($casosAlerta ?? 0) > 0) style="border-color:#f59e0b; color:#b45309;" @endif>
+            <i class="fas fa-bell"></i> Casos para acompanhar @if(($casosAlerta ?? 0) > 0)<strong>({{ $casosAlerta }})</strong>@endif
+        </a>
         <a href="{{ url('/ngo/beneficiaries/create') }}#importar" class="ben-btn-outline">
             <i class="fas fa-file-import"></i> Importar planilha
         </a>

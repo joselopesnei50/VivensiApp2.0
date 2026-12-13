@@ -2,7 +2,7 @@
 
 namespace App\Services\StrategyRoom;
 
-use App\Models\Beneficiary;
+use App\Services\Beneficiaries\CaseAlertService;
 use App\Support\AtendimentoCatalogo;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -19,25 +19,14 @@ use Illuminate\Support\Facades\Log;
  */
 class AttendanceAgentTools
 {
-    /** Atendimento sem retorno há mais que isto = acompanhamento parado. */
-    public const DIAS_SEM_ATENDIMENTO = 60;
+    public const DIAS_SEM_ATENDIMENTO = CaseAlertService::DIAS_SEM_ATENDIMENTO;
 
-    /** Encaminhamento sem retorno registrado há mais que isto. */
-    public const DIAS_SEM_RETORNO = 30;
+    public const DIAS_SEM_RETORNO = CaseAlertService::DIAS_SEM_RETORNO;
 
-    /** Janela em que se procura indício de violação de direitos. */
-    public const DIAS_JANELA_VIOLACAO = 180;
+    public const DIAS_JANELA_VIOLACAO = CaseAlertService::DIAS_JANELA_VIOLACAO;
 
     /** Máximo de códigos por alerta (o resto vai só na contagem). */
     public const MAX_CODIGOS = 5;
-
-    /**
-     * Tipificações que indicam violação de direitos ou rompimento de
-     * vínculos: PAEFI (CREAS), abordagem social e acolhimento de crianças e
-     * adolescentes. É indício, não confirmação — por isso o alerta pede para
-     * verificar se o Conselho Tutelar já acompanha.
-     */
-    public const TIPIFICACOES_VIOLACAO = ['paefi', 'abordagem_social', 'acolhimento_institucional', 'familia_acolhedora'];
 
     public static function definitions(): array
     {
@@ -88,21 +77,7 @@ class AttendanceAgentTools
 
     public static function faixaEtaria($birthDate, ?Carbon $em = null): string
     {
-        if (!$birthDate) {
-            return 'sem data de nascimento';
-        }
-        try {
-            $idade = Carbon::parse($birthDate)->diffInYears($em ?? now());
-        } catch (\Throwable) {
-            return 'sem data de nascimento';
-        }
-
-        return match (true) {
-            $idade < 12 => 'criança',
-            $idade < 18 => 'adolescente',
-            $idade < 60 => 'adulto',
-            default     => 'pessoa idosa',
-        };
+        return CaseAlertService::faixaEtaria($birthDate, $em);
     }
 
     private static function panorama(array $args, int $tenantId): array
@@ -119,12 +94,11 @@ class AttendanceAgentTools
 
         $total = $atend->count();
 
-        $porTipificacao = $atend->groupBy(fn ($a) => $a->tipificacao_suas
-                ? (AtendimentoCatalogo::tipificacaoLabel($a->tipificacao_suas) ?? 'Outra')
-                : 'Sem tipificação')
+        // Só rótulos de chave conhecida: texto antigo digitado no campo nunca sai.
+        $porTipificacao = $atend->groupBy(fn ($a) => CaseAlertService::tipificacao($a->tipificacao_suas))
             ->map->count()->sortDesc()->all();
 
-        $porTipo = $atend->groupBy(fn ($a) => $a->type ?: 'Sem tipo')->map->count()->sortDesc()->all();
+        $porTipo = $atend->groupBy(fn ($a) => CaseAlertService::tipo($a->type))->map->count()->sortDesc()->all();
 
         $faixas = $atend->unique('beneficiary_id')
             ->groupBy(fn ($a) => self::faixaEtaria($a->birth_date))
@@ -178,67 +152,10 @@ class AttendanceAgentTools
 
     private static function alertas(int $tenantId): array
     {
-        $hoje = now()->startOfDay();
-
-        // Último atendimento de cada beneficiário ativo.
-        $ativos = DB::table('beneficiaries as b')
-            ->leftJoin('attendances as a', function ($j) {
-                $j->on('a.beneficiary_id', '=', 'b.id')->on('a.tenant_id', '=', 'b.tenant_id');
-            })
-            ->where('b.tenant_id', $tenantId)
-            ->where('b.status', 'active')
-            ->groupBy('b.id', 'b.codigo_seq', 'b.created_at')
-            ->select('b.id', 'b.codigo_seq', 'b.created_at', DB::raw('MAX(a.date) as ultimo'))
-            ->get();
-
-        $parados = $ativos->map(function ($r) use ($hoje) {
-            $ref = $r->ultimo ? Carbon::parse($r->ultimo) : ($r->created_at ? Carbon::parse($r->created_at) : null);
-            return $ref ? ['codigo' => Beneficiary::formatCodigo($r->codigo_seq), 'dias' => (int) $ref->startOfDay()->diffInDays($hoje), 'nunca_atendido' => !$r->ultimo] : null;
-        })->filter(fn ($x) => $x && $x['dias'] > self::DIAS_SEM_ATENDIMENTO)->sortByDesc('dias')->values();
-
-        // Encaminhamentos sem retorno (só o destino; nunca o detalhe digitado).
-        $semRetorno = DB::table('attendance_referrals as r')
-            ->join('beneficiaries as b', 'b.id', '=', 'r.beneficiary_id')
-            ->where('r.tenant_id', $tenantId)
-            ->where('b.tenant_id', $tenantId)
-            ->whereNull('r.retorno_em')
-            ->where('r.created_at', '<', $hoje->copy()->subDays(self::DIAS_SEM_RETORNO))
-            ->orderBy('r.created_at')
-            ->get(['b.codigo_seq', 'r.destino', 'r.created_at']);
-
-        $semRetornoPorDestino = $semRetorno->groupBy('destino')
-            ->mapWithKeys(fn ($g, $d) => [AtendimentoCatalogo::encaminhamentoLabel((string) $d) => $g->count()])->all();
-
-        // Criança/adolescente com atendimento de violação de direitos e sem
-        // encaminhamento ao Conselho Tutelar registrado na janela.
-        $desde = $hoje->copy()->subDays(self::DIAS_JANELA_VIOLACAO)->toDateString();
-        $casos = DB::table('attendances as a')
-            ->join('beneficiaries as b', 'b.id', '=', 'a.beneficiary_id')
-            ->where('a.tenant_id', $tenantId)
-            ->where('b.tenant_id', $tenantId)
-            ->whereIn('a.tipificacao_suas', self::TIPIFICACOES_VIOLACAO)
-            ->where('a.date', '>=', $desde)
-            ->whereNotNull('b.birth_date')
-            ->groupBy('b.id', 'b.codigo_seq', 'b.birth_date')
-            ->select('b.id', 'b.codigo_seq', 'b.birth_date', DB::raw('MIN(a.date) as primeiro'), DB::raw('MAX(a.tipificacao_suas) as tipificacao'))
-            ->get()
-            ->filter(fn ($c) => in_array(self::faixaEtaria($c->birth_date), ['criança', 'adolescente'], true));
-
-        // Qualquer encaminhamento ao Conselho Tutelar na janela já conta como
-        // comunicado (o caso pode até ter chegado pelo próprio Conselho).
-        $comCt = $casos->isEmpty() ? [] : DB::table('attendance_referrals as r')
-            ->join('attendances as a', 'a.id', '=', 'r.attendance_id')
-            ->where('r.tenant_id', $tenantId)
-            ->where('r.destino', 'conselho_tutelar')
-            ->whereIn('r.beneficiary_id', $casos->pluck('id')->all())
-            ->where('a.date', '>=', $desde)
-            ->distinct()
-            ->pluck('r.beneficiary_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
-
-        $semCt = $casos->reject(fn ($c) => in_array((int) $c->id, $comCt, true))
-            ->sortBy('primeiro')->values();
+        $svc = app(CaseAlertService::class);
+        $parados    = $svc->semAtendimento($tenantId);
+        $semRetorno = $svc->encaminhamentosSemRetorno($tenantId);
+        $semCt      = $svc->violacaoSemConselho($tenantId);
 
         return [
             'success' => true,
@@ -249,14 +166,12 @@ class AttendanceAgentTools
             ],
             'encaminhamento_sem_retorno_ha_mais_de_30_dias' => [
                 'total'       => $semRetorno->count(),
-                'por_destino' => $semRetornoPorDestino,
-                'codigos'     => $semRetorno->take(self::MAX_CODIGOS)->map(fn ($r) => Beneficiary::formatCodigo($r->codigo_seq) . ' → '
-                    . AtendimentoCatalogo::encaminhamentoLabel((string) $r->destino) . ' (' . (int) Carbon::parse($r->created_at)->startOfDay()->diffInDays($hoje) . ' dias)')->all(),
+                'por_destino' => $semRetorno->groupBy('destino_label')->map->count()->all(),
+                'codigos'     => $semRetorno->take(self::MAX_CODIGOS)->map(fn ($r) => $r['codigo'] . ' → ' . $r['destino_label'] . ' (' . $r['dias'] . ' dias)')->all(),
             ],
             'crianca_ou_adolescente_violacao_sem_conselho_tutelar' => [
                 'total'   => $semCt->count(),
-                'codigos' => $semCt->take(self::MAX_CODIGOS)->map(fn ($c) => Beneficiary::formatCodigo($c->codigo_seq) . ' · ' . self::faixaEtaria($c->birth_date)
-                    . ' · ' . AtendimentoCatalogo::tipificacaoLabel($c->tipificacao))->all(),
+                'codigos' => $semCt->take(self::MAX_CODIGOS)->map(fn ($c) => $c['codigo'] . ' · ' . $c['faixa'] . ' · ' . $c['tipificacao_label'])->all(),
                 'criterio' => 'Atendimento de PAEFI, abordagem social ou acolhimento de crianca/adolescente nos ultimos 180 dias, sem nenhum encaminhamento ao Conselho Tutelar registrado nesse periodo.',
             ],
             'base_legal' => [

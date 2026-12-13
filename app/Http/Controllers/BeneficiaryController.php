@@ -423,8 +423,12 @@ class BeneficiaryController extends Controller
 
         $listOrders = self::LIST_ORDERS;
 
+        // Atalho "Casos para acompanhar": quantos beneficiários têm algum alerta.
+        $casosAlerta = collect(app(\App\Services\Beneficiaries\CaseAlertService::class)->all((int) $tenantId))
+            ->flatten(1)->pluck('beneficiary_id')->unique()->count();
+
         return view('ngo.beneficiaries.index', compact('beneficiaries', 'q', 'status', 'stats', 'filters', 'filterOptions', 'profile',
-            'ordem', 'listOrders', 'projectsByBenef', 'letters', 'shortcuts'));
+            'ordem', 'listOrders', 'projectsByBenef', 'letters', 'shortcuts', 'casosAlerta'));
     }
 
     public function create()
@@ -765,7 +769,16 @@ class BeneficiaryController extends Controller
 
         $canDeleteAttendances = BeneficiaryAttendanceController::canDeleteAttendances(auth()->user());
 
-        return view('ngo.beneficiaries.show', compact('beneficiary', 'attendances', 'stats', 'from', 'to', 'type', 'q', 'types', 'historicoMatriculas', 'consentHistory', 'consentMinor', 'tipificacaoPadrao', 'canDeleteAttendances'));
+        // Acompanhamento (Noêmia, etapa 3): alertas deste caso e a última orientação.
+        $alertasCaso = collect(app(\App\Services\Beneficiaries\CaseAlertService::class)->all((int) $tenantId, (int) $beneficiary->id))
+            ->flatten(1)->values();
+        $orientacao = \App\Models\BeneficiaryCaseReview::where('tenant_id', $tenantId)
+            ->where('beneficiary_id', $beneficiary->id)
+            ->with('user:id,name')
+            ->latest('id')
+            ->first();
+
+        return view('ngo.beneficiaries.show', compact('beneficiary', 'attendances', 'stats', 'from', 'to', 'type', 'q', 'types', 'historicoMatriculas', 'consentHistory', 'consentMinor', 'tipificacaoPadrao', 'canDeleteAttendances', 'alertasCaso', 'orientacao'));
     }
 
     public function store(Request $request)
