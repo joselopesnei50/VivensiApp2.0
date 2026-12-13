@@ -80,7 +80,8 @@ class AdminTeamController extends Controller
             abort(403);
         }
 
-        $user = User::findOrFail($id);
+        // Só a equipe da Vivensi: conta de cliente não se edita por aqui.
+        $user = User::where('id', $id)->where('is_platform_team', true)->firstOrFail();
 
         $request->validate([
             'name' => 'required|string|max:255',
@@ -116,8 +117,9 @@ class AdminTeamController extends Controller
             abort(403);
         }
 
-        $user = User::findOrFail($id);
-        
+        // Só a equipe da Vivensi: conta de cliente não se remove por aqui.
+        $user = User::where('id', $id)->where('is_platform_team', true)->firstOrFail();
+
         if ($user->id === auth()->id()) {
             return redirect()->back()->with('error', 'Você não pode remover a si mesmo.');
         }

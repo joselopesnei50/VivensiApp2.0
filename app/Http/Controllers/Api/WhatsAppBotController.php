@@ -96,7 +96,7 @@ class WhatsAppBotController extends Controller
             Log::warning('WhatsApp Bot: user nao encontrado', [
                 'phone_suffix' => substr($cleanPhone, -4),
             ]);
-            $this->sendDirect($waId, "❌ *Número não cadastrado no Vivensi.*\n\nPeça ao administrador para vincular seu WhatsApp ao sistema.");
+            $this->sendDirect($waId, "❌ *Número não cadastrado no Vivensi.*\n\nCadastre este WhatsApp em *Meu Perfil*, no Vivensi, e mande a mensagem de novo.");
             return response()->json(['status' => 'unauthorized'], 200);
         }
 

@@ -269,10 +269,14 @@
     $gaugeGap  = $gaugeCircumference - $gaugeDash;
     $gaugeColor = $securityPct >= 85 ? '#10b981' : ($securityPct >= 60 ? '#f59e0b' : '#ef4444');
 
-    function barColor(int $pct): string {
-        if ($pct < 60) return 'green';
-        if ($pct < 80) return 'yellow';
-        return 'red';
+    // Função global declarada na view: protegida para a view poder ser
+    // renderizada mais de uma vez no mesmo processo (fila, testes).
+    if (!function_exists('barColor')) {
+        function barColor(int $pct): string {
+            if ($pct < 60) return 'green';
+            if ($pct < 80) return 'yellow';
+            return 'red';
+        }
     }
 @endphp
 
