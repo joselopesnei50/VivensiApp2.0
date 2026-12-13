@@ -44,7 +44,7 @@
     </div>
 
     <p class="muted" style="margin: 8px 0 0;">
-        Participantes: Bruce (Estrategista-Chefe), Olga (Financeiro), Maria (Inteligência), Time Vibra (Mobilização) e Sofia (Programas){{ count($conversa) ? ', com perguntas do gestor' : '' }}.
+        Participantes: {{ $participantes ?? 'Bruce (Estrategista-Chefe)' }}{{ count($conversa) ? ', com perguntas do gestor' : '' }}.
     </p>
 
     @if($sintese)

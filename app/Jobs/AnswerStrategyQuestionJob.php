@@ -4,9 +4,11 @@ namespace App\Jobs;
 
 use App\Models\StrategyMessage;
 use App\Models\StrategySession;
+use App\Services\StrategyRoom\AttendanceAgentService;
 use App\Services\StrategyRoom\ChiefStrategistAgentService;
 use App\Services\StrategyRoom\FinancialAgentService;
 use App\Services\StrategyRoom\IntelligenceAgentService;
+use App\Services\StrategyRoom\MarketingAgentService;
 use App\Services\StrategyRoom\MobilizationAgentService;
 use App\Services\StrategyRoom\ProgramsAgentService;
 use Illuminate\Bus\Queueable;
@@ -47,6 +49,8 @@ class AnswerStrategyQuestionJob implements ShouldQueue
                 'inteligencia'       => app(IntelligenceAgentService::class)->speak($this->tenantId, $this->sessionId, null, $this->question),
                 'mobilizacao'        => app(MobilizationAgentService::class)->speak($this->tenantId, $this->sessionId, null, $this->question),
                 'programas'          => app(ProgramsAgentService::class)->speak($this->tenantId, $this->sessionId, null, $this->question),
+                'marketing'          => app(MarketingAgentService::class)->speak($this->tenantId, $this->sessionId, null, $this->question),
+                'atendimentos'       => app(AttendanceAgentService::class)->speak($this->tenantId, $this->sessionId, null, $this->question),
                 'estrategista_chefe' => app(ChiefStrategistAgentService::class)->answer($this->sessionId, $this->question),
                 default              => ['error' => 'Agente desconhecido.'],
             };

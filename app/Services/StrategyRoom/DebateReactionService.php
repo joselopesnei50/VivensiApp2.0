@@ -11,7 +11,8 @@ use App\Services\DeepSeekService;
 /**
  * Rodada de debate da Sala de Estratégia.
  *
- * Depois que Olga, Maria, Time Vibra e Sofia falam, cada uma lê o que as
+ * Depois que a equipe fala (Olga, Maria, Time Vibra, Sofia, Cristiane e
+ * Noêmia), cada uma lê o que as
  * outras disseram e reage em 1-2 frases a UMA colega: concorda, discorda ou
  * complementa. É uma chamada curta, sem ferramentas — a reação só pode usar
  * o que já foi dito na reunião. O Bruce recebe as reações junto com as falas
@@ -24,7 +25,7 @@ class DebateReactionService
 {
     public const POSITIONS = ['concorda', 'discorda', 'complementa'];
 
-    private const AGENTS = ['financeiro', 'inteligencia', 'mobilizacao', 'programas'];
+    private const AGENTS = StrategyLabels::TEAM;
 
     public function __construct(private DeepSeekService $deepSeek) {}
 
@@ -93,8 +94,8 @@ PROMPT;
         }
         if (!in_array($sobre, $colegas, true)) {
             // O modelo às vezes devolve o nome ("Maria") em vez do código.
-            $sobre = collect($colegas)->first(fn ($c) => mb_strtolower(StrategyLabels::persona($c)) === $sobre)
-                ?? collect($colegas)->first(fn ($c) => str_contains(mb_strtolower($fala), mb_strtolower(StrategyLabels::persona($c))))
+            $sobre = collect($colegas)->first(fn ($c) => StrategyLabels::fold(StrategyLabels::persona($c)) === StrategyLabels::fold($sobre))
+                ?? collect($colegas)->first(fn ($c) => str_contains(StrategyLabels::fold($fala), StrategyLabels::fold(StrategyLabels::persona($c))))
                 ?? $colegas[0];
         }
         if (!in_array($pos, self::POSITIONS, true)) {

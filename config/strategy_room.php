@@ -53,6 +53,8 @@ return [
         'inteligencia' => env('STRATEGY_MODEL_INTELIGENCIA', 'deepseek-v4-flash'),
         'mobilizacao'  => env('STRATEGY_MODEL_MOBILIZACAO',  'deepseek-v4-flash'),
         'programas'    => env('STRATEGY_MODEL_PROGRAMAS',    'deepseek-v4-flash'),
+        'marketing'    => env('STRATEGY_MODEL_MARKETING',    'deepseek-v4-flash'),
+        'atendimentos' => env('STRATEGY_MODEL_ATENDIMENTOS', 'deepseek-v4-flash'),
         'chefe'        => env('STRATEGY_MODEL_CHEFE',        'deepseek-v4-pro'),
     ],
 
@@ -60,7 +62,8 @@ return [
     |--------------------------------------------------------------------------
     | Cota diária de debates por tenant (Fase 3)
     |--------------------------------------------------------------------------
-    | Cada debate custa 4 chamadas de API (3 flash + 1 pro). O throttle de
+    | Cada reunião faz cerca de 20 chamadas de API (falas com consultas, debate
+    | e a síntese do Bruce, a única no modelo pro). O throttle de
     | rota (6/h) protege contra rajada; esta cota protege o custo diário.
     | 0 = sem limite.
     */

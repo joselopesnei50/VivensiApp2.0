@@ -2,14 +2,17 @@
 
 namespace App\Services\StrategyRoom;
 
+use App\Enums\StrategyRoomMode;
 use App\Models\StrategySession;
+use App\Models\Tenant;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Sala de Estrategia — Fase 1. Orquestrador do debate.
  *
- * Cria UMA sessao, chama Financeiro → Inteligencia → Chefe em sequencia,
- * cada agente registra 1 StrategyMessage. Se algum agente falhar, o
+ * Cria UMA sessao, chama a equipe em sequencia (Olga, Maria, Time Vibra,
+ * Sofia, Cristiane, Noêmia) e depois o Bruce; cada agente registra 1
+ * StrategyMessage. Se algum agente falhar, o
  * debate segue com o que sobrou (o chefe sintetiza o que tiver), mas
  * marca a sessao apropriadamente.
  *
@@ -27,23 +30,29 @@ class StrategyDebateOrchestrator
         private ProgramsAgentService $programas,
         private ChiefStrategistAgentService $chefe,
         private DebateReactionService $debate,
+        private ?MarketingAgentService $marketing = null,
+        private ?AttendanceAgentService $atendimentos = null,
     ) {}
 
-    /**
-     * Retorna:
-     *   [
-     *     'session_id'   => int,
-     *     'financeiro'   => array|null,
-     *     'inteligencia' => array|null,
-     *     'mobilizacao'  => array|null,
-     *     'programas'    => array|null,
-     *     'sintese'      => array|null,
-     *     'erros'        => array,
-     *   ]
-     */
+    /** Agente => serviço que fala por ele (null = não disponível). */
+    private function speakers(): array
+    {
+        return [
+            'financeiro'   => $this->financeiro,
+            'inteligencia' => $this->inteligencia,
+            'mobilizacao'  => $this->mobilizacao,
+            'programas'    => $this->programas,
+            'marketing'    => $this->marketing,
+            'atendimentos' => $this->atendimentos,
+        ];
+    }
+
     /**
      * $sessionId opcional. Se null, cria nova sessao (CLI). Se dado, usa a
      * existente (job dispatchado pelo controller ja criou a session vazia).
+     *
+     * Retorna ['session_id', <agente> => array|null para cada agente da
+     * equipe, 'sintese' => array|null, 'erros' => [], 'pulados' => []].
      */
     public function run(int $tenantId, ?int $sessionId = null): array
     {
@@ -51,10 +60,11 @@ class StrategyDebateOrchestrator
     }
 
     /**
-     * Fase 1: as quatro falas. Com $finish = false para aí (o job da tela
-     * despacha o FinishStrategyDebateJob em seguida).
+     * Fase 1: as falas. $only limita a uma etapa da reunião (o job da tela
+     * roda as etapas em jobs separados e depois o FinishStrategyDebateJob).
+     * Com $finish = true (CLI) roda tudo e já faz debate + síntese.
      */
-    public function runAgents(int $tenantId, ?int $sessionId = null, bool $finish = false): array
+    public function runAgents(int $tenantId, ?int $sessionId = null, bool $finish = false, ?array $only = null): array
     {
         $session = $sessionId
             ? StrategySession::withoutGlobalScopes()->findOrFail($sessionId)
@@ -65,71 +75,42 @@ class StrategyDebateOrchestrator
             ]);
 
         $agenda = $session->agenda;
+        $mode   = Tenant::find($tenantId)?->strategyRoomMode() ?? StrategyRoomMode::Institucional;
+        $agents = $only ?? StrategyLabels::team($mode);
 
-        $out = [
-            'session_id'   => $session->id,
-            'financeiro'   => null,
-            'inteligencia' => null,
-            'mobilizacao'  => null,
-            'programas'    => null,
-            'sintese'      => null,
-            'erros'        => [],
-        ];
-
-        // 1) Financeiro
-        $fin = $this->financeiro->speak($tenantId, $session->id, $agenda);
-        if (isset($fin['error'])) {
-            $out['erros'][] = ['agente' => 'financeiro', 'msg' => $fin['error']];
-            Log::warning('StrategyRoom/Orquestrador: financeiro falhou', [
-                'session' => $session->id, 'err' => $fin['error'],
-            ]);
-        } else {
-            $out['financeiro'] = $fin;
+        $out = ['session_id' => $session->id];
+        foreach (StrategyLabels::TEAM as $a) {
+            $out[$a] = null;
         }
+        $out += ['sintese' => null, 'erros' => [], 'pulados' => []];
 
-        // 2) Inteligencia
-        $int = $this->inteligencia->speak($tenantId, $session->id, $agenda);
-        if (isset($int['error'])) {
-            $out['erros'][] = ['agente' => 'inteligencia', 'msg' => $int['error']];
-            Log::warning('StrategyRoom/Orquestrador: inteligencia falhou', [
-                'session' => $session->id, 'err' => $int['error'],
-            ]);
-        } else {
-            $out['inteligencia'] = $int;
-        }
+        $speakers = $this->speakers();
+        foreach ($agents as $agent) {
+            $service = $speakers[$agent] ?? null;
+            if (!$service) {
+                continue;
+            }
 
-        // 3) Mobilizacao
-        $mob = $this->mobilizacao->speak($tenantId, $session->id, $agenda);
-        if (isset($mob['error'])) {
-            $out['erros'][] = ['agente' => 'mobilizacao', 'msg' => $mob['error']];
-            Log::warning('StrategyRoom/Orquestrador: mobilizacao falhou', [
-                'session' => $session->id, 'err' => $mob['error'],
-            ]);
-        } else {
-            $out['mobilizacao'] = $mob;
-        }
-
-        // 4) Programas (Sofia)
-        $prog = $this->programas->speak($tenantId, $session->id, $agenda);
-        if (isset($prog['error'])) {
-            $out['erros'][] = ['agente' => 'programas', 'msg' => $prog['error']];
-            Log::warning('StrategyRoom/Orquestrador: programas falhou', [
-                'session' => $session->id, 'err' => $prog['error'],
-            ]);
-        } else {
-            $out['programas'] = $prog;
+            $r = $service->speak($tenantId, $session->id, $agenda);
+            if (isset($r['skipped'])) {
+                $out['pulados'][] = ['agente' => $agent, 'motivo' => $r['skipped']];
+            } elseif (isset($r['error'])) {
+                $out['erros'][] = ['agente' => $agent, 'msg' => $r['error']];
+                Log::warning("StrategyRoom/Orquestrador: {$agent} falhou", [
+                    'session' => $session->id, 'err' => $r['error'],
+                ]);
+            } else {
+                $out[$agent] = $r;
+            }
         }
 
         if (!$finish) {
             return $out;
         }
 
-        // 4b + 5) Debate e síntese — no fluxo da tela rodam num job separado
-        //         (FinishStrategyDebateJob) para não estourar o tempo do job.
-        $falaram = array_values(array_filter(
-            ['financeiro', 'inteligencia', 'mobilizacao', 'programas'],
-            fn ($a) => $out[$a] !== null,
-        ));
+        // Debate e síntese — no fluxo da tela rodam num job separado
+        // (FinishStrategyDebateJob) para não estourar o tempo do job.
+        $falaram = array_values(array_filter(StrategyLabels::TEAM, fn ($a) => $out[$a] !== null));
         $fim = $this->finish($session->id, $falaram);
         $out['sintese'] = $fim['sintese'];
         $out['erros']   = array_merge($out['erros'], $fim['erros']);
@@ -152,7 +133,7 @@ class StrategyDebateOrchestrator
         if (!$falaram) {
             $falaram = \App\Models\StrategyMessage::withoutGlobalScopes()
                 ->where('strategy_session_id', $sessionId)
-                ->whereIn('agent', ['financeiro', 'inteligencia', 'mobilizacao', 'programas'])
+                ->whereIn('agent', StrategyLabels::TEAM)
                 ->pluck('agent')->unique()->values()->all();
         }
 

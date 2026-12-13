@@ -115,9 +115,36 @@ class StrategyRoomController extends Controller
                 'initials'  => 'S',
                 'ordem'     => 4,
             ],
+            'marketing' => [
+                'name'      => 'Cristiane',
+                'role'      => 'Marketing e Captação',
+                'sub_role'  => 'Campanhas',
+                'bio'       => 'Desenha a próxima campanha de arrecadação com vaquinha, rifa, página e posts do Vivensi, olhando doadores e o calendário. Nunca vê nome de doador.',
+                'icon'      => 'fa-wand-magic-sparkles',
+                'color'     => '#8b5cf6',
+                'from'      => '#a78bfa',
+                'to'        => '#7c3aed',
+                'initials'  => 'C',
+                'ordem'     => 6,
+            ],
+            'atendimentos' => [
+                'name'      => 'Noêmia',
+                'role'      => 'Atendimentos',
+                'sub_role'  => 'SUAS · SUS · ECA',
+                'bio'       => 'Lê tipificação, encaminhamentos e retornos dos atendimentos e aponta o próximo passo por caso. Só vê o código do beneficiário, nunca o nome.',
+                'icon'      => 'fa-hand-holding-heart',
+                'color'     => '#0d9488',
+                'from'      => '#2dd4bf',
+                'to'        => '#0f766e',
+                'initials'  => 'N',
+                'ordem'     => 7,
+            ],
         ];
 
         if ($mode === StrategyRoomMode::Negocio) {
+            // Cristiane e Noêmia só sentam à mesa no modo institucional.
+            $meta = array_intersect_key($meta, array_flip(array_merge(\App\Services\StrategyRoom\StrategyLabels::team($mode), ['estrategista_chefe'])));
+
             $meta['financeiro']['bio'] = 'Analisa saldo, faturamento e despesas do negócio. Nunca projeta cenário com número que não veio do painel.';
 
             $meta['inteligencia']['sub_role'] = 'Mapa de Mercado';
@@ -277,7 +304,7 @@ class StrategyRoomController extends Controller
     public const MAX_QUESTIONS_PER_SESSION = 10;
 
     /** Quem pode receber pergunta do gestor. */
-    public const ASKABLE = ['financeiro', 'inteligencia', 'mobilizacao', 'programas', 'estrategista_chefe'];
+    public const ASKABLE = ['financeiro', 'inteligencia', 'mobilizacao', 'programas', 'marketing', 'atendimentos', 'estrategista_chefe'];
 
     public function store(Request $request)
     {
@@ -318,7 +345,7 @@ class StrategyRoomController extends Controller
 
         return redirect()
             ->route('strategy-room.show', $session->id)
-            ->with('success', 'Reunião estratégica iniciada. A página atualiza sozinha assim que a diretoria concluir (1 a 2 minutos).');
+            ->with('success', 'Reunião estratégica iniciada. A página atualiza sozinha assim que a diretoria concluir (leva alguns minutos).');
     }
 
     /**
@@ -335,7 +362,9 @@ class StrategyRoomController extends Controller
         }
 
         $data = $request->validate([
-            'agent'    => ['required', 'in:' . implode(',', self::ASKABLE)],
+            'agent'    => ['required', 'in:' . implode(',', array_intersect(self::ASKABLE, array_keys(self::agentsMeta(
+                auth()->user()->tenant?->strategyRoomMode() ?? StrategyRoomMode::Institucional
+            ))))],
             'question' => ['required', 'string', 'min:3', 'max:500'],
         ], [
             'question.required' => 'Escreva a sua pergunta.',
@@ -465,7 +494,7 @@ class StrategyRoomController extends Controller
         if ($msgs->contains('agent', 'estrategista_chefe')) {
             return back()->with('success', 'O Bruce já fez a síntese desta reunião.');
         }
-        $falaram = $msgs->whereIn('agent', ['financeiro', 'inteligencia', 'mobilizacao', 'programas'])
+        $falaram = $msgs->whereIn('agent', \App\Services\StrategyRoom\StrategyLabels::TEAM)
             ->pluck('agent')->unique()->values()->all();
         if (!$falaram) {
             return back()->with('error', 'Esta reunião não tem falas para resumir. Convoque uma nova.');

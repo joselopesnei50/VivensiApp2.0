@@ -44,7 +44,11 @@
 
     // Ordem esperada de aparecimento — pra render em fila mesmo se as mensagens
     // chegarem fora de ordem por qualquer motivo.
-    $agentOrder = ['financeiro' => 1, 'inteligencia' => 2, 'mobilizacao' => 3, 'programas' => 4, 'estrategista_chefe' => 5];
+    // Só quem senta à mesa neste modo (Cristiane e Noêmia não existem no modo negócio).
+    $agentOrder = [];
+    foreach (array_merge(\App\Services\StrategyRoom\StrategyLabels::TEAM, ['estrategista_chefe']) as $i => $k) {
+        if (isset($agents[$k])) $agentOrder[$k] = $i + 1;
+    }
 @endphp
 
 <style>
@@ -447,7 +451,7 @@
 
 {{-- Síntese faltando: reunião terminou com falas, sem o Bruce --}}
 @php
-    $agentesFalaram = $messages->whereIn('agent', ['financeiro', 'inteligencia', 'mobilizacao', 'programas'])->isNotEmpty();
+    $agentesFalaram = $messages->whereIn('agent', \App\Services\StrategyRoom\StrategyLabels::TEAM)->isNotEmpty();
 @endphp
 @if(!$inProgress && !$chiefSpoke && $agentesFalaram)
     <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 20px; padding: 22px 26px; margin-bottom: 24px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap;">
@@ -503,7 +507,7 @@
                 @csrf
                 <div style="color: #475569; font-size: 0.82rem; font-weight: 800; margin-bottom: 6px;">Para quem?</div>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
-                    @foreach(['estrategista_chefe', 'financeiro', 'inteligencia', 'mobilizacao', 'programas'] as $key)
+                    @foreach(array_merge(['estrategista_chefe'], \App\Services\StrategyRoom\StrategyLabels::TEAM) as $key)
                         @php $ag = $agents[$key] ?? null; @endphp
                         @if($ag)
                             <label class="sr-ask-chip">
@@ -522,6 +526,9 @@
                 <textarea id="sr-question" name="question" rows="3" maxlength="500" required
                           placeholder="Ex.: Olga, se cortarmos o evento de dezembro, o caixa fecha o mês positivo?"
                           style="width: 100%; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px 14px; font-size: 0.95rem; resize: vertical;">{{ old('question') }}</textarea>
+                @if(isset($agents['atendimentos']))
+                    <div style="color: #64748b; font-size: 0.8rem; margin-top: 6px;"><i class="fas fa-user-shield me-1"></i> Para falar de um beneficiário com a Noêmia, use o código (ex.: B-00042), nunca o nome.</div>
+                @endif
                 @error('question')
                     <div style="color: #b91c1c; font-size: 0.82rem; margin-top: 4px;">{{ $message }}</div>
                 @enderror

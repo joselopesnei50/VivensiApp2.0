@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Log;
 /**
  * Sala de Estrategia — Fase 1. Estrategista-Chefe (papel de CEO/Moderador).
  *
- * Recebe APENAS as falas dos outros agentes (Olga, Maria, Vibra, Sofia) —
+ * Recebe APENAS as falas dos outros agentes (a equipe de StrategyLabels::TEAM) —
  * NAO recebe dado bruto do tenant. Cf. arquitetura §3: "o moderador
  * recebe o resumo das 3 falas e sintetiza — nao o dado bruto de novo".
  *
@@ -51,14 +51,14 @@ class ChiefStrategistAgentService
 
         $priorMessages = StrategyMessage::withoutGlobalScopes()
             ->where('strategy_session_id', $sessionId)
-            ->whereIn('agent', ['financeiro', 'inteligencia', 'mobilizacao', 'programas'])
+            ->whereIn('agent', StrategyLabels::TEAM)
             ->orderBy('created_at', 'asc')
             ->orderBy('id', 'asc')
             ->get(['agent', 'content', 'confidence', 'facts_used']);
 
         if ($priorMessages->isEmpty()) {
             return [
-                'error'      => 'Nao ha falas de agente pra sintetizar (financeiro/inteligencia/mobilizacao/programas).',
+                'error'      => 'Nao ha falas de agente pra sintetizar.',
                 'session_id' => $sessionId,
             ];
         }
@@ -159,6 +159,8 @@ class ChiefStrategistAgentService
         $contexto = $mode === StrategyRoomMode::Negocio
             ? 'Este tenant e um pequeno negocio (MEI/autonomo/PJ): fale de clientes, vendas e faturamento, nunca de doadores ou editais.'
             : 'Este tenant e uma organizacao de impacto social (ONG/gestor de projetos).';
+        $equipe  = StrategyLabels::teamLine($mode);
+        $codigos = self::areaCodes($mode);
 
         $system = <<<PROMPT
 Voce e o Bruce, Estrategista-Chefe da Sala de Estrategia do Vivensi. A reuniao ja aconteceu e o gestor fez uma pergunta direta para voce. Fala em portugues direto, com o gestor. Sem emojis.
@@ -167,14 +169,14 @@ Voce e o Bruce, Estrategista-Chefe da Sala de Estrategia do Vivensi. A reuniao j
 {$contexto}
 
 ## SUA EQUIPE
-Olga (Financeiro), Maria (Inteligencia), Time Vibra (Mobilizacao) e Sofia (Programas). Refira-se a elas pelo nome.
+{$equipe}. Refira-se a elas pelo nome.
 
 ## REGRA CRITICA DE ANTI-ALUCINACAO
 Voce so sabe o que foi dito na conversa da reuniao. NAO invente numero, edital, doador ou fato. Se a pergunta pede um dado que ninguem trouxe, diga isso e sugira para quem da equipe perguntar (ex.: "pergunte a Olga").
 
 ## FORMATO DE SAIDA (obrigatorio — devolva SOMENTE o JSON abaixo)
 {"fala": "2-4 frases respondendo a pergunta", "fatos_usados": ["financeiro"], "confianca": "media"}
-- fatos_usados: as areas da equipe cuja fala voce usou ("financeiro", "inteligencia", "mobilizacao", "programas").
+- fatos_usados: as areas da equipe cuja fala voce usou ({$codigos}).
 - confianca: "alta" | "media" | "baixa".
 PROMPT;
 
@@ -194,7 +196,7 @@ PROMPT;
             return ['error' => 'O Chefe devolveu resposta fora do formato esperado.', 'session_id' => $sessionId];
         }
 
-        $areas = ['financeiro', 'inteligencia', 'mobilizacao', 'programas'];
+        $areas = StrategyLabels::TEAM;
         $facts = array_values(array_intersect(
             array_map(fn ($f) => is_string($f) ? mb_strtolower(trim($f)) : '', (array) ($parsed['fatos_usados'] ?? [])),
             $areas,
@@ -307,6 +309,9 @@ PROMPT;
             ? 'Este tenant e um pequeno negocio (MEI/autonomo/PJ): as acoes devem falar de clientes, vendas, faturamento, formalizacao — NAO de doadores, editais nem captacao.'
             : 'Este tenant e uma organizacao de impacto social (ONG/gestor de projetos): as acoes podem falar de doadores, editais, captacao e sustentabilidade dos projetos.';
 
+        $equipe  = StrategyLabels::teamLine($mode);
+        $codigos = self::areaCodes($mode);
+
         $pauta = trim($agenda) !== ''
             ? "## PAUTA DO GESTOR\nO gestor convocou a reuniao para tratar da pauta que vem na mensagem do usuario. A sintese tem que RESPONDER a pauta primeiro. Se as falas nao dao base para responder, diga isso com clareza e diga que dado falta.\n"
             : "## PAUTA\nReuniao geral, sem pauta especifica: faca o diagnostico do momento.\n";
@@ -320,7 +325,7 @@ Voce e o Bruce, Estrategista-Chefe da Sala de Estrategia do Vivensi (papel de CE
 {$pauta}
 {$memoriaBlock}
 ## SUA EQUIPE
-Olga (Financeiro), Maria (Inteligencia), Time Vibra (Mobilizacao) e Sofia (Programas). Sempre se refira a elas pelo NOME ("como a Olga mostrou", "a Sofia alertou"), nunca por "o Financeiro" ou "o agente".
+{$equipe}. Sempre se refira a elas pelo NOME ("como a Olga mostrou", "a Sofia alertou"), nunca por "o Financeiro" ou "o agente".
 
 ## FALAS DA EQUIPE QUE VOCE VAI SINTETIZAR
 (As marcadas como REACAO sao da rodada de debate: use-as para dizer onde a equipe concorda e onde diverge.)
@@ -328,6 +333,7 @@ Olga (Financeiro), Maria (Inteligencia), Time Vibra (Mobilizacao) e Sofia (Progr
 
 ## REGRA CRITICA DE ANTI-ALUCINACAO
 Voce so pode sintetizar o que a equipe disse acima. NAO introduza fato novo. NAO cite numero ou edital que nao apareceu nas falas. Se as falas foram evasivas ou incompletas, seja honesto ("a equipe apontou lacunas em X"). Nao invente contexto.
+Beneficiarios aparecem so pelo codigo (ex.: B-00042): mantenha assim, sem descrever a situacao da pessoa alem do que foi dito.
 
 ## O QUE VOCE FAZ
 1. Em 2-3 frases, diga onde a equipe converge ou diverge (e responda a pauta, se houver).
@@ -339,8 +345,8 @@ Voce so pode sintetizar o que a equipe disse acima. NAO introduza fato novo. NAO
 
 Regras do JSON:
 - fala: sem quebra de linha, aspas duplas escapadas se precisar. Cite as pessoas da equipe pelo nome.
-- acoes: lista com 1 a 3 itens, a primeira e a prioritaria (a mesma da fala). titulo comeca com verbo no infinitivo ("Revisar...", "Inscrever...", "Cortar..."). prazo_dias: numero inteiro entre 1 e 90. area: quem da equipe cuida melhor do tema — "financeiro", "inteligencia", "mobilizacao" ou "programas". Nao introduza fato novo nas acoes.
-- fatos_usados: as areas cuja fala voce usou. Valores validos: "financeiro", "inteligencia", "mobilizacao", "programas".
+- acoes: lista com 1 a 3 itens, a primeira e a prioritaria (a mesma da fala). titulo comeca com verbo no infinitivo ("Revisar...", "Inscrever...", "Cortar..."). prazo_dias: numero inteiro entre 1 e 90. area: quem da equipe cuida melhor do tema — {$codigos}. Nao introduza fato novo nas acoes.
+- fatos_usados: as areas cuja fala voce usou. Valores validos: {$codigos}.
 - confianca: "alta" | "media" | "baixa"
   - alta: a equipe deu base solida e as acoes sao claras
   - media: a base foi parcial ou alguma fala teve confianca media
@@ -360,7 +366,7 @@ PROMPT;
             $lista = [$parsed['acao']];
         }
 
-        $areas = ['financeiro', 'inteligencia', 'mobilizacao', 'programas'];
+        $areas = StrategyLabels::TEAM;
         $acoes = [];
         foreach (array_slice($lista, 0, 3) as $a) {
             if (!is_array($a)) continue;
@@ -393,6 +399,15 @@ PROMPT;
             'descricao' => $acoes[0]['descricao'] !== '' ? $acoes[0]['descricao'] : mb_substr($fala, 0, 1000),
             'acoes'     => $acoes,
         ];
+    }
+
+    /** '"financeiro", "inteligencia" ou "programas"' — códigos válidos de área no prompt. */
+    private static function areaCodes(string $mode): string
+    {
+        $c = array_map(fn ($a) => '"' . $a . '"', StrategyLabels::team($mode));
+        $ultimo = array_pop($c);
+
+        return $c ? implode(', ', $c) . ' ou ' . $ultimo : (string) $ultimo;
     }
 
     private function parseJson(string $raw): ?array
@@ -448,9 +463,9 @@ PROMPT;
      */
     private function mergeAgentRefsFromFala(string $fala, array $facts, array $heard): array
     {
-        $t = mb_strtolower($fala);
+        $t = StrategyLabels::fold($fala);
         foreach ($heard as $agent) {
-            $nome = mb_strtolower(StrategyLabels::persona($agent));
+            $nome = StrategyLabels::fold(StrategyLabels::persona($agent));
             if ((str_contains($t, $agent) || str_contains($t, $nome)) && !in_array($agent, $facts, true)) {
                 $facts[] = $agent;
             }

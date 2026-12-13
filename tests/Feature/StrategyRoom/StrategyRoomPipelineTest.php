@@ -49,34 +49,85 @@ class StrategyRoomPipelineTest extends TestCase
     }
 
     /** @test */
-    public function job_das_falas_passa_o_debate_e_a_sintese_para_outro_job(): void
+    public function etapa_1_passa_a_vez_para_a_etapa_2_com_quem_falou(): void
     {
-        Bus::fake([FinishStrategyDebateJob::class]);
+        Bus::fake([RunStrategyDebateJob::class, FinishStrategyDebateJob::class]);
         $s = $this->mkSession();
 
         $orq = Mockery::mock(StrategyDebateOrchestrator::class);
-        $orq->shouldReceive('runAgents')->once()->andReturn([
-            'financeiro' => ['message_id' => 1], 'inteligencia' => null, 'mobilizacao' => ['message_id' => 2], 'programas' => null,
-        ]);
+        $orq->shouldReceive('runAgents')->once()
+            ->with($this->tenant->id, $s->id, false, ['financeiro', 'inteligencia', 'mobilizacao'])
+            ->andReturn(['financeiro' => ['message_id' => 1], 'inteligencia' => null, 'mobilizacao' => ['message_id' => 2]]);
         $orq->shouldNotReceive('finish');
 
         (new RunStrategyDebateJob($this->tenant->id, $s->id))->handle($orq);
 
-        Bus::assertDispatched(FinishStrategyDebateJob::class, fn ($j) => $j->sessionId === $s->id
-            && $j->falaram === ['financeiro', 'mobilizacao'] && $j->withDebate === true);
+        Bus::assertDispatched(RunStrategyDebateJob::class, fn ($j) => $j->sessionId === $s->id
+            && $j->etapa === 1 && $j->falaramAntes === ['financeiro', 'mobilizacao']);
+        Bus::assertNotDispatched(FinishStrategyDebateJob::class);
         $this->assertSame('em_andamento', $s->fresh()->status);
+    }
+
+    /** @test */
+    public function ultima_etapa_passa_o_debate_e_a_sintese_para_outro_job(): void
+    {
+        Bus::fake([RunStrategyDebateJob::class, FinishStrategyDebateJob::class]);
+        $s = $this->mkSession();
+
+        $orq = Mockery::mock(StrategyDebateOrchestrator::class);
+        $orq->shouldReceive('runAgents')->once()
+            ->with($this->tenant->id, $s->id, false, ['programas', 'marketing', 'atendimentos'])
+            ->andReturn(['programas' => null, 'marketing' => ['message_id' => 3], 'atendimentos' => null, 'pulados' => [['agente' => 'atendimentos']]]);
+
+        (new RunStrategyDebateJob($this->tenant->id, $s->id, 1, ['financeiro', 'mobilizacao']))->handle($orq);
+
+        Bus::assertDispatched(FinishStrategyDebateJob::class, fn ($j) => $j->sessionId === $s->id
+            && $j->falaram === ['financeiro', 'mobilizacao', 'marketing'] && $j->withDebate === true);
+        Bus::assertNotDispatched(RunStrategyDebateJob::class);
+    }
+
+    /** @test */
+    public function modo_negocio_roda_as_quatro_falas_numa_etapa_so(): void
+    {
+        Bus::fake([RunStrategyDebateJob::class, FinishStrategyDebateJob::class]);
+        $this->tenant->update(['type' => 'common']);
+        $s = $this->mkSession();
+
+        $orq = Mockery::mock(StrategyDebateOrchestrator::class);
+        $orq->shouldReceive('runAgents')->once()
+            ->with($this->tenant->id, $s->id, false, ['financeiro', 'inteligencia', 'mobilizacao', 'programas'])
+            ->andReturn(['financeiro' => ['message_id' => 1], 'programas' => ['message_id' => 2]]);
+
+        (new RunStrategyDebateJob($this->tenant->id, $s->id))->handle($orq);
+
+        Bus::assertNotDispatched(RunStrategyDebateJob::class);
+        Bus::assertDispatched(FinishStrategyDebateJob::class, fn ($j) => $j->falaram === ['financeiro', 'programas']);
+    }
+
+    /** @test */
+    public function se_uma_etapa_explode_o_bruce_fecha_com_quem_ja_falou(): void
+    {
+        Bus::fake([RunStrategyDebateJob::class, FinishStrategyDebateJob::class]);
+        $s = $this->mkSession();
+
+        $orq = Mockery::mock(StrategyDebateOrchestrator::class);
+        $orq->shouldReceive('runAgents')->andThrow(new \RuntimeException('caiu'));
+
+        (new RunStrategyDebateJob($this->tenant->id, $s->id, 1, ['financeiro']))->handle($orq);
+
+        Bus::assertDispatched(FinishStrategyDebateJob::class, fn ($j) => $j->falaram === ['financeiro']);
     }
 
     /** @test */
     public function sem_nenhuma_fala_a_reuniao_fecha_sem_chamar_o_bruce(): void
     {
-        Bus::fake([FinishStrategyDebateJob::class]);
+        Bus::fake([RunStrategyDebateJob::class, FinishStrategyDebateJob::class]);
         $s = $this->mkSession();
 
         $orq = Mockery::mock(StrategyDebateOrchestrator::class);
-        $orq->shouldReceive('runAgents')->andReturn(['financeiro' => null, 'inteligencia' => null, 'mobilizacao' => null, 'programas' => null]);
+        $orq->shouldReceive('runAgents')->andReturn(['programas' => null, 'marketing' => null, 'atendimentos' => null]);
 
-        (new RunStrategyDebateJob($this->tenant->id, $s->id))->handle($orq);
+        (new RunStrategyDebateJob($this->tenant->id, $s->id, 1, []))->handle($orq);
 
         Bus::assertNotDispatched(FinishStrategyDebateJob::class);
         $this->assertSame('concluida', $s->fresh()->status);
