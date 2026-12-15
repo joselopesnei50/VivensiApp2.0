@@ -22,33 +22,33 @@ uses(RefreshDatabase::class);
  * Bruno é avisado, o lead ganha a tag `anuncio_meta` e a tela de atendimento
  * mostra a origem.
  */
-
 function adSetup(): array
 {
     $tenant = Tenant::factory()->create(['subscription_status' => 'active']);
     $config = WhatsappConfig::create([
-        'tenant_id'        => $tenant->id,
-        'is_active'        => true,
-        'ai_enabled'       => true,
-        'ai_provider'      => 'gemini',
+        'tenant_id' => $tenant->id,
+        'is_active' => true,
+        'ai_enabled' => true,
+        'ai_provider' => 'gemini',
         'outbound_enabled' => true,
-        'require_opt_in'   => false,
+        'require_opt_in' => false,
     ]);
     $instance = WhatsappInstance::create([
-        'tenant_id'       => $tenant->id,
-        'instance_name'   => 'ad_cloud_' . uniqid(),
-        'instance_token'  => bin2hex(random_bytes(16)),
-        'provider'        => WhatsappInstance::PROVIDER_CLOUD_API,
+        'tenant_id' => $tenant->id,
+        'instance_name' => 'ad_cloud_'.uniqid(),
+        'instance_token' => bin2hex(random_bytes(16)),
+        'provider' => WhatsappInstance::PROVIDER_CLOUD_API,
         'phone_number_id' => (string) random_int(10000000000, 99999999999),
-        'is_active'       => true,
+        'is_active' => true,
     ]);
+
     return compact('tenant', 'config', 'instance');
 }
 
 function adPayload(string $phoneNumberId, ?array $referral, string $text = 'Olá! Vi o anúncio e quero agendar a demonstração da Vivensi.', string $wa = '5516999990000'): array
 {
     $msg = [
-        'id'   => 'wamid.AD' . uniqid(),
+        'id' => 'wamid.AD'.uniqid(),
         'from' => $wa,
         'type' => 'text',
         'text' => ['body' => $text],
@@ -56,17 +56,18 @@ function adPayload(string $phoneNumberId, ?array $referral, string $text = 'Olá
     if ($referral !== null) {
         $msg['referral'] = $referral;
     }
+
     return [
         'object' => 'whatsapp_business_account',
-        'entry'  => [[
-            'id'      => 'WABA_AD',
+        'entry' => [[
+            'id' => 'WABA_AD',
             'changes' => [[
                 'field' => 'messages',
                 'value' => [
                     'messaging_product' => 'whatsapp',
-                    'metadata'          => ['phone_number_id' => $phoneNumberId, 'display_phone_number' => '5511955027871'],
-                    'contacts'          => [['profile' => ['name' => 'Ana Instituto'], 'wa_id' => $wa]],
-                    'messages'          => [$msg],
+                    'metadata' => ['phone_number_id' => $phoneNumberId, 'display_phone_number' => '5511955027871'],
+                    'contacts' => [['profile' => ['name' => 'Ana Instituto'], 'wa_id' => $wa]],
+                    'messages' => [$msg],
                 ],
             ]],
         ]],
@@ -76,15 +77,15 @@ function adPayload(string $phoneNumberId, ?array $referral, string $text = 'Olá
 function metaReferral(array $over = []): array
 {
     return array_merge([
-        'source_url'    => 'https://fb.me/2c9WLtB4c3yCUrF',
-        'source_id'     => '52675615267077',
-        'source_type'   => 'ad',
-        'headline'      => 'Demonstração gratuita de 20 min',
-        'body'          => 'Sua organização faz muito — mas consegue mostrar tudo o que faz?',
-        'media_type'    => 'video',
-        'video_url'     => 'https://video.xx.fbcdn.net/expira-logo.mp4',
+        'source_url' => 'https://fb.me/2c9WLtB4c3yCUrF',
+        'source_id' => '52675615267077',
+        'source_type' => 'ad',
+        'headline' => 'Demonstração gratuita de 20 min',
+        'body' => 'Sua organização faz muito — mas consegue mostrar tudo o que faz?',
+        'media_type' => 'video',
+        'video_url' => 'https://video.xx.fbcdn.net/expira-logo.mp4',
         'thumbnail_url' => 'https://scontent.xx.fbcdn.net/thumb.jpg',
-        'ctwa_clid'     => 'ARAkLkA8rmlFeiCktEJQ-QTwRiyYHAFDLMNDBH0CD3qpjd0HR4irJ6LEkR7JwFF4XvnO2E4Nx0-eM-GABDLOPaOdRMv-_zfUQ2a',
+        'ctwa_clid' => 'ARAkLkA8rmlFeiCktEJQ-QTwRiyYHAFDLMNDBH0CD3qpjd0HR4irJ6LEkR7JwFF4XvnO2E4Nx0-eM-GABDLOPaOdRMv-_zfUQ2a',
     ], $over);
 }
 
@@ -135,9 +136,9 @@ it('ignora referral de tipo desconhecido e limpa texto e URL', function () {
 
     $ref = AdReferral::fromCloudMessage(['referral' => [
         'source_type' => 'AD',
-        'source_url'  => 'javascript:alert(1)',
-        'headline'    => "Linha 1\n\n   Linha 2",
-        'body'        => str_repeat('a', 1000),
+        'source_url' => 'javascript:alert(1)',
+        'headline' => "Linha 1\n\n   Linha 2",
+        'body' => str_repeat('a', 1000),
     ]]);
 
     expect($ref['source_type'])->toBe('ad')
@@ -156,13 +157,13 @@ it('o Bruno recebe a origem e a nota do anúncio, mesmo se a pessoa só mandar "
     SystemSetting::setValue('bruno_sales_bot_tenant_id', (string) $tenant->id);
 
     $chat = WhatsappChat::withoutGlobalScopes()->create([
-        'tenant_id'      => $tenant->id,
-        'wa_id'          => '5516999990000',
-        'contact_name'   => 'Ana Instituto',
-        'contact_phone'  => '5516999990000',
-        'status'         => 'open',
-        'is_bot_active'  => true,
-        'ad_referral'    => ['source_type' => 'ad', 'source_id' => '52675615267077', 'headline' => 'Demonstração gratuita de 20 min'],
+        'tenant_id' => $tenant->id,
+        'wa_id' => '5516999990000',
+        'contact_name' => 'Ana Instituto',
+        'contact_phone' => '5516999990000',
+        'status' => 'open',
+        'is_bot_active' => true,
+        'ad_referral' => ['source_type' => 'ad', 'source_id' => '52675615267077', 'headline' => 'Demonstração gratuita de 20 min'],
         'ad_referral_at' => now(),
     ]);
 
@@ -170,6 +171,7 @@ it('o Bruno recebe a origem e a nota do anúncio, mesmo se a pessoa só mandar "
     $mock = Mockery::mock(\App\Services\BruceAiService::class);
     $mock->shouldReceive('chat')->andReturnUsing(function (...$args) use (&$captured) {
         $captured = $args[7] ?? ($args['leadContext'] ?? null);
+
         return ['reply' => 'Oi! Que bom que você veio. Vamos agendar?', 'error' => null];
     });
     app()->instance(\App\Services\BruceAiService::class, $mock);
@@ -189,11 +191,11 @@ it('conversa sem anúncio não leva nota de anúncio ao Bruno', function () {
     SystemSetting::setValue('bruno_sales_bot_tenant_id', (string) $tenant->id);
 
     $chat = WhatsappChat::withoutGlobalScopes()->create([
-        'tenant_id'     => $tenant->id,
-        'wa_id'         => '5516999990001',
-        'contact_name'  => 'Bia',
+        'tenant_id' => $tenant->id,
+        'wa_id' => '5516999990001',
+        'contact_name' => 'Bia',
         'contact_phone' => '5516999990001',
-        'status'        => 'open',
+        'status' => 'open',
         'is_bot_active' => true,
     ]);
 
@@ -203,6 +205,7 @@ it('conversa sem anúncio não leva nota de anúncio ao Bruno', function () {
     $mock->shouldReceive('chat')->andReturnUsing(function (...$args) use (&$captured, &$called) {
         $called = true;
         $captured = $args[7] ?? ($args['leadContext'] ?? null);
+
         return ['reply' => 'Olá!', 'error' => null];
     });
     app()->instance(\App\Services\BruceAiService::class, $mock);
@@ -218,12 +221,12 @@ it('conversa sem anúncio não leva nota de anúncio ao Bruno', function () {
 it('o lead ganha a tag anuncio_meta e os dados do anúncio, sem duplicar', function () {
     ['tenant' => $tenant] = adSetup();
     $chat = WhatsappChat::withoutGlobalScopes()->create([
-        'tenant_id'      => $tenant->id,
-        'wa_id'          => '5516999990002',
-        'contact_name'   => 'Carla',
-        'contact_phone'  => '5516999990002',
-        'status'         => 'open',
-        'ad_referral'    => ['source_type' => 'ad', 'source_id' => '52675615267077', 'headline' => 'Demonstração gratuita de 20 min'],
+        'tenant_id' => $tenant->id,
+        'wa_id' => '5516999990002',
+        'contact_name' => 'Carla',
+        'contact_phone' => '5516999990002',
+        'status' => 'open',
+        'ad_referral' => ['source_type' => 'ad', 'source_id' => '52675615267077', 'headline' => 'Demonstração gratuita de 20 min'],
         'ad_referral_at' => now(),
     ]);
 
@@ -241,13 +244,13 @@ it('a tela de atendimento mostra a origem só para o próprio tenant', function 
     ['tenant' => $tenant] = adSetup();
     $user = User::factory()->create(['tenant_id' => $tenant->id, 'role' => 'ngo']);
     $chat = WhatsappChat::withoutGlobalScopes()->create([
-        'tenant_id'      => $tenant->id,
-        'wa_id'          => '5516999990003',
-        'contact_name'   => 'Dora',
-        'contact_phone'  => '5516999990003',
-        'status'         => 'open',
+        'tenant_id' => $tenant->id,
+        'wa_id' => '5516999990003',
+        'contact_name' => 'Dora',
+        'contact_phone' => '5516999990003',
+        'status' => 'open',
         'last_message_at' => now(),
-        'ad_referral'    => ['source_type' => 'ad', 'headline' => 'Demonstração gratuita de 20 min'],
+        'ad_referral' => ['source_type' => 'ad', 'headline' => 'Demonstração gratuita de 20 min'],
         'ad_referral_at' => now(),
     ]);
 

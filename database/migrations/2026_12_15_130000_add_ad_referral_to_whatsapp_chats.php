@@ -13,10 +13,10 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('whatsapp_chats', function (Blueprint $table) {
-            if (!Schema::hasColumn('whatsapp_chats', 'ad_referral')) {
+            if (! Schema::hasColumn('whatsapp_chats', 'ad_referral')) {
                 $table->json('ad_referral')->nullable();
             }
-            if (!Schema::hasColumn('whatsapp_chats', 'ad_referral_at')) {
+            if (! Schema::hasColumn('whatsapp_chats', 'ad_referral_at')) {
                 $table->timestamp('ad_referral_at')->nullable()->index();
             }
         });

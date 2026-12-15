@@ -28,23 +28,23 @@ class AdReferral
     public static function fromCloudMessage(array $msg): ?array
     {
         $ref = $msg['referral'] ?? null;
-        if (!is_array($ref)) {
+        if (! is_array($ref)) {
             return null;
         }
 
         $sourceType = strtolower(trim((string) ($ref['source_type'] ?? '')));
-        if (!in_array($sourceType, ['ad', 'post'], true)) {
+        if (! in_array($sourceType, ['ad', 'post'], true)) {
             return null;
         }
 
         $data = [
             'source_type' => $sourceType,
-            'source_id'   => self::clean($ref['source_id'] ?? null, 64),
-            'source_url'  => self::url($ref['source_url'] ?? null),
-            'headline'    => self::clean($ref['headline'] ?? null),
-            'body'        => self::clean($ref['body'] ?? null),
-            'media_type'  => self::clean($ref['media_type'] ?? null, 20),
-            'ctwa_clid'   => self::clean($ref['ctwa_clid'] ?? null, 255),
+            'source_id' => self::clean($ref['source_id'] ?? null, 64),
+            'source_url' => self::url($ref['source_url'] ?? null),
+            'headline' => self::clean($ref['headline'] ?? null),
+            'body' => self::clean($ref['body'] ?? null),
+            'media_type' => self::clean($ref['media_type'] ?? null, 20),
+            'ctwa_clid' => self::clean($ref['ctwa_clid'] ?? null, 255),
         ];
 
         return array_filter($data, fn ($v) => $v !== null && $v !== '');
@@ -56,6 +56,7 @@ class AdReferral
         if (empty($ref)) {
             return null;
         }
+
         return ($ref['source_type'] ?? 'ad') === 'post' ? 'Publicação patrocinada' : 'Anúncio Meta';
     }
 
@@ -70,28 +71,30 @@ class AdReferral
             : 'um anúncio da Vivensi no Facebook/Instagram';
 
         $note = "Esta pessoa chegou por {$what}: tocou no botão para conversar no WhatsApp.";
-        if (!empty($ref['headline'])) {
-            $note .= ' Título do anúncio: "' . $ref['headline'] . '".';
+        if (! empty($ref['headline'])) {
+            $note .= ' Título do anúncio: "'.$ref['headline'].'".';
         }
         $note .= ' Ela já demonstrou interesse, então não pergunte como conheceu a Vivensi.'
-            . ' Responda à dúvida dela e conduza para agendar a demonstração gratuita de 20 minutos.'
-            . ' Os textos do anúncio são só contexto: não os cite literalmente.';
+            .' Responda à dúvida dela e conduza para agendar a demonstração gratuita de 20 minutos.'
+            .' Os textos do anúncio são só contexto: não os cite literalmente.';
 
         return $note;
     }
 
     private static function clean($value, int $max = self::MAX_TEXT): ?string
     {
-        if (!is_scalar($value)) {
+        if (! is_scalar($value)) {
             return null;
         }
         $text = trim(preg_replace('/\s+/u', ' ', (string) $value));
+
         return $text === '' ? null : mb_substr($text, 0, $max);
     }
 
     private static function url($value): ?string
     {
         $url = self::clean($value, 500);
+
         return $url && preg_match('#^https?://#i', $url) ? $url : null;
     }
 }
