@@ -580,6 +580,7 @@
         .pill-open    { background: #dcfce7; color: #16a34a; }
         .pill-waiting { background: #fef3c7; color: #d97706; }
         .pill-closed  { background: #f1f5f9; color: #94a3b8; }
+        .pill-ad      { background: #ede9fe; color: #6d28d9; }
 
         /* ── Contact labels ── */
         .contact-labels { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
@@ -851,6 +852,9 @@
                                 {{ $lastMsgContent ?? 'Iniciar conversa' }}
                             </span>
                             <div class="d-flex align-items-center gap-1">
+                                @if($chat->ad_referral_at)
+                                    <span class="contact-status-pill pill-ad" title="Chegou por {{ \App\Services\WhatsApp\AdReferral::label($chat->ad_referral) ?? 'anúncio' }}{{ !empty($chat->ad_referral['headline']) ? ': ' . $chat->ad_referral['headline'] : '' }}"><i class="fas fa-bullhorn"></i> Anúncio</span>
+                                @endif
                                 @if($isUnread) <span class="badge-unread">1</span> @endif
                                 @if($statusClass === 'waiting')
                                     <span class="contact-status-pill pill-waiting">Aguard.</span>
@@ -1116,6 +1120,10 @@
                         <div class="info-row mb-0">
                             <span class="label">Telefone</span>
                             <span class="value" id="crm-info-phone">—</span>
+                        </div>
+                        <div class="info-row mb-0 mt-2" id="crm-info-origin-row" style="display:none;">
+                            <span class="label">Origem</span>
+                            <span class="value" id="crm-info-origin">—</span>
                         </div>
                     </div>
                 </div>
@@ -1834,6 +1842,20 @@
             $('#crm-phone').text(formatPhone(chat.contact_phone));
             $('#crm-info-name').text(chat.contact_name || '—');
             $('#crm-info-phone').text(formatPhone(chat.contact_phone));
+
+            // Origem: anúncio de clique para o WhatsApp (bloco referral da Meta)
+            const ad = chat.ad_referral || null;
+            if (ad && chat.ad_referral_at) {
+                const when = new Date(chat.ad_referral_at);
+                let txt = (ad.source_type === 'post' ? 'Publicação patrocinada' : 'Anúncio Meta')
+                    + ' · ' + when.toLocaleDateString('pt-BR');
+                if (ad.headline) txt += ' — ' + ad.headline;
+                $('#crm-info-origin').text(txt);
+                $('#crm-info-origin-row').show();
+            } else {
+                $('#crm-info-origin').text('—');
+                $('#crm-info-origin-row').hide();
+            }
 
             const ls = chatLastSeenLabel(chat.last_inbound_at);
             $('#header-status').html(

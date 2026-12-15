@@ -122,6 +122,16 @@ class ProcessWhatsappAiResponse implements ShouldQueue
                         . ' (O código que aparece na mensagem dele é só a identificação do e-mail: não comente o código.)');
                 }
 
+                // Veio de um anúncio de clique para o WhatsApp (bloco referral
+                // guardado pelo webhook)? Avisa o Bruno em toda a conversa,
+                // mesmo que a pessoa tenha apagado a mensagem pronta.
+                if (!empty($chat->ad_referral) && is_array($chat->ad_referral)) {
+                    $leadContext = (array) ($leadContext ?? []);
+                    $leadContext['origin'] = \App\Services\WhatsApp\AdReferral::label($chat->ad_referral);
+                    $leadContext['note'] = trim(($leadContext['note'] ?? '') . ' '
+                        . \App\Services\WhatsApp\AdReferral::brunoNote($chat->ad_referral));
+                }
+
                 /** @var \App\Services\BruceAiService $bruce */
                 $bruce = app(\App\Services\BruceAiService::class);
                 $bResult = $bruce->chat(

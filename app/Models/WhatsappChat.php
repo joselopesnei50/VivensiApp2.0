@@ -23,6 +23,8 @@ class WhatsappChat extends Model
         'assigned_to'      => 'integer',
         'is_bot_active'    => 'boolean',
         'is_group'         => 'boolean',
+        'ad_referral'      => 'array',
+        'ad_referral_at'   => 'datetime',
     ];
 
     protected $fillable = [
@@ -45,6 +47,8 @@ class WhatsappChat extends Model
         'blocked_at',
         'blocked_reason',
         'is_bot_active',
+        'ad_referral',
+        'ad_referral_at',
     ];
 
     public function messages() {

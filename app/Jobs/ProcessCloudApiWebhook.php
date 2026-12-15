@@ -172,6 +172,13 @@ class ProcessCloudApiWebhook implements ShouldQueue
         // sem refresh, o dispatch da IA veria null e nao dispararia.
         $chat->refresh();
 
+        // Veio de um anúncio de clique para o WhatsApp? A Meta manda o bloco
+        // `referral` na mensagem do clique. Guarda o anúncio mais recente na
+        // conversa: o Bruno e a equipe passam a saber de onde a pessoa veio.
+        if ($adRef = \App\Services\WhatsApp\AdReferral::fromCloudMessage($msg)) {
+            $chat->forceFill(['ad_referral' => $adRef, 'ad_referral_at' => now()])->save();
+        }
+
         // Pedido de "sair" (mesma regra dos outros webhooks) ou contato que
         // voltou a escrever depois de um "sair" antigo.
         if ($type === 'text' && \App\Services\Messaging\InboundOptOut::isOptOut($content)) {
