@@ -669,6 +669,13 @@ class ProcessBroadcastCampaignJob implements ShouldQueue, ShouldBeUnique
                             'direction'  => 'outbound',
                             'type'       => $type,
                         ]);
+
+                        // A caixa de conversas ordena por last_message_at. Sem isto,
+                        // o contato do disparo (importado sem nenhuma mensagem) fica
+                        // no fim da lista e some quando ela passa de 200 conversas.
+                        WhatsappChat::where('tenant_id', $campaign->tenant_id)
+                            ->whereKey($recipient->id)
+                            ->update(['last_message_at' => now()]);
                     }
                     $sentCount++;
                     $consecutiveErrors = 0;
