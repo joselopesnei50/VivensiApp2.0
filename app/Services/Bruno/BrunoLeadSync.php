@@ -30,6 +30,7 @@ class BrunoLeadSync
     {
         try {
             $lead = self::ensureLead($chat);
+            self::applyAdReferral($lead, $chat);
 
             if ($qualification && !empty($qualification['qualification'])) {
                 self::updateLeadTags($lead, $qualification);
@@ -65,6 +66,36 @@ class BrunoLeadSync
             'last_interaction_at' => now(),
             'tags'                => ['bruno', 'whatsapp_inbound'],
             'meta'                => ['source' => 'bruno_sales_bot'],
+        ]);
+    }
+
+    /**
+     * Conversa veio de um anúncio de clique para o WhatsApp: marca o lead com
+     * a tag `anuncio_meta` e guarda qual anúncio. Idempotente.
+     */
+    private static function applyAdReferral(Lead $lead, WhatsappChat $chat): void
+    {
+        $ref = $chat->ad_referral;
+        if (empty($ref) || !is_array($ref)) {
+            return;
+        }
+
+        $tags = is_array($lead->tags) ? $lead->tags : [];
+        $meta = is_array($lead->meta) ? $lead->meta : [];
+        $adMeta = array_filter([
+            'source_type' => $ref['source_type'] ?? null,
+            'source_id'   => $ref['source_id'] ?? null,
+            'headline'    => $ref['headline'] ?? null,
+            'at'          => $chat->ad_referral_at?->toIso8601String(),
+        ]);
+
+        if (in_array('anuncio_meta', $tags, true) && ($meta['ad_referral'] ?? null) === $adMeta) {
+            return;
+        }
+
+        $lead->update([
+            'tags' => array_values(array_unique(array_merge($tags, ['anuncio_meta']))),
+            'meta' => array_merge($meta, ['ad_referral' => $adMeta]),
         ]);
     }
 
