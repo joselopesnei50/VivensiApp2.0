@@ -20,8 +20,8 @@ class OrgSocialAutoConfig
     public const WEEKLY_LIMIT = 3;
     public const MAX_SLOTS = 3;
     public const MAX_VERSIONS = 3;          // a original + 2 "gerar outra versão"
-    public const VISUALS = ['marca', 'marca_clara', 'alternar'];
-    public const SLOT_TYPES = ['carrossel', 'dica', 'frase'];
+    public const VISUALS = ['marca', 'marca_clara', 'editorial', 'foto', 'alternar'];
+    public const SLOT_TYPES = ['carrossel', 'dica', 'frase', 'bastidores'];
 
     public static function defaults(): array
     {
@@ -34,6 +34,7 @@ class OrgSocialAutoConfig
             'dates'      => true,       // datas do terceiro setor
             'numbers'    => true,       // projetos e números da organização
             'visual'     => 'marca',
+            'project_photos' => false,  // usar as fotos da linha do tempo dos projetos nas artes
             'slots'      => [
                 ['dow' => 2, 'time' => '10:00', 'type' => 'carrossel'],
                 ['dow' => 4, 'time' => '18:00', 'type' => 'dica'],

@@ -169,11 +169,15 @@ trait HandlesSocialAutoPosts
         if (empty($meta['art'])) {
             return back()->with('error', 'Este post não tem os textos da arte guardados; use "Gerar outra versão".');
         }
-        ['files' => $files, 'items' => $items] = $store->store($p, (string) $meta['type'], $meta['art'], $visual);
+        try {
+            $saved = $store->store($p, (string) $meta['type'], $meta['art'], $visual);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
         $upd = [
-            'media_items' => $items,
-            'media_url'   => $items[0]['url'],
-            'ai_meta'     => array_merge($meta, ['visual' => $visual, 'files' => $files]),
+            'media_items' => $saved['items'],
+            'media_url'   => $saved['items'][0]['url'],
+            'ai_meta'     => array_merge($meta, ['visual' => $saved['visual'], 'files' => $saved['files'], 'photos' => $saved['photos']]),
         ];
         // o botão fica no formulário de aprovação: guarda a legenda que estava sendo editada
         $caption = $request->input('caption');
@@ -181,8 +185,11 @@ trait HandlesSocialAutoPosts
             $upd['caption'] = str_replace("\r\n", "\n", $caption);
         }
         $p->update($upd);
+        $msg = $saved['visual'] === $visual
+            ? 'Visual trocado para "' . $styles[$visual] . '".'
+            : 'O banco de fotos está vazio, então a arte saiu no visual "' . ($styles[$saved['visual']] ?? $saved['visual']) . '". Envie fotos em "Banco de fotos" para usar o visual com foto.';
         return redirect(route($this->autoRoutes() . '.index') . '#post-' . $p->id)
-            ->with('success', 'Visual trocado para "' . $styles[$visual] . '".');
+            ->with($saved['visual'] === $visual ? 'success' : 'error', $msg);
     }
 
     /** Volta um post aprovado (ainda não publicado) para a aprovação. */

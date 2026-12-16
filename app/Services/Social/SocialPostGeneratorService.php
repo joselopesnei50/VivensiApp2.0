@@ -121,6 +121,9 @@ TXT;
         if (!isset(SocialArtService::TYPES[$type])) {
             throw new RuntimeException("Tipo de post desconhecido: {$type}");
         }
+        if ($type === 'bastidores' && !$this->isOrg($ctx)) {
+            throw new RuntimeException('O post de bastidores é só para as organizações (usa as fotos delas).');
+        }
         $raw = $this->json($this->ask($this->writePrompt($type, $ctx), $ctx));
         $draft = $this->normalize($type, $raw, $ctx);     // valida já a 1ª versão
 
@@ -262,6 +265,15 @@ JSON:
  "texto": "uma ou duas frases sobre o que esses números significam, até 150 caracteres, sem números novos",
  "legenda": "...", "hashtags": ["..."]}
 TXT,
+            'bastidores' => <<<TXT
+Formato: BASTIDORES (uma imagem com fotos da organização ao lado do texto).
+As fotos são escolhidas pela organização e você NÃO as vê: não descreva o que aparece nelas, não diga quem está nelas nem onde foram tiradas. Fale do dia a dia, do cuidado e de quem faz o trabalho acontecer, de forma geral e verdadeira.
+JSON:
+{"categoria": "até 24 caracteres, ex.: Bastidores",
+ "titulo": "título caloroso, até 60 caracteres",
+ "subtitulo": "uma frase de apoio, até 90 caracteres",
+ "legenda": "...", "hashtags": ["..."]}
+TXT,
         };
 
         $info = $this->orgInfo($ctx);
@@ -310,6 +322,7 @@ Corrija:
 - clichês de IA e exageros;
 - qualquer fato, número, atividade, evento, data, parceria ou nome que NÃO esteja nas informações abaixo: retire;
 - nome de beneficiário, criança ou família: retire;
+- descrição do que apareceria nas fotos (quem, onde, o que estão fazendo): retire, a IA não vê as fotos;
 - menção à Vivensi: retire;
 - legenda que só repete a arte: deixe complementar.
 
@@ -376,6 +389,11 @@ TXT;
                 'nome'      => $s('nome', 110) ?: (string) ($ctx['data']['nome'] ?? ''),
                 'texto'     => $s('texto', 170),
                 'icone'     => (string) ($ctx['data']['icone'] ?? 'calendario'),
+            ],
+            'bastidores' => [
+                'categoria' => $s('categoria', 28) ?: 'Bastidores',
+                'titulo'    => $s('titulo', 80),
+                'subtitulo' => $s('subtitulo', 120),
             ],
             'numeros' => [
                 'categoria' => $s('categoria', 28) ?: 'Resultados de ' . mb_strtolower(explode(' ', (string) ($ctx['numeros']['periodo'] ?? 'mês'))[0]),
