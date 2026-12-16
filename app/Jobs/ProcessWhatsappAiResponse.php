@@ -537,17 +537,22 @@ class ProcessWhatsappAiResponse implements ShouldQueue
         $msgs = WhatsappMessage::where('chat_id', $chat->id)
             ->orderByDesc('id')
             ->take(self::HISTORY_TURNS_LIMIT + 5) // folga pra absorver descartes
-            ->get(['content', 'direction', 'created_at']);
+            ->get(['content', 'direction', 'created_at', 'type', 'transcription']);
 
         $items = [];
         $totalChars = 0;
         foreach ($msgs->reverse() as $m) {
             $content = trim((string) $m->content);
+            // Áudio transcrito entra no histórico pelo que a pessoa falou.
+            if ($m->type === 'audio' && trim((string) $m->transcription) !== '' && $m->transcription !== '[inaudível]') {
+                $content = trim((string) $m->transcription);
+            }
             if ($content === '') {
                 continue;
             }
-            // Pula marcadores de mídia sem conteúdo legível.
-            if (in_array($content, ['[áudio]', '[imagem]', '[vídeo]', '[sticker]', '[localização]', '[contato]', '[mensagem não suportada]'], true)) {
+            // Pula marcadores de mídia sem conteúdo legível (com e sem acento:
+            // a Cloud API grava "[audio]", a Evolution "[áudio]").
+            if (in_array($content, ['[áudio]', '[audio]', '[imagem]', '[vídeo]', '[video]', '[sticker]', '[figurinha]', '[documento]', '[localização]', '[localizacao]', '[contato]', '[mensagem não suportada]', '[mensagem nao suportada]'], true)) {
                 continue;
             }
             // Última mensagem inbound = atual; não duplicar (o caller adiciona).

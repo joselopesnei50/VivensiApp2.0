@@ -25,6 +25,12 @@ class WhatsappMessage extends Model
         'media_path',
         'media_caption',
         'transcription',
+        'media_storage_path',
+        'media_mime',
+    ];
+
+    protected $hidden = [
+        'media_storage_path',
     ];
 
     public function chat() {

@@ -434,6 +434,32 @@ class WhatsappController extends Controller
     }
 
     /**
+     * Entrega a mídia de uma mensagem recebida pela Cloud API (áudio, foto,
+     * vídeo, documento). Só para quem é do mesmo tenant da conversa. Na
+     * primeira vez baixa da Meta e guarda no disco privado.
+     */
+    public function media($messageId)
+    {
+        Gate::authorize('access-whatsapp');
+
+        $tenantId = auth()->user()->tenant_id;
+        $message  = WhatsappMessage::whereHas('chat', fn ($q) => $q->where('tenant_id', $tenantId))
+            ->where('tenant_id', $tenantId)
+            ->findOrFail($messageId);
+
+        $store = app(\App\Services\WhatsApp\CloudMediaStore::class);
+        if (!\App\Services\WhatsApp\CloudMediaStore::servable($message) || !$store->ensureStored($message)) {
+            abort(404, 'Mídia indisponível.');
+        }
+
+        return response()->file(\Illuminate\Support\Facades\Storage::disk('local')->path($message->media_storage_path), [
+            'Content-Type'           => $message->media_mime ?: 'application/octet-stream',
+            'Cache-Control'          => 'private, max-age=86400',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /**
      * Qualifica o chat via IA e — opcionalmente — cria card no Kanban Geral
      * com a qualificação estruturada. Fase 4 (item 2.3 do roadmap).
      */
@@ -1249,7 +1275,11 @@ class WhatsappController extends Controller
                 'type'          => $m->type,
                 'status'        => $m->status,
                 'created_at'    => $m->created_at,
-                'media_path'    => $m->media_path,
+                // Mídia da Cloud API: o painel busca pela rota autenticada,
+                // que baixa da Meta na primeira vez (antes chegava só o ID).
+                'media_path'    => \App\Services\WhatsApp\CloudMediaStore::servable($m)
+                    ? url('/whatsapp/media/' . $m->id)
+                    : $m->media_path,
                 'transcription' => $m->transcription,
             ]),
             'notes'            => $notes,
