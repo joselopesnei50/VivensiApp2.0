@@ -865,6 +865,7 @@
 
 @section('content')
 <div class="sai-wrapper">
+    @include('social.auto._tabs', ['saTabsStyle' => 'margin:0;padding:8px 24px 0;background:#fff', 'saTabsLight' => true])
 
     {{-- ── PAGE HEADER (full-width, white, pinned) ── --}}
     <div class="sai-header">

@@ -19,14 +19,19 @@ use RuntimeException;
  *   frase     categoria, frase, autor                                          → 1 imagem
  *   data      categoria, dia, mes, nome, texto, icone                          → 1 imagem
  *   numeros   categoria, titulo, itens[{valor, rotulo}] (1..3), texto          → 1 imagem
+ *   bastidores categoria, titulo, subtitulo + 1 ou 2 fotos (só organização)   → 1 imagem
  *
  * Marca da organização (posts automáticos do painel do cliente): passe $brand
  * (nome, cor #hex, logo em bytes, rodapé) e um dos visuais de BRAND_STYLES;
  * a paleta sai da cor da organização, o logo vai no canto e nada da Vivensi
- * aparece na arte.
+ * aparece na arte. Os visuais "editorial" e "foto" e o tipo "bastidores"
+ * ficam em SocialArtEditorial; "foto" e "bastidores" recebem as fotos da
+ * organização em $photos (bytes JPEG/PNG/WEBP).
  */
 class SocialArtService
 {
+    use SocialArtEditorial;
+
     public const W = 1080;
     public const H = 1350;
     private const S = 2;
@@ -38,13 +43,24 @@ class SocialArtService
         'frase'     => 'Frase para refletir',
         'data'      => 'Data do terceiro setor',
         'numeros'   => 'Resultados do mês',
+        'bastidores' => 'Bastidores (com fotos)',
     ];
 
     /** Visuais com a marca da organização (a paleta é calculada da cor dela). */
     public const BRAND_STYLES = [
         'marca'       => 'Cor da organização (fundo escuro)',
         'marca_clara' => 'Claro com a cor da organização',
+        'editorial'   => 'Editorial (branco, título grande)',
+        'foto'        => 'Com foto da organização',
     ];
+
+    /** Quantas fotos cada arte usa (visual "foto" ou tipo "bastidores"). */
+    public static function photosNeeded(string $type, string $visual): int
+    {
+        if ($type === 'bastidores') return 2;
+        if ($visual !== 'foto') return 0;
+        return $type === 'numeros' ? 2 : 1;
+    }
 
     public const ICONS = ['pessoas', 'coracao', 'calendario', 'documento', 'grafico'];
 
@@ -86,15 +102,23 @@ class SocialArtService
      *
      * @return string[]
      */
-    public function render(string $type, array $d, string $visual = 'azul', ?array $brand = null): array
+    public function render(string $type, array $d, string $visual = 'azul', ?array $brand = null, array $photos = []): array
     {
         if (!self::available()) {
             throw new RuntimeException('GD com FreeType não está disponível no servidor.');
         }
+        if ($type === 'bastidores' && (!$brand || !$photos)) {
+            throw new RuntimeException('O post de bastidores precisa de pelo menos uma foto no banco de fotos da organização.');
+        }
         $this->brand = $brand;
         $this->logo = null;
+        $this->e = [];
+        $this->loadPhotos($brand ? $photos : []);
         if ($brand) {
-            $this->p = self::brandPalette((string) ($brand['cor'] ?? ''), $visual);
+            if ($visual === 'foto' && !$this->photos) $visual = 'marca';   // sem foto: visual da marca
+            $cor = (string) ($brand['cor'] ?? '');
+            $this->p = self::brandPalette($cor, $visual === 'marca_clara' ? 'marca_clara' : 'marca');
+            $this->e = self::editorialPalette($cor);
             if (!empty($brand['logo'])) {
                 $img = @imagecreatefromstring((string) $brand['logo']);
                 $this->logo = $img ?: null;
@@ -103,6 +127,13 @@ class SocialArtService
             $this->p = self::STYLES[$visual] ?? self::STYLES['azul'];
         }
         try {
+            if ($type === 'bastidores') {
+                if (!$this->photos) throw new RuntimeException('Não deu para abrir as fotos do post de bastidores.');
+                return [$this->slide(fn () => $this->drawBastidores($d), $this->e['pale'])];
+            }
+            if ($brand && in_array($visual, ['editorial', 'foto'], true)) {
+                return $this->renderEditorial($type, $d, $visual);
+            }
             return match ($type) {
                 'dica'      => [$this->slide(fn () => $this->drawDica($d))],
                 'frase'     => [$this->slide(fn () => $this->drawFrase($d))],
@@ -114,6 +145,7 @@ class SocialArtService
         } finally {
             if ($this->logo) imagedestroy($this->logo);
             $this->logo = null;
+            $this->freePhotos();
         }
     }
 
@@ -406,12 +438,12 @@ class SocialArtService
 
     // ------------------------------------------------------------------ moldura
 
-    private function slide(callable $draw): string
+    private function slide(callable $draw, ?array $bg = null): string
     {
         $this->im = imagecreatetruecolor(self::W * self::S, self::H * self::S);
         imagealphablending($this->im, true);
         $this->colors = [];
-        $this->rect(0, 0, self::W, self::H, $this->p['bg']);
+        $this->rect(0, 0, self::W, self::H, $bg ?? $this->p['bg']);
         $draw();
         $out = imagecreatetruecolor(self::W, self::H);
         imagecopyresampled($out, $this->im, 0, 0, 0, 0, self::W, self::H, self::W * self::S, self::H * self::S);
@@ -544,7 +576,11 @@ class SocialArtService
 
     private function font(string $w): string
     {
-        $f = "{$this->fonts}/Poppins-{$w}.ttf";
+        $f = match ($w) {
+            'Anton' => dirname($this->fonts) . '/anton/Anton-Regular.ttf',
+            'Serif' => dirname($this->fonts) . '/crimsontext/CrimsonText-SemiBoldItalic.ttf',
+            default => "{$this->fonts}/Poppins-{$w}.ttf",
+        };
         if (!is_file($f)) throw new RuntimeException("Fonte não encontrada: {$f}");
         return $f;
     }

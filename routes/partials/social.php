@@ -32,6 +32,11 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('/automaticos/{post}/desaprovar',     [App\Http\Controllers\SocialAutoOrgController::class, 'unapprove'])->whereNumber('post')->name('auto.unapprove');
         Route::post('/automaticos/{post}/publicar-de-novo', [App\Http\Controllers\SocialAutoOrgController::class, 'republish'])->whereNumber('post')->name('auto.republish');
         Route::post('/automaticos/{post}/descartar',      [App\Http\Controllers\SocialAutoOrgController::class, 'discard'])->whereNumber('post')->name('auto.discard');
+        Route::post('/automaticos/{post}/foto',           [App\Http\Controllers\SocialAutoOrgController::class, 'changePhoto'])->whereNumber('post')->name('auto.photo')->middleware('throttle:20,1');
+        Route::post('/automaticos/fotos',                 [App\Http\Controllers\SocialAutoOrgController::class, 'photoUpload'])->name('auto.photos.upload')->middleware('throttle:10,1');
+        Route::get('/automaticos/fotos/{photo}',          [App\Http\Controllers\SocialAutoOrgController::class, 'photoShow'])->whereNumber('photo')->name('auto.photos.show');
+        Route::post('/automaticos/fotos/{photo}/apagar',  [App\Http\Controllers\SocialAutoOrgController::class, 'photoDelete'])->whereNumber('photo')->name('auto.photos.delete');
+        Route::post('/automaticos/fotos/projetos',        [App\Http\Controllers\SocialAutoOrgController::class, 'projectPhotos'])->name('auto.photos.projects');
     });
 });
 

@@ -74,7 +74,8 @@ class GenerateAutoSocialPostJob implements ShouldQueue
 
         $out = $generator->generate($type, $ctx);
         $visual = (string) ($meta['visual'] ?? 'azul');
-        ['files' => $files, 'items' => $items] = $store->store($post, $type, $out['art'], $visual);
+        $saved = $store->store($post, $type, $out['art'], $visual);
+        ['files' => $files, 'items' => $items] = $saved;
 
         $post->fill([
             'caption'       => SocialPostGeneratorService::fullCaption($out['caption'], $out['hashtags']),
@@ -88,6 +89,8 @@ class GenerateAutoSocialPostJob implements ShouldQueue
                 'hashtags'  => $out['hashtags'],
                 'conferir'  => $out['conferir'],
                 'files'     => $files,
+                'visual'    => $saved['visual'] ?? $visual,
+                'photos'    => $saved['photos'] ?? [],
                 'generated_at' => now()->toIso8601String(),
             ]),
         ])->save();

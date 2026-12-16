@@ -1,7 +1,7 @@
 @php
     // Tela dos posts automáticos: Super Admin (Vivensi) e painel do cliente ($org = true)
     $org = $org ?? false;
-    $typeIcon = ['carrossel' => 'fa-images', 'dica' => 'fa-list-check', 'frase' => 'fa-quote-left', 'data' => 'fa-calendar-day', 'numeros' => 'fa-chart-column'];
+    $typeIcon = ['carrossel' => 'fa-images', 'dica' => 'fa-list-check', 'frase' => 'fa-quote-left', 'data' => 'fa-calendar-day', 'numeros' => 'fa-chart-column', 'bastidores' => 'fa-camera-retro'];
     $typeLabel = $types;
     $dt = fn ($d) => $d ? $d->translatedFormat('D, d/m \à\s H:i') : '';
     $mainAccount = $accounts->firstWhere('id', $cfg['account_id']) ?? $accounts->first();
@@ -9,7 +9,10 @@
     $defaultVisual = $org ? 'marca' : 'azul';
     $visualOptions = $styles + ['alternar' => 'Alternar entre os ' . count($styles) . ' (um por post)'];
     $maxSlots = $org ? \App\Services\Social\OrgSocialAutoConfig::MAX_SLOTS : \App\Services\Social\SocialAutoConfig::MAX_SLOTS;
-    $oneTypes = $org ? \Illuminate\Support\Arr::only($types, ['carrossel', 'dica', 'frase', 'data', 'numeros']) : \Illuminate\Support\Arr::only($types, ['carrossel', 'dica', 'frase', 'data']);
+    $oneTypes = $org ? \Illuminate\Support\Arr::only($types, ['carrossel', 'dica', 'frase', 'data', 'numeros', 'bastidores']) : \Illuminate\Support\Arr::only($types, ['carrossel', 'dica', 'frase', 'data']);
+    $slotTypes = $org ? \App\Services\Social\OrgSocialAutoConfig::SLOT_TYPES : ['carrossel', 'dica', 'frase'];
+    $photos = $photos ?? [];
+    $photoByKey = collect($photos)->keyBy('key');
 @endphp
 
 <style>
@@ -49,10 +52,22 @@
     [data-theme="dark"] .sa-page input[type="datetime-local"],[data-theme="dark"] .sa-page input[type="time"]{color-scheme:dark}
     [data-theme="dark"] .sa-page .table{--bs-table-bg:transparent;--bs-table-color:var(--ds-text);color:var(--ds-text)}
     [data-theme="dark"] .sa-page .form-select option{background:#0f172a;color:var(--ds-text)}
+    .sa-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+    .sa-ph{position:relative;border-radius:12px;overflow:hidden;background:#f1f5f9;aspect-ratio:1/1}
+    .sa-ph img{width:100%;height:100%;object-fit:cover;display:block}
+    .sa-ph .sa-ph-tag{position:absolute;left:6px;bottom:6px;font-size:.66rem;font-weight:700;background:rgba(15,23,42,.72);color:#fff;border-radius:6px;padding:2px 6px}
+    .sa-ph form{position:absolute;top:6px;right:6px;margin:0}
+    .sa-ph form button{width:28px;height:28px;border-radius:50%;border:0;background:rgba(15,23,42,.72);color:#fff;font-size:.8rem;line-height:28px;padding:0}
+    .sa-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin-top:8px}
+    .sa-pick button{border:2px solid transparent;border-radius:8px;padding:0;background:none;aspect-ratio:1/1;overflow:hidden;cursor:pointer}
+    .sa-pick button.on{border-color:#4f46e5}
+    .sa-pick img{width:100%;height:100%;object-fit:cover;display:block}
+    .sa-consent{background:rgba(79,70,229,.06);border:1px solid rgba(79,70,229,.2);border-radius:12px;padding:10px 14px;font-size:.85rem}
     [data-theme="dark"] .sa-chip.ok{color:#6ee7b7}[data-theme="dark"] .sa-type{color:#c7d2fe}[data-theme="dark"] .sa-check{color:#fcd34d}
 </style>
 
 <div class="sa-page" data-theme-scope>
+@if($org) @include('social.auto._tabs') @endif
 <div class="d-flex align-items-start gap-3 mb-4 flex-wrap sa-head">
     <div class="flex-1">
         <small>{{ $org ? 'Comunicação / Redes sociais' : 'Admin / Redes sociais' }}</small>
@@ -206,6 +221,21 @@
                             @endforeach
                         </div>
                     @endif
+                    @if($org && !empty($m['art']) && \App\Services\Social\SocialArtService::photosNeeded($type, $m['visual'] ?? $defaultVisual) > 0 && $photos)
+                        @php $cur = array_values((array) ($m['photos'] ?? [])); @endphp
+                        <div class="small">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span class="text-muted">Foto:</span>
+                                <button class="btn btn-sm btn-outline-secondary rounded-pill" formaction="{{ route($r . '.photo', $p->id) }}" formnovalidate name="photo" value="outra" title="Troca pela próxima foto do banco, sem mudar o texto"><i class="fas fa-shuffle me-1"></i> Outra foto</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" data-pick-toggle="pick-{{ $p->id }}" aria-expanded="false" aria-controls="pick-{{ $p->id }}"><i class="fas fa-images me-1"></i> Escolher no banco</button>
+                            </div>
+                            <div class="sa-pick" id="pick-{{ $p->id }}" hidden style="max-width:520px">
+                                @foreach(array_slice($photos, 0, 30) as $ph)
+                                    <button class="{{ in_array($ph['key'], $cur, true) ? 'on' : '' }}" formaction="{{ route($r . '.photo', $p->id) }}" formnovalidate name="photo" value="{{ $ph['key'] }}" title="{{ $ph['label'] }}" aria-label="Usar esta foto"><img src="{{ $ph['url'] }}" alt="{{ $ph['label'] }}" loading="lazy"></button>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
                     @if(!empty($m['conferir']))
                         <div class="sa-check"><strong><i class="fas fa-magnifying-glass me-1"></i> Confira antes de aprovar</strong>
                             <ul>@foreach($m['conferir'] as $c)<li>{{ $c }}</li>@endforeach</ul>
@@ -310,7 +340,7 @@
                 <input type="text" class="form-control" id="one-tema" name="tema" maxlength="140" placeholder="{{ $org ? 'Ex.: convite para o bazar beneficente de sábado' : 'Ex.: como organizar a assembleia anual' }}" value="{{ old('tema') }}">
                 <div class="form-text">
                     @if($org)
-                        Em branco, a IA escolhe entre seus projetos e assuntos que não saíram recentemente. Se escrever um assunto, inclua os fatos (dia, hora, local): a IA não inventa nada. "Resultados do mês" usa os atendimentos do mês anterior ao dia escolhido. Para "Data do terceiro setor", escolha o dia da data.
+                        Em branco, a IA escolhe entre seus projetos e assuntos que não saíram recentemente. Se escrever um assunto, inclua os fatos (dia, hora, local): a IA não inventa nada. "Resultados do mês" usa os atendimentos do mês anterior ao dia escolhido. Para "Data do terceiro setor", escolha o dia da data. "Bastidores" e o visual "Com foto" usam o banco de fotos.
                     @else
                         Em branco, a IA escolhe um assunto que não saiu recentemente. Para "Data do terceiro setor", escolha o dia da data.
                     @endif
@@ -325,6 +355,63 @@
     </form>
 </details>
 
+@if($org)
+{{-- Banco de fotos da organização --}}
+@php $uploads = collect($photos)->where('source', 'upload'); $fromProjects = collect($photos)->where('source', 'project'); @endphp
+<div class="sa-card mt-4" id="fotos">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-2">
+        <div>
+            <h5 class="fw-800 mb-1"><i class="fas fa-images me-2" style="color:#6366f1"></i>Banco de fotos</h5>
+            <div class="text-muted small">Fotos que entram nas artes com o visual "Com foto" e nos posts de bastidores. A IA não vê as fotos: ela só escreve o texto.</div>
+        </div>
+        <span class="sa-chip">{{ $uploads->count() }} de {{ $photoMax }} fotos enviadas</span>
+    </div>
+    @if($photos)
+        <div class="sa-photos my-3">
+            @foreach($photos as $ph)
+                <div class="sa-ph" title="{{ $ph['label'] }}">
+                    <img src="{{ $ph['url'] }}" alt="{{ $ph['label'] }}" loading="lazy">
+                    @if($ph['source'] === 'project')
+                        <span class="sa-ph-tag">Projeto</span>
+                    @else
+                        <form method="POST" action="{{ route($r . '.photos.delete', $ph['id']) }}" onsubmit="return confirm('Apagar esta foto do banco?')">@csrf<button aria-label="Apagar foto"><i class="fas fa-xmark"></i></button></form>
+                    @endif
+                </div>
+            @endforeach
+        </div>
+    @else
+        <div class="text-muted small my-3">Nenhuma foto ainda. Envie fotos das atividades, da equipe e do espaço da organização.</div>
+    @endif
+    <form method="POST" action="{{ route($r . '.photos.upload') }}" enctype="multipart/form-data" class="d-flex flex-column gap-2" style="max-width:760px">
+        @csrf
+        <input type="file" class="form-control" name="fotos[]" accept="image/jpeg,image/png,image/webp" multiple required aria-label="Fotos">
+        <label class="sa-consent d-flex gap-2 align-items-start m-0">
+            <input class="form-check-input mt-1 flex-shrink-0" type="checkbox" name="consent" value="1" required>
+            <span>Confirmo que a organização tem <strong>autorização de uso de imagem</strong> das pessoas que aparecem nestas fotos — no caso de crianças e adolescentes, dos pais ou responsáveis (ECA e LGPD). Prefira fotos em que crianças não possam ser identificadas.</span>
+        </label>
+        <div><button class="btn btn-primary fw-bold rounded-3"><i class="fas fa-upload me-1"></i> Enviar fotos</button> <span class="text-muted small ms-2">Até 10 por vez · JPG, PNG ou WEBP · até 10 MB cada</span></div>
+    </form>
+    <form method="POST" action="{{ route($r . '.photos.projects') }}" class="mt-3 pt-3" style="border-top:1px solid var(--ds-border-light,#f1f5f9);max-width:760px">
+        @csrf
+        @if(!empty($cfg['project_photos']))
+            <input type="hidden" name="project_photos" value="0">
+            <div class="d-flex flex-wrap align-items-center gap-2 small">
+                <span><i class="fas fa-circle-check me-1" style="color:#10b981"></i> As fotos da linha do tempo dos projetos também entram nas artes ({{ $fromProjects->count() }}).</span>
+                <button class="btn btn-sm btn-outline-secondary rounded-3">Parar de usar</button>
+            </div>
+        @else
+            <input type="hidden" name="project_photos" value="1">
+            <div class="small mb-2">Usar também as fotos que a equipe registra na linha do tempo dos projetos.</div>
+            <label class="d-flex gap-2 align-items-start small mb-2">
+                <input class="form-check-input mt-1 flex-shrink-0" type="checkbox" name="consent" value="1" required>
+                <span>Confirmo que há autorização de uso de imagem das pessoas que aparecem nas fotos dos projetos.</span>
+            </label>
+            <button class="btn btn-sm btn-outline-primary rounded-3"><i class="fas fa-diagram-project me-1"></i> Usar fotos dos projetos</button>
+        @endif
+    </form>
+</div>
+@endif
+
 {{-- Configuração --}}
 <div class="sa-card mt-4" id="config">
     <h5 class="fw-800 mb-3"><i class="fas fa-sliders me-2" style="color:#6366f1"></i>Configuração da pauta</h5>
@@ -337,7 +424,7 @@
                     <tr>
                         <td><select class="form-select form-select-sm" name="slots[{{ $i }}][dow]" aria-label="Dia">@foreach($days as $k => $lbl)<option value="{{ $k }}" @selected((int) $s['dow'] === $k)>{{ $lbl }}</option>@endforeach</select></td>
                         <td style="width:130px"><input type="time" class="form-control form-control-sm" name="slots[{{ $i }}][time]" value="{{ $s['time'] }}" aria-label="Horário"></td>
-                        <td><select class="form-select form-select-sm" name="slots[{{ $i }}][type]" aria-label="Tipo">@foreach(['carrossel', 'dica', 'frase'] as $t)<option value="{{ $t }}" @selected($s['type'] === $t)>{{ $types[$t] }}</option>@endforeach</select></td>
+                        <td><select class="form-select form-select-sm" name="slots[{{ $i }}][type]" aria-label="Tipo">@foreach($slotTypes as $t)<option value="{{ $t }}" @selected($s['type'] === $t)>{{ $types[$t] }}</option>@endforeach</select></td>
                         <td style="width:44px"><button type="button" class="btn btn-sm btn-outline-secondary" data-remove-slot aria-label="Remover horário"><i class="fas fa-xmark"></i></button></td>
                     </tr>
                 @endforeach
@@ -365,7 +452,7 @@
         <div class="mb-3" style="max-width:420px">
             <label class="form-label fw-bold" for="cfg-visual">Visual da arte</label>
             <select class="form-select" id="cfg-visual" name="visual">@foreach($visualOptions as $k => $lbl)<option value="{{ $k }}" @selected(($cfg['visual'] ?? $defaultVisual) === $k)>{{ $lbl }}</option>@endforeach</select>
-            <div class="form-text">"Alternar" ajuda a descobrir qual visual tem mais curtidas e alcance. Em cada post dá para trocar antes de aprovar.</div>
+            <div class="form-text">"Alternar" ajuda a descobrir qual visual tem mais curtidas e alcance. Em cada post dá para trocar antes de aprovar.@if($org) O visual "Com foto" usa o banco de fotos; sem fotos, a arte sai na cor da organização.@endif</div>
         </div>
         <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" id="cfg-dates" name="dates" value="1" @checked($cfg['dates'])>
@@ -392,7 +479,7 @@
     <tr>
         <td><select class="form-select form-select-sm" data-n="dow" aria-label="Dia">@foreach($days as $k => $lbl)<option value="{{ $k }}">{{ $lbl }}</option>@endforeach</select></td>
         <td style="width:130px"><input type="time" class="form-control form-control-sm" data-n="time" value="12:00" aria-label="Horário"></td>
-        <td><select class="form-select form-select-sm" data-n="type" aria-label="Tipo">@foreach(['carrossel', 'dica', 'frase'] as $t)<option value="{{ $t }}">{{ $types[$t] }}</option>@endforeach</select></td>
+        <td><select class="form-select form-select-sm" data-n="type" aria-label="Tipo">@foreach($slotTypes as $t)<option value="{{ $t }}">{{ $types[$t] }}</option>@endforeach</select></td>
         <td style="width:44px"><button type="button" class="btn btn-sm btn-outline-secondary" data-remove-slot aria-label="Remover horário"><i class="fas fa-xmark"></i></button></td>
     </tr>
 </template>
@@ -405,6 +492,14 @@
             var id = b.dataset.show;
             document.querySelector('[data-main="' + id + '"]').src = b.dataset.src;
             document.querySelectorAll('[data-show="' + id + '"]').forEach(function (x) { x.classList.toggle('on', x === b); });
+        });
+    });
+    // mostra/esconde as miniaturas do banco de fotos em cada post
+    document.querySelectorAll('[data-pick-toggle]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var el = document.getElementById(b.dataset.pickToggle);
+            el.hidden = !el.hidden;
+            b.setAttribute('aria-expanded', el.hidden ? 'false' : 'true');
         });
     });
     // contador da legenda

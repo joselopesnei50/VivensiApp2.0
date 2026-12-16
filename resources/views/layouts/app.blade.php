@@ -720,8 +720,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                             <li><a href="{{ route('manager.email_campaigns.index') }}" class="{{ request()->is('manager/email-campaigns*') ? 'active' : '' }}"><i class="fas fa-envelope" style="color:#6366f1;"></i> E-mail Marketing</a></li>
                             <li><a href="{{ url('/manager/landing-pages') }}" class="{{ request()->is('manager/landing-pages*') ? 'active' : '' }}"><i class="fas fa-laptop-code"></i> Landing Pages</a></li>
                             <li><a href="{{ route('intelligence.territorial') }}" class="{{ request()->routeIs('intelligence.territorial') ? 'active' : '' }}"><i class="fas fa-map-location-dot" style="color: #10b981;"></i> Inteligência Territorial</a></li>
+                            {{-- Posts com IA: Posts Automáticos e o antigo Social AI Hub (aba "Criar com imagem de IA") num lugar só --}}
+                            @can('access-social-auto')
+                            <li><a href="{{ route('social.auto.index') }}" class="{{ request()->routeIs('social.auto.*') || request()->is('social-ai*') ? 'active' : '' }}"><i class="fas fa-robot" style="color:#0ea5e9;"></i> Posts com IA</a></li>
+                            @else
                             <li><a href="{{ route('social-ai.index') }}" class="{{ request()->is('social-ai*') ? 'active' : '' }}"><i class="fas fa-wand-magic-sparkles" style="color: #6366f1;"></i> Social AI Hub</a></li>
-                            @can('access-social-auto')<li><a href="{{ route('social.auto.index') }}" class="{{ request()->routeIs('social.auto.*') ? 'active' : '' }}"><i class="fas fa-robot" style="color:#0ea5e9;"></i> Posts Automáticos</a></li>@endcan
+                            @endcan
                             <li><a href="{{ url('/social/posts') }}" class="{{ request()->is('social/posts*') ? 'active' : '' }}"><i class="fas fa-calendar-plus" style="color:#e11d48;"></i> Calendário Editorial</a></li>
                             <li><a href="{{ route('marketing.index') }}" class="{{ request()->is('marketing*') ? 'active' : '' }}"><i class="fas fa-brain" style="color:#4f46e5;"></i> Hub de Marketing IA</a></li>
                             <li><a href="{{ route('prospecting.index') }}" class="{{ request()->is('prospecting*') ? 'active' : '' }}"><i class="fas fa-wand-magic-sparkles"></i> Prospecção IA</a></li>
@@ -878,11 +882,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                             @if(\App\Support\TeamAccess::canSee(route('intelligence.territorial')))
                             <li><a href="{{ route('intelligence.territorial') }}" class="{{ request()->routeIs('intelligence.territorial') ? 'active' : '' }}"><i class="fas fa-map-location-dot" style="color: #10b981;"></i> Inteligência Territorial</a></li>
                             @endif
-                            @if(\App\Support\TeamAccess::canSee(route('social-ai.index')))
-                            <li><a href="{{ route('social-ai.index') }}" class="{{ request()->is('social-ai*') ? 'active' : '' }}"><i class="fas fa-wand-magic-sparkles" style="color: #6366f1;"></i> Social AI Hub</a></li>
-                            @endif
+                            {{-- Posts com IA: Posts Automáticos e o antigo Social AI Hub (aba "Criar com imagem de IA") num lugar só --}}
                             @if(\App\Support\TeamAccess::canSee(route('social.auto.index')) && auth()->user()->can('access-social-auto'))
-                            <li><a href="{{ route('social.auto.index') }}" class="{{ request()->routeIs('social.auto.*') ? 'active' : '' }}"><i class="fas fa-robot" style="color:#0ea5e9;"></i> Posts Automáticos</a></li>
+                            <li><a href="{{ route('social.auto.index') }}" class="{{ request()->routeIs('social.auto.*') || request()->is('social-ai*') ? 'active' : '' }}"><i class="fas fa-robot" style="color:#0ea5e9;"></i> Posts com IA</a></li>
+                            @elseif(\App\Support\TeamAccess::canSee(route('social-ai.index')))
+                            <li><a href="{{ route('social-ai.index') }}" class="{{ request()->is('social-ai*') ? 'active' : '' }}"><i class="fas fa-wand-magic-sparkles" style="color: #6366f1;"></i> Social AI Hub</a></li>
                             @endif
                             @if(\App\Support\TeamAccess::canSee(url('/social/posts')))
                             <li><a href="{{ url('/social/posts') }}" class="{{ request()->is('social/posts*') ? 'active' : '' }}"><i class="fas fa-calendar-plus" style="color:#e11d48;"></i> Calendário Editorial</a></li>

@@ -101,6 +101,9 @@ class SocialAutoPlanner
             throw new RuntimeException('Sua organização já usou os ' . OrgSocialAutoConfig::WEEKLY_LIMIT . ' posts desta semana. Na segunda-feira o limite renova.');
         }
         $data = null;
+        if ($type === 'bastidores' && !$this->hasPhotos($cfg)) {
+            throw new RuntimeException('O post de bastidores usa as fotos da organização: envie fotos em "Banco de fotos" primeiro.');
+        }
         if ($type === 'data') {
             $data = SocialDates::between($at->copy()->startOfDay(), $at->copy()->endOfDay())[$at->toDateString()] ?? null;
             if (!$data) {
@@ -127,6 +130,9 @@ class SocialAutoPlanner
     {
         $isOrg = $this->isOrg($cfg);
         $tenantId = (int) $cfg['tenant_id'];
+        if ($type === 'bastidores' && !$this->hasPhotos($cfg)) {
+            $type = 'dica'; // horário de bastidores da pauta sem fotos no banco: sai uma dica
+        }
         $meta = ['type' => $type, 'slot' => $slotKey, 'visual' => $this->visual($cfg), 'versions' => 1];
         if ($isOrg) {
             $meta['scope'] = OrgSocialAutoConfig::SCOPE;
@@ -185,6 +191,12 @@ class SocialAutoPlanner
         return ($cfg['scope'] ?? null) === OrgSocialAutoConfig::SCOPE;
     }
 
+    /** A organização tem foto para as artes (banco de fotos ou, se ligado, fotos dos projetos)? */
+    private function hasPhotos(array $cfg): bool
+    {
+        return $this->isOrg($cfg) && app(SocialPhotoLibrary::class)->all((int) $cfg['tenant_id'], $cfg) !== [];
+    }
+
     /**
      * Assunto de um post de organização: uma vez por mês os resultados do mês
      * anterior (se houver atendimentos); depois, alterna projetos reais e os
@@ -202,7 +214,7 @@ class SocialAutoPlanner
         if (!empty($cfg['numbers']) && $type !== 'frase') {
             $month = $at->copy()->subMonthNoOverflow()->startOfMonth();
             $key = 'numeros:' . $month->format('Y-m');
-            if (!in_array($key, $recent, true) && ($n = OrgSocialProfile::numbers($tenantId, $month))) {
+            if ($type !== 'bastidores' && !in_array($key, $recent, true) && ($n = OrgSocialProfile::numbers($tenantId, $month))) {
                 return ['type' => 'numeros', 'theme' => $key, 'theme_label' => 'Resultados de ' . $n['periodo'], 'numeros' => $n];
             }
             $lastTwo = array_slice($recent, 0, 2);
@@ -226,6 +238,9 @@ class SocialAutoPlanner
         $styles = array_keys($isOrg ? SocialArtService::BRAND_STYLES : SocialArtService::STYLES);
         if (in_array($v, $styles, true)) return $v;
         if ($v !== 'alternar') return $default;
+        if ($isOrg && !$this->hasPhotos($cfg)) {
+            $styles = array_values(array_diff($styles, ['foto'])); // sem fotos, alterna entre os outros
+        }
         $last = ScheduledPost::forTenantUnscoped((int) $cfg['tenant_id'])->where('origin', self::ORIGIN)
             ->orderByDesc('id')->limit(1)->get(['ai_meta'])->first()?->ai_meta['visual'] ?? null;
         $i = array_search($last, $styles, true);
