@@ -12,6 +12,7 @@ Route::middleware(['auth', 'subscription'])->group(function () {
     Route::get('/whatsapp/chat',                      [App\Http\Controllers\WhatsappController::class, 'chatIndex'])->name('whatsapp.chat');
     Route::get('/whatsapp/chat/list',                 [App\Http\Controllers\WhatsappController::class, 'chatList']);
     Route::get('/whatsapp/chat/{id}/messages',        [App\Http\Controllers\WhatsappController::class, 'getChatMessages']);
+    Route::get('/whatsapp/media/{id}',                [App\Http\Controllers\WhatsappController::class, 'media'])->whereNumber('id')->name('whatsapp.media');
     Route::post('/whatsapp/chat/send',                [App\Http\Controllers\WhatsappController::class, 'sendMessage']);
     Route::post('/whatsapp/chat/start',               [App\Http\Controllers\WhatsappController::class, 'startChat'])->name('whatsapp.chat.start');
     Route::post('/whatsapp/chat/{id}/kanban',         [App\Http\Controllers\WhatsappController::class, 'sendToKanban']);

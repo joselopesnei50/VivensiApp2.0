@@ -210,6 +210,14 @@ class ProcessCloudApiWebhook implements ShouldQueue
             ]);
         }
 
+        // Mídia (áudio, imagem, vídeo, documento, figurinha): a Meta manda só o
+        // ID. Baixa o arquivo em segundo plano para o painel tocar/mostrar e,
+        // no caso de áudio, transcreve e deixa o bot responder ao que foi dito.
+        if (in_array($type, ['audio', 'image', 'video', 'document', 'sticker'], true)
+            && \App\Services\WhatsApp\CloudMediaStore::isCloudMediaId($mediaPath)) {
+            \App\Jobs\DownloadCloudMediaJob::dispatch((int) $newMessage->id);
+        }
+
         // Dispatch da IA (Bruno pro tenant comercial ou Bruce para os demais).
         // Espelha os guards do ProcessEvolutionWebhook — sem isso, mensagens
         // inbound via Cloud ficam sem resposta automatica (bug 2026-08-17).
@@ -221,9 +229,9 @@ class ProcessCloudApiWebhook implements ShouldQueue
      * Job unico responde por Bruno (bot vendedor) e Bruce (bot atendimento)
      * conforme SystemSetting bruno_sales_bot_tenant_id === config.tenant_id.
      *
-     * Skippa audio/sticker/reaction/location — precisariam de STT/parser
-     * dedicado que a Cloud API ainda nao tem (Evolution tem base64Audio no
-     * payload, Cloud so tem media_id que exige download antes).
+     * Áudio não entra aqui: o DownloadCloudMediaJob baixa, transcreve e só
+     * então despacha a IA com o texto. Sticker/reaction/location não têm
+     * conteúdo legível para o bot.
      */
     private function dispatchAiIfEligible(WhatsappInstance $instance, WhatsappChat $chat, string $type, string $content): void
     {
@@ -232,26 +240,8 @@ class ProcessCloudApiWebhook implements ShouldQueue
             return;
         }
 
-        $content = trim($content);
-        if ($content === '' || $content[0] === '[') {
-            // Placeholders tipo "[imagem]" sem caption — nada pro LLM responder
-            return;
-        }
-
-        $config = WhatsappConfig::withoutGlobalScopes()
-            ->where('tenant_id', $instance->tenant_id)
-            ->first();
-
-        if (!$config
-            || !$config->ai_enabled
-            || !$chat->is_bot_active
-            || $chat->assigned_to !== null
-            || $chat->opt_out_at
-            || $chat->blocked_at) {
-            return;
-        }
-
-        ProcessWhatsappAiResponse::dispatch((int) $config->id, (int) $chat->id, $content);
+        // Placeholders tipo "[imagem]" sem caption — nada pro LLM responder
+        \App\Services\WhatsApp\CloudAiDispatch::dispatchText((int) $instance->tenant_id, $chat, $content);
     }
 
     /**

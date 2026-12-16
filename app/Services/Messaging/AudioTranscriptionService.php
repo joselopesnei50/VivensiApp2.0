@@ -89,14 +89,22 @@ class AudioTranscriptionService
             ];
         }
 
+        $mime = 'audio/ogg';
         if ($base64Audio === null || $base64Audio === '') {
-            $base64Audio = $this->fetchBase64FromMediaPath($message->media_path);
+            if (\App\Services\WhatsApp\CloudMediaStore::servable($message)) {
+                // Cloud API: arquivo baixado da Meta e guardado no disco privado.
+                $bytes = app(\App\Services\WhatsApp\CloudMediaStore::class)->bytes($message);
+                $base64Audio = $bytes !== null && $bytes !== '' ? base64_encode($bytes) : null;
+                $mime = $message->media_mime ?: 'audio/ogg';
+            } else {
+                $base64Audio = $this->fetchBase64FromMediaPath($message->media_path);
+            }
         }
         if ($base64Audio === null) {
             return $this->fail('Áudio não disponível para transcrição (URL expirada ou ausente).');
         }
 
-        $result = $this->transcribe($base64Audio);
+        $result = $this->transcribe($base64Audio, $mime);
         if ($result['error'] === null) {
             $message->update(['transcription' => $result['text']]);
         }
