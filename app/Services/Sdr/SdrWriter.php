@@ -66,4 +66,48 @@ TXT;
         SdrAction::log('abordagem', "Abordagem preparada para {$t->name} ({$canal}).", $t->id);
         return $t;
     }
+
+    /**
+     * Retorno para quem não respondeu: curto, traz um valor novo (outro
+     * edital, uma pergunta sobre a rotina deles) e não cobra resposta.
+     */
+    public function followUp(SdrTarget $t): SdrTarget
+    {
+        $n = (int) $t->followups + 1;
+        $ultimo = $n >= (int) config('sdr.max_followups');
+        $anterior = trim(preg_replace('/\n\n' . preg_quote((string) config('sdr.signature'), '/') . '.*$/s', '', (string) $t->approach_body));
+        $dados = array_filter([
+            'nome' => $t->name, 'cidade' => trim($t->city . ($t->uf ? ' - ' . $t->uf : '')),
+            'areas' => $t->areas, 'editais_abertos_que_combinam' => $t->diagnosis ?: null,
+        ]);
+        $system = <<<TXT
+Você é o SDR da Vivensi e escreve como José Lopes Nei, fundador. Escreva um RETORNO curto (até 70 palavras)
+para quem não respondeu a mensagem anterior. Traga algo novo e útil (outro edital, um prazo que está chegando,
+uma pergunta simples sobre como eles fazem hoje), sem cobrar resposta, sem culpa, sem "só passando para lembrar".
+Use SOMENTE os fatos dados. Sem emojis.
+TXT;
+        $user = "ORGANIZAÇÃO\n" . json_encode($dados, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)
+            . "\n\nMENSAGEM ANTERIOR\n" . mb_substr($anterior, 0, 1200)
+            . ($ultimo ? "\n\nEste é o último retorno: deixe a porta aberta de forma gentil, dizendo que não vai insistir." : '')
+            . "\n\nJSON: {\"mensagem\": \"texto sem assinatura\"}";
+        $r = $this->ai->json($system, $user);
+        $msg = trim(preg_replace("/\n{3,}/", "\n\n", str_replace("\r", '', is_string($r['mensagem'] ?? null) ? strip_tags($r['mensagem']) : '')));
+        if (mb_strlen($msg) < 30) {
+            throw new \RuntimeException('A IA não escreveu o retorno.');
+        }
+        $body = mb_substr($msg, 0, 1200) . "\n\n" . config('sdr.signature');
+        if ($t->kind !== 'lead') {
+            $body .= "\n\nSe preferir não receber mais mensagens, é só responder \"sair\".";
+        }
+        $subject = (string) $t->approach_subject;
+        $t->update([
+            'approach_subject' => str_starts_with($subject, 'Re: ') ? $subject : mb_substr('Re: ' . $subject, 0, 150),
+            'approach_body'    => $body,
+            'status'           => 'preparado',
+            'followups'        => $n,
+            'last_followup_at' => now(),
+        ]);
+        SdrAction::log('abordagem', "Retorno {$n} preparado para {$t->name}, que ainda não respondeu.", $t->id);
+        return $t;
+    }
 }

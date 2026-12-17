@@ -26,18 +26,43 @@ class SdrNotifier
         $ctx->evolution_instance_token = null;
         $evo = new EvolutionApiService($ctx);
         $sent = 0;
-        foreach ($this->admins() as $u) {
-            $phone = preg_replace('/\D/', '', (string) $u->phone);
-            if (strlen($phone) < 10) continue;
-            if (strlen($phone) <= 11) $phone = '55' . $phone;
+        foreach (self::reportPhones() as $phone) {
             try {
                 $r = $evo->sendMessage($phone, $text);
                 if (empty($r['error'])) $sent++;
             } catch (\Throwable $e) {
-                Log::warning('SDR: WhatsApp do relatório falhou', ['user_id' => $u->id]);
+                Log::warning('SDR: WhatsApp do relatório falhou', ['erro' => $e->getMessage()]);
             }
         }
         return $sent;
+    }
+
+    /**
+     * Números que recebem os relatórios: os da tela do agente; senão o padrão
+     * do config; senão o telefone dos super admins. Com DDI 55.
+     */
+    public static function reportPhones(): array
+    {
+        $raw = (string) SystemSetting::getValue('sdr_report_phones', '');
+        if (trim($raw) === '') $raw = (string) config('sdr.report_phone');
+        $list = trim($raw) !== '' ? preg_split('/[,;\n]+/', $raw)
+            : User::withoutGlobalScopes()->where('role', 'super_admin')->get()->map(fn ($u) => (string) $u->phone)->all();
+        $out = [];
+        foreach ($list as $p) {
+            $d = preg_replace('/\D/', '', (string) $p);
+            if (strlen($d) < 10 || strlen($d) > 13) continue;
+            if (strlen($d) <= 11) $d = '55' . $d;
+            $out[$d] = true;
+        }
+        return array_slice(array_map('strval', array_keys($out)), 0, 5);   // chaves numéricas viram int
+    }
+
+    /** Para mostrar na tela: (16) 95782-9177. */
+    public static function pretty(string $d): string
+    {
+        $d = preg_replace('/^55/', '', $d);
+        return strlen($d) === 11 ? sprintf('(%s) %s-%s', substr($d, 0, 2), substr($d, 2, 5), substr($d, 7))
+            : (strlen($d) === 10 ? sprintf('(%s) %s-%s', substr($d, 0, 2), substr($d, 2, 4), substr($d, 6)) : $d);
     }
 
     public function email(string $subject, string $text): int
@@ -61,11 +86,12 @@ class SdrNotifier
         $replied = SdrTarget::where('status', 'respondeu')->where('updated_at', '>=', now()->subDay())->count();
         $lines = ["*Agente SDR · " . now()->format('d/m') . "*"];
         if (isset($stats['sem_plano'])) {
-            $lines[] = 'Não pesquisei hoje: o plano da semana ainda não foi aprovado.';
+            $lines[] = 'Não pesquisei hoje: não consegui montar o plano da semana (veja a Atividade).';
         } else {
             $lines[] = "Pesquisei {$stats['buscas']} busca(s) e achei {$stats['encontradas']} organização(ões) nova(s); {$stats['qualificadas']} valem a pena.";
         }
         if (!empty($stats['leads'])) $lines[] = "Preparei o próximo passo de {$stats['leads']} contato(s) novo(s) que chegaram.";
+        if (!empty($stats['retornos'])) $lines[] = "Preparei {$stats['retornos']} retorno(s) para quem ainda não respondeu.";
         $lines[] = "Aguardando sua aprovação: {$waiting} abordagem(ns).";
         if ($replied) $lines[] = "Responderam nas últimas 24h: {$replied}.";
         $lines[] = route('admin.sdr.index');
@@ -86,10 +112,10 @@ class SdrNotifier
             . "Abordadas: {$sent}\n"
             . "Responderam: {$replied}\n"
             . "Aguardando sua aprovação: " . SdrTarget::where('status', 'preparado')->count() . "\n\n"
-            . ($plan ? "Plano proposto para esta semana:\n{$plan->summary}\n\n" : '')
-            . "Aprove o plano e as abordagens em: " . route('admin.sdr.index') . "\n";
+            . ($plan ? "Plano desta semana (já em uso; ajuste quando quiser):\n{$plan->summary}\n\n" : '')
+            . "Aprove as abordagens em: " . route('admin.sdr.index') . "\n";
         $n = $this->email('Agente SDR: relatório da semana', $text);
-        $this->whatsapp("*Agente SDR*\nO plano desta semana está pronto para você aprovar.\n" . ($plan?->summary ?? '') . "\n" . route('admin.sdr.index'));
+        if ($plan) $this->whatsapp("*Agente SDR*\nPlano da semana em uso: {$plan->summary}\nSe quiser mudar algo, peça o ajuste na tela.\n" . route('admin.sdr.index'));
         SdrAction::log('relatorio', "Relatório da semana enviado por e-mail ({$n}).");
     }
 

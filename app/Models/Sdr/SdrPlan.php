@@ -19,9 +19,8 @@ class SdrPlan extends Model
 
     public static function current(): ?self
     {
-        return static::whereIn('status', ['aprovado', 'proposto'])
-            ->orderByRaw("CASE WHEN status = 'aprovado' THEN 0 ELSE 1 END")
-            ->orderByDesc('week_start')->orderByDesc('id')->first();
+        // o mais novo (um plano refeito com ajuste aparece na hora)
+        return static::whereIn('status', ['aprovado', 'proposto'])->orderByDesc('id')->first();
     }
 
     public static function approved(): ?self

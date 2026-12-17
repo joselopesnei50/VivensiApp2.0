@@ -339,6 +339,9 @@ class Kernel extends ConsoleKernel
         $schedule->job(new \App\Jobs\Sdr\SdrDailyJob())
                  ->weekdays()->at('08:20')
                  ->withoutOverlapping();
+        $schedule->job(new \App\Jobs\Sdr\SdrLeadsJob())
+                 ->weekdays()->everyTwoHours()->between('10:00', '19:00')
+                 ->withoutOverlapping();
 
         // Rotação de logs: truncar laravel.log quando passar de 50MB (evita disco cheio)
         $schedule->call(function () {

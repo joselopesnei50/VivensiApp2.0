@@ -34,9 +34,17 @@ class SdrController extends Controller
             ->when($status, fn ($q) => $q->where('status', $status))
             ->orderByDesc('id')->paginate(30)->withQueryString();
 
+        $lastRun = SdrAction::where('type', 'relatorio')->latest('id')->first();
+        $lastError = SdrAction::where('type', 'erro')->where('created_at', '>=', now()->subHours(12))->latest('id')->first();
+
         return view('admin.sdr.index', [
             'tab'      => $tab,
             'enabled'  => SdrAgent::enabled(),
+            'busy'     => SdrAgent::busy(),
+            'reportPhones' => array_map([\App\Services\Sdr\SdrNotifier::class, 'pretty'], \App\Services\Sdr\SdrNotifier::reportPhones()),
+            'botOn'    => (bool) SystemSetting::getValue('bot_enabled', false) && SystemSetting::getValue('bot_instance_name'),
+            'lastRun'  => $lastRun,
+            'lastError' => $lastError,
             'plan'     => SdrPlan::current(),
             'approved' => SdrPlan::approved(),
             'queue'    => SdrTarget::where('status', 'preparado')->orderByRaw("CASE kind WHEN 'lead' THEN 0 WHEN 'orgao' THEN 1 ELSE 2 END")->orderByDesc('score')->limit(50)->get(),
@@ -60,15 +68,22 @@ class SdrController extends Controller
         $on = $request->boolean('enabled');
         SystemSetting::setValue('sdr_enabled', $on ? '1' : '0', 'sdr');
         SdrAction::log('aprovacao', $on ? 'Agente ligado.' : 'Agente desligado.');
-        return back()->with('success', $on ? 'Agente SDR ligado: plano às segundas e trabalho nos dias úteis de manhã.' : 'Agente SDR desligado.');
+        if ($on) {
+            SdrAgent::markBusy('rodada');
+            SdrDailyJob::dispatch(true);
+        }
+        return back()->with('success', $on ? 'Agente ligado. Ele já começou: monta o plano da semana e sai pesquisando.' : 'Agente desligado.');
     }
 
     public function proposePlan(Request $request)
     {
-        $data = $request->validate(['feedback' => 'nullable|string|max:1500']);
-        SdrProposePlanJob::dispatch(trim((string) ($data['feedback'] ?? '')) ?: null);
-        return redirect()->route('admin.sdr.index', ['aba' => 'plano'])
-            ->with('success', 'O agente está montando o plano. Em 1 ou 2 minutos, recarregue esta página.');
+        $data = $request->validate(['feedback' => 'required|string|min:3|max:1500'], [
+            'feedback.required' => 'Escreva o que você quer mudar no plano.',
+        ]);
+        SdrAgent::markBusy('plano');
+        SdrProposePlanJob::dispatch(trim($data['feedback']));
+        SdrAction::log('plano', 'Ajuste pedido: ' . trim($data['feedback']));
+        return redirect()->route('admin.sdr.index', ['aba' => 'plano']);
     }
 
     public function approvePlan(int $plan, SdrPlanner $planner)
@@ -80,9 +95,32 @@ class SdrController extends Controller
 
     public function runNow()
     {
+        SdrAgent::markBusy('rodada');
         SdrDailyJob::dispatch(true);
         SdrAction::log('pesquisa', 'Rodada pedida agora pela tela.');
-        return back()->with('success', 'O agente começou a trabalhar. Em alguns minutos as abordagens aparecem em "Para aprovar".');
+        return back();
+    }
+
+    /** Números que recebem os relatórios no WhatsApp. */
+    public function settings(Request $request)
+    {
+        $data = $request->validate(['report_phones' => 'nullable|string|max:120']);
+        $raw = trim((string) ($data['report_phones'] ?? ''));
+        SystemSetting::setValue('sdr_report_phones', $raw, 'sdr');
+        $phones = \App\Services\Sdr\SdrNotifier::reportPhones();
+        if ($raw !== '' && !$phones) {
+            return back()->with('error', 'Não reconheci o número. Use DDD + número, ex.: 16 95782-9177.');
+        }
+        return back()->with('success', 'Os relatórios vão para: ' . implode(', ', array_map([\App\Services\Sdr\SdrNotifier::class, 'pretty'], $phones)) . '.');
+    }
+
+    /** Para a tela saber quando o agente terminou (atualiza sozinha). */
+    public function status()
+    {
+        return response()->json([
+            'busy'    => SdrAgent::busy(),
+            'waiting' => SdrTarget::where('status', 'preparado')->count(),
+        ]);
     }
 
     /** Aprovar (com o texto editado). Por e-mail e com envio ligado, já envia. */
