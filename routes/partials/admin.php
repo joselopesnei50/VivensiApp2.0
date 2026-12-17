@@ -14,6 +14,18 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('/bruno/chat',    [App\Http\Controllers\Admin\BrunoSandboxController::class, 'chat'])->name('admin.bruno.chat');
         Route::post('/bruno/clear',   [App\Http\Controllers\Admin\BrunoSandboxController::class, 'clear'])->name('admin.bruno.clear');
         // Chat do site (Bruno no site + atendimento humano)
+        // Agente SDR: plano da semana, abordagens para aprovar e atividade
+        Route::get('/sdr',                              [App\Http\Controllers\Admin\SdrController::class, 'index'])->name('admin.sdr.index');
+        Route::post('/sdr/ligar',                       [App\Http\Controllers\Admin\SdrController::class, 'toggle'])->name('admin.sdr.toggle');
+        Route::post('/sdr/plano',                       [App\Http\Controllers\Admin\SdrController::class, 'proposePlan'])->name('admin.sdr.plan')->middleware('throttle:6,1');
+        Route::post('/sdr/plano/{plan}/aprovar',        [App\Http\Controllers\Admin\SdrController::class, 'approvePlan'])->name('admin.sdr.plan.approve')->whereNumber('plan');
+        Route::post('/sdr/rodar',                       [App\Http\Controllers\Admin\SdrController::class, 'runNow'])->name('admin.sdr.run')->middleware('throttle:3,1');
+        Route::post('/sdr/{target}/aprovar',            [App\Http\Controllers\Admin\SdrController::class, 'approve'])->name('admin.sdr.approve')->whereNumber('target');
+        Route::post('/sdr/{target}/enviada',            [App\Http\Controllers\Admin\SdrController::class, 'markSent'])->name('admin.sdr.sent')->whereNumber('target');
+        Route::post('/sdr/{target}/respondeu',          [App\Http\Controllers\Admin\SdrController::class, 'replied'])->name('admin.sdr.replied')->whereNumber('target');
+        Route::post('/sdr/{target}/descartar',          [App\Http\Controllers\Admin\SdrController::class, 'discard'])->name('admin.sdr.discard')->whereNumber('target');
+        Route::post('/sdr/{target}/reescrever',         [App\Http\Controllers\Admin\SdrController::class, 'rewrite'])->name('admin.sdr.rewrite')->whereNumber('target')->middleware('throttle:10,1');
+
         Route::get('/chat-site',                         [App\Http\Controllers\Admin\WebChatController::class, 'index'])->name('admin.web_chat.index');
         Route::post('/chat-site/config',                 [App\Http\Controllers\Admin\WebChatController::class, 'settings'])->name('admin.web_chat.settings');
         Route::get('/chat-site/{conversation}',          [App\Http\Controllers\Admin\WebChatController::class, 'show'])->name('admin.web_chat.show')->whereNumber('conversation');

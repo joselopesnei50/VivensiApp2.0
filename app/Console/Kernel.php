@@ -329,6 +329,17 @@ class Kernel extends ConsoleKernel
                  ->withoutOverlapping()
                  ->when(fn() => config('radar.enabled'));
 
+        // Agente SDR (super admin): plano da semana na segunda às 07:40 e o
+        // dia de trabalho (contatos novos + pesquisa + resumo) nos dias úteis
+        // às 08:20, depois do Radar. Os jobs saem na hora se o agente estiver
+        // desligado na tela.
+        $schedule->job(new \App\Jobs\Sdr\SdrWeeklyJob())
+                 ->weeklyOn(1, '07:40')
+                 ->withoutOverlapping();
+        $schedule->job(new \App\Jobs\Sdr\SdrDailyJob())
+                 ->weekdays()->at('08:20')
+                 ->withoutOverlapping();
+
         // Rotação de logs: truncar laravel.log quando passar de 50MB (evita disco cheio)
         $schedule->call(function () {
             $log = storage_path('logs/laravel.log');

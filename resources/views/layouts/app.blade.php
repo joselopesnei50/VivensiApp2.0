@@ -557,6 +557,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                     <div class="menu-group-items" style="max-height: {{ $sa_mkt_active ? '520px' : '0' }};">
                         <ul>
                             <li><a href="{{ route('admin.sales.board') }}" class="{{ request()->is('admin/sales*') ? 'active' : '' }}"><i class="fas fa-funnel-dollar"></i> Funil Comercial</a></li>
+                            @php $sdrWaiting = \App\Models\Sdr\SdrTarget::where('status', 'preparado')->count(); @endphp
+                            <li><a href="{{ route('admin.sdr.index') }}" class="{{ request()->routeIs('admin.sdr.*') ? 'active' : '' }}"><i class="fas fa-user-astronaut"></i> Agente SDR @if($sdrWaiting)<span style="background:#4f46e5;color:#fff;border-radius:10px;padding:0 6px;font-size:.65rem;font-weight:800;margin-left:4px;">{{ $sdrWaiting }}</span>@endif</a></li>
                             <li><a href="{{ route('prospecting.index') }}" class="{{ request()->is('prospecting*') ? 'active' : '' }}"><i class="fas fa-wand-magic-sparkles"></i> Prospecção Global</a></li>
                             <li><a href="{{ route('admin.bruno.index') }}" class="{{ request()->routeIs('admin.bruno.index') ? 'active' : '' }}"><i class="fas fa-handshake"></i> Bruno — Sandbox Vendedor</a></li>
                             <li><a href="{{ route('admin.bruno.metrics') }}" class="{{ request()->routeIs('admin.bruno.metrics') ? 'active' : '' }}"><i class="fas fa-chart-line"></i> Bruno — Métricas</a></li>
