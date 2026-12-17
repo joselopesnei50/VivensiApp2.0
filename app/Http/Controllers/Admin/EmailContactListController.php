@@ -14,6 +14,19 @@ class EmailContactListController extends Controller
     /** Status de e-mail ruim: inválido na verificação ou bounce da AWS. */
     private const BAD_STATUSES = [EmailContact::STATUS_INVALID, EmailContact::STATUS_BOUNCED];
 
+    /**
+     * E-mail ruim: status inválido/bounce OU verificação deu "inválido" —
+     * inclusive os que já tinham sido marcados como descadastrados antes.
+     */
+    private function badContacts(EmailContactList $list)
+    {
+        return EmailContact::where('email_contact_list_id', $list->id)
+            ->where(function ($q) {
+                $q->whereIn('status', self::BAD_STATUSES)
+                  ->orWhere('verification_result', 'invalid');
+            });
+    }
+
     public function index()
     {
         $lists = EmailContactList::where('tenant_id', auth()->user()->tenant_id)
@@ -73,11 +86,14 @@ class EmailContactListController extends Controller
         $this->authorizeSameTenant($list);
         $q = trim((string) $request->query('q', ''));
 
-        $onlyBad = $request->query('filtro') === 'ruins';
+        $filtro  = in_array($request->query('filtro'), ['ruins', 'arriscados'], true) ? $request->query('filtro') : null;
+        $onlyBad = $filtro !== null;
 
-        $contactsQuery = EmailContact::where('email_contact_list_id', $list->id);
-        if ($onlyBad) {
-            $contactsQuery->whereIn('status', self::BAD_STATUSES);
+        $contactsQuery = $filtro === 'ruins'
+            ? $this->badContacts($list)
+            : EmailContact::where('email_contact_list_id', $list->id);
+        if ($filtro === 'arriscados') {
+            $contactsQuery->where('verification_result', 'risky');
         }
         if ($q !== '') {
             $contactsQuery->where(function ($sub) use ($q) {
@@ -86,11 +102,12 @@ class EmailContactListController extends Controller
             });
         }
         $contacts = $contactsQuery->orderBy('email')->paginate(50)
-            ->appends(array_filter(['q' => $q, 'filtro' => $onlyBad ? 'ruins' : null]));
+            ->appends(array_filter(['q' => $q, 'filtro' => $filtro]));
         $stats = $list->stats();
-        $badCount = $stats['invalid'] + $stats['bounced'];
+        $badCount   = $this->badContacts($list)->count();
+        $riskyCount = EmailContact::where('email_contact_list_id', $list->id)->where('verification_result', 'risky')->count();
 
-        return view('admin.email_campaigns.lists.show', compact('list', 'contacts', 'stats', 'q', 'onlyBad', 'badCount'));
+        return view('admin.email_campaigns.lists.show', compact('list', 'contacts', 'stats', 'q', 'onlyBad', 'filtro', 'badCount', 'riskyCount'));
     }
 
     /**
@@ -180,26 +197,12 @@ class EmailContactListController extends Controller
             abort(404);
         }
 
-        // E-mail ruim (inválido na verificação ou bounce da AWS) é excluído de
-        // verdade: não há opt-out a preservar, e o bounce continua bloqueado
-        // pela EmailSuppression global, então nunca volta a receber.
-        if (in_array($contact->status, self::BAD_STATUSES, true)) {
-            $contact->delete();
-            return back()->with('success', 'E-mail ruim excluído da lista.');
-        }
+        // Super admin: "Excluir" tira o contato da lista de verdade. Quem pede
+        // descadastro pelo link fica na EmailSuppression global (e bounces
+        // também), então excluir a linha não faz ninguém voltar a receber.
+        $contact->delete();
 
-        // P3 (2026-09-29) — LGPD art. 8/18: soft-mark 'unsubscribed' em vez
-        // de delete. Preserva historico da opt-out e o safety net do
-        // resolveRecipients passa a excluir esse email de futuras campanhas
-        // do tenant (mesmo se estiver em outra lista).
-        if ($contact->status !== EmailContact::STATUS_UNSUBSCRIBED) {
-            $contact->update([
-                'status'          => EmailContact::STATUS_UNSUBSCRIBED,
-                'unsubscribed_at' => now(),
-            ]);
-        }
-
-        return back()->with('success', 'Contato marcado como descadastrado (LGPD).');
+        return back()->with('success', 'Contato excluído da lista.');
     }
 
     /**
@@ -210,9 +213,7 @@ class EmailContactListController extends Controller
     {
         $this->authorizeSameTenant($list);
 
-        $deleted = EmailContact::where('email_contact_list_id', $list->id)
-            ->whereIn('status', self::BAD_STATUSES)
-            ->delete();
+        $deleted = $this->badContacts($list)->delete();
 
         return redirect()->route('admin.email_campaigns.lists.show', $list)
             ->with('success', $deleted > 0

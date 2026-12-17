@@ -58,7 +58,7 @@ it('NGO removeContact NAO deleta, marca como unsubscribed', function () {
     expect($fresh->unsubscribed_at)->not->toBeNull();
 });
 
-it('Admin removeContact NAO deleta, marca como unsubscribed', function () {
+it('Admin removeContact exclui o contato da lista', function () {
     $t = rmTenant();
     $list = rmList($t);
     $contact = rmContact($list);
@@ -70,9 +70,7 @@ it('Admin removeContact NAO deleta, marca como unsubscribed', function () {
         ->delete(route('admin.email_campaigns.lists.contacts.remove', [$list, $contact]))
         ->assertRedirect();
 
-    $fresh = EmailContact::find($contact->id);
-    expect($fresh)->not->toBeNull();
-    expect($fresh->status)->toBe('unsubscribed');
+    expect(EmailContact::find($contact->id))->toBeNull();
 });
 
 it('removeContact eh idempotente em contato ja unsubscribed', function () {

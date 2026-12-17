@@ -57,22 +57,45 @@ it('exclui de uma vez inválidos e bounces e mantém ativos e descadastrados', f
     expect(EmailSuppression::where('email', 'volta@ok.org')->exists())->toBeTrue();
 });
 
-it('remover um e-mail ruim exclui de verdade; um contato ativo só é descadastrado', function () {
-    $list = listaComStatus(['bom@ok.org' => 'active', 'ruim@ok.org' => 'invalid']);
-    $ruim = EmailContact::withoutGlobalScopes()->where('email', 'ruim@ok.org')->first();
-    $bom  = EmailContact::withoutGlobalScopes()->where('email', 'bom@ok.org')->first();
+it('Excluir na linha apaga o contato da lista, seja ruim ou bom', function () {
+    $list = listaComStatus(['bom@ok.org' => 'active', 'ruim@ok.org' => 'invalid', 'fica@ok.org' => 'active']);
+    $admin = superAdminDa($list);
+
+    foreach (['ruim@ok.org', 'bom@ok.org'] as $email) {
+        $c = EmailContact::withoutGlobalScopes()->where('email', $email)->first();
+        $this->withoutMiddleware(\App\Http\Middleware\RequireTwoFactor::class)
+            ->actingAs($admin)
+            ->delete(route('admin.email_campaigns.lists.contacts.remove', [$list, $c]))
+            ->assertSessionHas('success', 'Contato excluído da lista.');
+    }
+
+    expect(contatosDa($list))->toBe(['fica@ok.org' => 'active']);
+});
+
+it('caso da tela: descadastrado com selo "inválido" sai no botão e no filtro de ruins', function () {
+    $list = listaComStatus(['bom@ok.org' => 'active', 'brauna@ok.org' => 'unsubscribed', 'balbinos@ok.org' => 'unsubscribed']);
+    EmailContact::withoutGlobalScopes()->where('email', 'brauna@ok.org')->update(['verification_result' => 'invalid']);
+    EmailContact::withoutGlobalScopes()->where('email', 'balbinos@ok.org')->update(['verification_result' => 'risky']);
     $admin = superAdminDa($list);
 
     $this->withoutMiddleware(\App\Http\Middleware\RequireTwoFactor::class)
         ->actingAs($admin)
-        ->delete(route('admin.email_campaigns.lists.contacts.remove', [$list, $ruim]))
-        ->assertSessionHas('success', 'E-mail ruim excluído da lista.');
+        ->get(route('admin.email_campaigns.lists.show', $list))
+        ->assertSee('Excluir 1 e-mail(s) ruim(ns)')
+        ->assertSee('Ver arriscados (1)');
 
     $this->withoutMiddleware(\App\Http\Middleware\RequireTwoFactor::class)
         ->actingAs($admin)
-        ->delete(route('admin.email_campaigns.lists.contacts.remove', [$list, $bom]));
+        ->get(route('admin.email_campaigns.lists.show', [$list, 'filtro' => 'arriscados']))
+        ->assertSee('balbinos@ok.org')
+        ->assertDontSee('brauna@ok.org');
 
-    expect(contatosDa($list))->toBe(['bom@ok.org' => 'unsubscribed']);
+    $this->withoutMiddleware(\App\Http\Middleware\RequireTwoFactor::class)
+        ->actingAs($admin)
+        ->delete(route('admin.email_campaigns.lists.purge_bad', $list));
+
+    // arriscado não sai no botão de ruins; só o inválido
+    expect(contatosDa($list))->toBe(['balbinos@ok.org' => 'unsubscribed', 'bom@ok.org' => 'active']);
 });
 
 it('a tela mostra o botão, o filtro "Ver só os ruins" e filtra a tabela', function () {
