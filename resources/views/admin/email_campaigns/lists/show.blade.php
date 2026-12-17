@@ -247,6 +247,16 @@
             </button>
         </form>
 
+        @if($badCount > 0)
+            <form method="POST" action="{{ route('admin.email_campaigns.lists.purge_bad', $list) }}"
+                  onsubmit="return confirm('Excluir {{ $badCount }} e-mail(s) ruim(ns) (inválidos e bounces) desta lista? Os descadastrados continuam registrados.')" style="margin:0;">
+                @csrf @method('DELETE')
+                <button type="submit" class="brc-btn brc-btn-danger">
+                    <i class="fas fa-broom"></i> Excluir {{ number_format($badCount) }} e-mail(s) ruim(ns)
+                </button>
+            </form>
+        @endif
+
         <a href="{{ route('admin.email_campaigns.lists.export', $list) }}" class="brc-btn brc-btn-neutral">
             <i class="fas fa-file-export"></i> Exportar
         </a>
@@ -265,8 +275,12 @@
         <div class="brc-search-bar">
             <form method="GET" style="display:flex; gap:10px; flex:1; margin:0;">
                 <input type="text" name="q" value="{{ $q }}" placeholder="Buscar por email ou nome…" class="brc-search-input">
+                @if($onlyBad)<input type="hidden" name="filtro" value="ruins">@endif
                 <button type="submit" class="brc-search-btn">Buscar</button>
-                @if($q)<a href="{{ route('admin.email_campaigns.lists.show', $list) }}" style="align-self:center; color:#6b6b6f; font-size:.85rem;">Limpar</a>@endif
+                @if($badCount > 0 && !$onlyBad)
+                    <a href="{{ route('admin.email_campaigns.lists.show', [$list, 'filtro' => 'ruins']) }}" style="align-self:center; color:#dc2626; font-size:.85rem; font-weight:700;">Ver só os ruins ({{ number_format($badCount) }})</a>
+                @endif
+                @if($q || $onlyBad)<a href="{{ route('admin.email_campaigns.lists.show', $list) }}" style="align-self:center; color:#6b6b6f; font-size:.85rem;">Limpar</a>@endif
             </form>
         </div>
 
@@ -303,9 +317,9 @@
                             <td style="color:#9a9a9e;">{{ $c->added_at?->format('d/m/Y') }}</td>
                             <td>
                                 <form method="POST" action="{{ route('admin.email_campaigns.lists.contacts.remove', [$list, $c]) }}"
-                                      onsubmit="return confirm('Remover este contato?')" style="margin:0;">
+                                      onsubmit="return confirm('{{ in_array($c->status, ['invalid', 'bounced'], true) ? 'Excluir este e-mail ruim da lista?' : 'Remover este contato? Ele fica marcado como descadastrado (LGPD).' }}')" style="margin:0;">
                                     @csrf @method('DELETE')
-                                    <button type="submit" style="color:#dc2626; background:none; border:0; cursor:pointer; font-size:.85rem; font-weight:700;">Remover</button>
+                                    <button type="submit" style="color:#dc2626; background:none; border:0; cursor:pointer; font-size:.85rem; font-weight:700;">{{ in_array($c->status, ['invalid', 'bounced'], true) ? 'Excluir' : 'Remover' }}</button>
                                 </form>
                             </td>
                         </tr>
