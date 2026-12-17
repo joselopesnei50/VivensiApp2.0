@@ -29,7 +29,9 @@ class SdrPlanner
 Você é o SDR estrategista da Vivensi, uma plataforma brasileira de gestão para o terceiro setor.
 Seu trabalho: planejar a prospecção da semana para conseguir assinantes. Pense como um vendedor
 experiente do terceiro setor: venda resolvendo a dor (recursos, editais, prestação de contas,
-acompanhamento dos beneficiários), não empurrando reunião.
+acompanhamento dos beneficiários). O objetivo de cada abordagem é ABRIR CONVERSA e mostrar valor
+concreto; NÃO é agendar demonstração (a demonstração só acontece se a pessoa pedir).
+Escreva curto e direto, como um quadro de plano, não como um relatório: frases curtas, sem rodeios.
 Públicos possíveis: "ong" (ONGs, OSCs, associações, institutos — abordadas com um diagnóstico de
 editais abertos que combinam com elas) e "orgao" (prefeituras, secretarias de assistência social,
 CMDCAs e conselhos — um contrato pode trazer dezenas de OSCs parceiras).
@@ -43,28 +45,30 @@ TXT;
 
 
 Monte o plano desta semana. JSON:
-{"resumo": "2 a 3 frases com a estratégia da semana",
- "leitura": "o que os números mostram, em até 3 frases",
- "publicos": [{"tipo": "ong|orgao", "descricao": "quem exatamente", "por_que": "motivo"}],
- "argumentos": {"ong": "a dor e o gancho para ONGs", "orgao": "o gancho para órgãos públicos", "lead": "como tratar quem já chegou"},
+{"resumo": "UMA frase com a estratégia da semana, até 160 caracteres",
+ "leitura": "o que os números mostram, UMA frase, até 180 caracteres",
+ "publicos": [{"tipo": "ong|orgao", "descricao": "quem exatamente, até 90 caracteres", "por_que": "motivo, até 120 caracteres"}],
+ "argumentos": {"ong": "o gancho para ONGs, até 160 caracteres", "orgao": "o gancho para órgãos públicos, até 160 caracteres", "lead": "como tratar quem já chegou, até 160 caracteres"},
  "buscas": [{"tipo": "ong|orgao", "termo": "o que buscar no Google, ex.: associação assistência social crianças", "local": "Cidade - UF"}],
- "metas": {"organizacoes": 0, "abordagens": 0, "respostas": 0, "reunioes": 0},
- "ideias": ["até 3 ideias além da prospecção (parcerias, eventos, conteúdo)"]}
+ "metas": {"organizacoes": 0, "abordagens": 0, "respostas": 0, "conversas": 0},
+ "ideias": ["até 3 ideias além da prospecção, cada uma até 120 caracteres"]}
 De 4 a 8 buscas, priorizando o interior de São Paulo (Araraquara e região), onde a Vivensi tem relacionamento, sem se limitar a ela.
 TXT;
 
         $raw = $this->ai->json($system, $user, (string) config('sdr.plan_model'), 180);
         $content = $this->normalize($raw);
 
-        SdrPlan::where('status', 'proposto')->update(['status' => 'substituido']);
+        $auto = (bool) config('sdr.auto_approve_plan');
+        SdrPlan::whereIn('status', $auto ? ['proposto', 'aprovado'] : ['proposto'])->update(['status' => 'substituido']);
         $plan = SdrPlan::create([
             'week_start' => now()->startOfWeek()->toDateString(),
-            'status'     => 'proposto',
+            'status'     => $auto ? 'aprovado' : 'proposto',
             'summary'    => $content['resumo'],
             'content'    => $content + ['fatos' => $facts],
             'feedback'   => $feedback,
+            'approved_at' => $auto ? now() : null,
         ]);
-        SdrAction::log('plano', 'Plano da semana proposto: ' . $content['resumo'], null, ['plan_id' => $plan->id]);
+        SdrAction::log('plano', ($feedback ? 'Plano refeito com o seu ajuste: ' : 'Plano da semana em uso: ') . $content['resumo'], null, ['plan_id' => $plan->id]);
         return $plan;
     }
 
@@ -81,7 +85,7 @@ TXT;
         $publicos = [];
         foreach (array_slice((array) ($r['publicos'] ?? []), 0, 4) as $p) {
             if (!is_array($p) || !in_array($p['tipo'] ?? '', ['ong', 'orgao'], true)) continue;
-            $publicos[] = ['tipo' => $p['tipo'], 'descricao' => $s($p['descricao'] ?? '', 200), 'por_que' => $s($p['por_que'] ?? '', 300)];
+            $publicos[] = ['tipo' => $p['tipo'], 'descricao' => $s($p['descricao'] ?? '', 140), 'por_que' => $s($p['por_que'] ?? '', 180)];
         }
         $buscas = [];
         foreach (array_slice((array) ($r['buscas'] ?? []), 0, 8) as $b) {
@@ -96,13 +100,13 @@ TXT;
         $arg = (array) ($r['argumentos'] ?? []);
         $metas = (array) ($r['metas'] ?? []);
         return [
-            'resumo'   => $s($r['resumo'] ?? '', 600) ?: 'Plano da semana.',
-            'leitura'  => $s($r['leitura'] ?? '', 600),
+            'resumo'   => $s($r['resumo'] ?? '', 220) ?: 'Plano da semana.',
+            'leitura'  => $s($r['leitura'] ?? '', 260),
             'publicos' => $publicos,
-            'argumentos' => ['ong' => $s($arg['ong'] ?? '', 500), 'orgao' => $s($arg['orgao'] ?? '', 500), 'lead' => $s($arg['lead'] ?? '', 500)],
+            'argumentos' => ['ong' => $s($arg['ong'] ?? '', 240), 'orgao' => $s($arg['orgao'] ?? '', 240), 'lead' => $s($arg['lead'] ?? '', 240)],
             'buscas'   => $buscas,
-            'metas'    => array_map(fn ($k) => max(0, min(1000, (int) ($metas[$k] ?? 0))), ['organizacoes' => 'organizacoes', 'abordagens' => 'abordagens', 'respostas' => 'respostas', 'reunioes' => 'reunioes']),
-            'ideias'   => array_values(array_filter(array_map(fn ($i) => $s($i, 300), array_slice((array) ($r['ideias'] ?? []), 0, 3)))),
+            'metas'    => array_map(fn ($k) => max(0, min(1000, (int) ($metas[$k] ?? 0))), ['organizacoes' => 'organizacoes', 'abordagens' => 'abordagens', 'respostas' => 'respostas', 'conversas' => 'conversas']),
+            'ideias'   => array_values(array_filter(array_map(fn ($i) => $s($i, 180), array_slice((array) ($r['ideias'] ?? []), 0, 3)))),
         ];
     }
 

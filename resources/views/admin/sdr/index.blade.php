@@ -12,6 +12,7 @@
     $waiting = $queue->count();
     $tabUrl = fn ($t) => route('admin.sdr.index', ['aba' => $t]);
     $c = $plan?->content ?? [];
+    $busyText = ['plano' => 'refazendo o plano com o seu ajuste', 'rodada' => 'montando o plano (se faltar), pesquisando organizações e escrevendo as abordagens'];
 @endphp
 <style>
     .sdr-card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:20px 22px}
@@ -20,36 +21,90 @@
     .sdr-tabs a{padding:10px 14px;font-weight:700;font-size:.9rem;color:#64748b;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}
     .sdr-tabs a.on{color:#4338ca;border-bottom-color:#4f46e5}
     .sdr-tabs .n{background:#4f46e5;color:#fff;border-radius:10px;padding:0 7px;font-size:.7rem;margin-left:4px}
-    .sdr-stat{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px 16px;min-width:130px}
-    .sdr-stat b{display:block;font-size:1.4rem;color:#0f172a}
+    .sdr-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+    @media(max-width:760px){.sdr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    .sdr-stat{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px 16px}
+    .sdr-stat b{display:block;font-size:1.5rem;color:#0f172a;line-height:1.1}
     .sdr-stat span{font-size:.76rem;color:#64748b}
     .sdr-ed{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;font-size:.84rem}
     .sdr-msg{white-space:pre-wrap;font-family:inherit;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;font-size:.88rem;margin:0}
-    .sdr-state{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:.85rem;color:#64748b}
-    .sdr-state span{width:9px;height:9px;border-radius:50%;background:#cbd5e1}
-    .sdr-state.on{color:#047857}.sdr-state.on span{background:#10b981}
+    .sdr-dot{width:10px;height:10px;border-radius:50%;background:#cbd5e1;display:inline-block}
+    .sdr-dot.on{background:#10b981;box-shadow:0 0 0 4px rgba(16,185,129,.15)}
     .sdr-act{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #f1f5f9;font-size:.86rem}
     .sdr-act i{width:28px;height:28px;border-radius:8px;background:#eef2ff;color:#4f46e5;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
     .sdr-act.erro i{background:#fef2f2;color:#b91c1c}
+    .sdr-busy{display:flex;gap:12px;align-items:center;background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;border-radius:14px;padding:12px 16px;margin-bottom:12px;font-size:.9rem}
+    .sdr-spin{width:18px;height:18px;border:3px solid #c7d2fe;border-top-color:#4f46e5;border-radius:50%;animation:sdrspin .8s linear infinite;flex-shrink:0}
+    @keyframes sdrspin{to{transform:rotate(360deg)}}
+    .sdr-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+    @media(max-width:980px){.sdr-grid3{grid-template-columns:1fr}}
+    .sdr-box h6{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:#64748b;font-weight:800;margin-bottom:10px}
+    .sdr-box p{font-size:.86rem;margin-bottom:10px;color:#334155}
+    .sdr-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .sdr-meta div{background:#f8fafc;border-radius:10px;padding:8px 10px}
+    .sdr-meta b{display:block;font-size:1.25rem;color:#4338ca}
+    .sdr-meta span{font-size:.74rem;color:#64748b}
+    .sdr-rep{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #f1f5f9;font-size:.82rem;color:#475569}
+    .sdr-rep input{max-width:230px}
 </style>
 
-<div class="d-flex align-items-start gap-3 mb-3 flex-wrap">
-    <div class="flex-grow-1" style="min-width:0;">
-        <div style="font-size:.68rem;color:#94a3b8;text-transform:uppercase;letter-spacing:1.5px;font-weight:600;margin-bottom:4px;">Admin / Marketing & Vendas</div>
-        <h2 class="fw-800 mb-0" style="font-size:1.6rem;color:#0f172a;line-height:1.2;">Agente SDR</h2>
-        <p class="text-muted mb-0 mt-1" style="font-size:.85rem;">Ele monta o plano da semana, pesquisa organizações, prepara o diagnóstico de editais e a abordagem de cada uma. Você aprova antes de sair qualquer mensagem.</p>
-    </div>
-    <div class="d-flex align-items-center gap-2 flex-shrink-0 flex-wrap">
-        <form method="POST" action="{{ route('admin.sdr.run') }}">@csrf<button class="btn btn-outline-primary fw-bold rounded-3"><i class="fas fa-play me-1"></i> Trabalhar agora</button></form>
-        <form method="POST" action="{{ route('admin.sdr.toggle') }}" class="d-flex align-items-center gap-2">
-            @csrf
-            <input type="hidden" name="enabled" value="{{ $enabled ? 0 : 1 }}">
-            <span class="sdr-state {{ $enabled ? 'on' : '' }}"><span></span>{{ $enabled ? 'Ligado' : 'Desligado' }}</span>
-            <button class="btn {{ $enabled ? 'btn-outline-secondary' : 'btn-primary' }} fw-bold rounded-3">{{ $enabled ? 'Desligar' : 'Ligar o agente' }}</button>
-        </form>
-    </div>
+<div class="mb-3">
+    <div style="font-size:.68rem;color:#94a3b8;text-transform:uppercase;letter-spacing:1.5px;font-weight:600;margin-bottom:4px;">Admin / Marketing & Vendas</div>
+    <h2 class="fw-800 mb-0" style="font-size:1.6rem;color:#0f172a;line-height:1.2;">Agente SDR</h2>
 </div>
 
+{{-- Estado do agente --}}
+<div class="sdr-card mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-3">
+        <div class="flex-grow-1" style="min-width:240px">
+            <div class="d-flex align-items-center gap-2 fw-800" style="font-size:1.05rem;color:#0f172a">
+                <span class="sdr-dot {{ $enabled ? 'on' : '' }}"></span>
+                {{ $enabled ? 'Ligado: trabalha sozinho' : 'Desligado' }}
+            </div>
+            <div class="text-muted small mt-1">
+                @if($enabled)
+                    Pesquisa nos dias úteis às 8h20 · contatos novos a cada 2 horas · plano novo toda segunda · retornos para quem não respondeu. Você só aprova o que sai.
+                @else
+                    Ao ligar, ele monta o plano da semana e já sai pesquisando. Nada é enviado sem a sua aprovação.
+                @endif
+            </div>
+            @if($lastRun)<div class="text-muted small">Última rodada: {{ $lastRun->created_at->format('d/m \à\s H:i') }}</div>@endif
+            @unless($canSend)
+                <div class="small mt-1" style="color:#92400e"><i class="fas fa-envelope me-1"></i> Envio de e-mail desligado até existir a caixa de prospecção: as mensagens aprovadas ficam prontas para copiar.</div>
+            @endunless
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            @if($enabled)
+                <form method="POST" action="{{ route('admin.sdr.run') }}">@csrf<button class="btn btn-outline-primary fw-bold rounded-3" @disabled($busy)><i class="fas fa-play me-1"></i> Rodar agora</button></form>
+            @endif
+            <form method="POST" action="{{ route('admin.sdr.toggle') }}">
+                @csrf
+                <input type="hidden" name="enabled" value="{{ $enabled ? 0 : 1 }}">
+                <button class="btn {{ $enabled ? 'btn-outline-secondary' : 'btn-primary' }} fw-bold rounded-3">{{ $enabled ? 'Desligar' : 'Ligar o agente' }}</button>
+            </form>
+        </div>
+    </div>
+    <form method="POST" action="{{ route('admin.sdr.settings') }}" class="sdr-rep">
+        @csrf
+        <i class="fab fa-whatsapp" style="color:#16a34a"></i>
+        <span>Relatórios no WhatsApp para</span>
+        <input name="report_phones" class="form-control form-control-sm" value="{{ implode(', ', $reportPhones) }}" placeholder="16 95782-9177" aria-label="Número que recebe os relatórios">
+        <button class="btn btn-sm btn-outline-secondary rounded-3">Salvar</button>
+        @unless($botOn)<span style="color:#b45309">O bot interno está desligado: os relatórios ficam só aqui e no e-mail.</span>@endunless
+    </form>
+</div>
+
+@if($busy)
+    @php $secs = max(0, now()->timestamp - (int) ($busy['at'] ?? now()->timestamp)); @endphp
+    <div class="sdr-busy">
+        <div class="sdr-spin"></div>
+        <div>
+            <b>O agente está trabalhando:</b> {{ $busyText[$busy['what'] ?? 'rodada'] ?? 'trabalhando' }}.
+            <span class="text-muted">Começou há {{ $secs < 60 ? $secs . ' s' : intdiv($secs, 60) . ' min' }}. A página atualiza sozinha quando terminar.</span>
+            @if($secs > 600)<div class="small mt-1" style="color:#b45309">Está demorando mais que o normal. Se continuar, confira se a fila do servidor está rodando.</div>@endif
+        </div>
+    </div>
+@endif
 @foreach(['success' => ['#ecfdf5', '#065f46', '#a7f3d0'], 'error' => ['#fef2f2', '#991b1b', '#fecaca']] as $k => $col)
     @if(session($k))
         <div style="background:{{ $col[0] }};color:{{ $col[1] }};border:1px solid {{ $col[2] }};padding:12px 16px;border-radius:12px;margin-bottom:12px;font-weight:700;font-size:.88rem;">{{ session($k) }}</div>
@@ -58,48 +113,39 @@
 @if($errors->any())
     <div style="background:#fef2f2;color:#991b1b;border:1px solid #fecaca;padding:12px 16px;border-radius:12px;margin-bottom:12px;font-size:.88rem;">{{ $errors->first() }}</div>
 @endif
-@unless($canSend)
-    <div style="background:#fffbeb;color:#92400e;border:1px solid #fde68a;padding:10px 16px;border-radius:12px;margin-bottom:12px;font-size:.85rem;">
-        <i class="fas fa-envelope me-1"></i> O envio de e-mail do agente está desligado até existir uma caixa só para prospecção. As abordagens aprovadas ficam prontas para copiar e enviar à mão.
+@if($lastError && !$busy)
+    <div style="background:#fef2f2;color:#991b1b;border:1px solid #fecaca;padding:10px 16px;border-radius:12px;margin-bottom:12px;font-size:.86rem;">
+        <i class="fas fa-triangle-exclamation me-1"></i> <b>Último problema ({{ $lastError->created_at->format('d/m H:i') }}):</b> {{ $lastError->summary }}
     </div>
-@endunless
+@endif
 
-<div class="d-flex gap-2 flex-wrap">
+<div class="sdr-stats">
     <div class="sdr-stat"><b>{{ $waiting }}</b><span>para você aprovar</span></div>
-    <div class="sdr-stat"><b>{{ $week['encontradas'] }}</b><span>encontradas na semana</span></div>
+    <div class="sdr-stat"><b>{{ $week['encontradas'] }}</b><span>organizações encontradas na semana</span></div>
     <div class="sdr-stat"><b>{{ $week['abordadas'] }}</b><span>abordadas na semana</span></div>
     <div class="sdr-stat"><b>{{ $week['responderam'] }}</b><span>responderam na semana</span></div>
-    <div class="sdr-stat"><b>{{ $approved ? 'Aprovado' : ($plan ? 'Aguardando' : '—') }}</b><span>plano da semana</span></div>
 </div>
 
 <nav class="sdr-tabs">
     <a href="{{ $tabUrl('aprovar') }}" class="{{ $tab === 'aprovar' ? 'on' : '' }}">Para aprovar @if($waiting)<span class="n">{{ $waiting }}</span>@endif</a>
-    <a href="{{ $tabUrl('plano') }}" class="{{ $tab === 'plano' ? 'on' : '' }}">Plano da semana @if($plan && $plan->status === 'proposto')<span class="n">!</span>@endif</a>
+    <a href="{{ $tabUrl('plano') }}" class="{{ $tab === 'plano' ? 'on' : '' }}">Plano da semana</a>
     <a href="{{ $tabUrl('organizacoes') }}" class="{{ $tab === 'organizacoes' ? 'on' : '' }}">Organizações</a>
     <a href="{{ $tabUrl('atividade') }}" class="{{ $tab === 'atividade' ? 'on' : '' }}">Atividade</a>
 </nav>
 
 @if($tab === 'aprovar')
-    @if(!$approved)
-        <div class="sdr-card mb-3" style="border-color:#c7d2fe;background:#eef2ff">
-            <b>O agente só pesquisa organizações novas com um plano aprovado.</b>
-            <a href="{{ $tabUrl('plano') }}" class="ms-1">{{ $plan ? 'Ver o plano proposto' : 'Gerar o primeiro plano' }} →</a>
-        </div>
-    @endif
-
     @forelse($queue as $t)
         <form method="POST" action="{{ route('admin.sdr.approve', $t->id) }}" class="sdr-card mb-3" id="t-{{ $t->id }}">
             @csrf
-            <div class="d-flex flex-wrap align-items-start gap-2 mb-2">
-                <div class="flex-grow-1" style="min-width:0">
-                    <span class="sdr-chip" style="background:{{ $kindColor[$t->kind][0] ?? '#f1f5f9' }};color:{{ $kindColor[$t->kind][1] ?? '#475569' }}">{{ $kinds[$t->kind] ?? $t->kind }}</span>
-                    @if($t->kind !== 'lead')<span class="sdr-chip">Nota {{ $t->score }}</span>@endif
-                    <h5 class="fw-800 mb-0 mt-2" style="color:#0f172a">{{ $t->name }}</h5>
-                    @php $meta = array_filter([trim($t->city . ($t->uf ? ' - ' . $t->uf : '')), $t->email, $t->phone]); @endphp
-                    <div class="text-muted small">
-                        {{ implode(' · ', $meta) }}
-                        @if($t->website){{ $meta ? ' · ' : '' }}<a href="{{ $t->website }}" target="_blank" rel="noopener noreferrer nofollow">site</a>@endif
-                    </div>
+            <div class="mb-2">
+                <span class="sdr-chip" style="background:{{ $kindColor[$t->kind][0] ?? '#f1f5f9' }};color:{{ $kindColor[$t->kind][1] ?? '#475569' }}">{{ $kinds[$t->kind] ?? $t->kind }}</span>
+                @if($t->kind !== 'lead')<span class="sdr-chip">Nota {{ $t->score }}</span>@endif
+                @if($t->followups)<span class="sdr-chip" style="background:#fdf4ff;color:#86198f">Retorno {{ $t->followups }}: ainda não respondeu</span>@endif
+                <h5 class="fw-800 mb-0 mt-2" style="color:#0f172a">{{ $t->name }}</h5>
+                @php $meta = array_filter([trim($t->city . ($t->uf ? ' - ' . $t->uf : '')), $t->email, $t->phone]); @endphp
+                <div class="text-muted small">
+                    {{ implode(' · ', $meta) }}
+                    @if($t->website){{ $meta ? ' · ' : '' }}<a href="{{ $t->website }}" target="_blank" rel="noopener noreferrer nofollow">site</a>@endif
                 </div>
             </div>
             @if($t->score_reasons)
@@ -140,11 +186,14 @@
             </div>
         </form>
     @empty
-        <div class="sdr-card text-muted">Nada para aprovar agora. @if($approved) O agente trabalha nos dias úteis de manhã, ou clique em "Trabalhar agora". @endif</div>
+        <div class="sdr-card text-muted">
+            Nada para aprovar agora.
+            @if(!$enabled) Ligue o agente para ele começar. @elseif($busy) Ele está trabalhando: as abordagens aparecem aqui quando terminar. @else A próxima rodada é automática; se quiser, clique em "Rodar agora". @endif
+        </div>
     @endforelse
 
     @if($ready->count())
-        <h5 class="fw-800 mt-4 mb-2">Prontas para enviar</h5>
+        <h5 class="fw-800 mt-4 mb-1">Prontas para enviar</h5>
         <p class="text-muted small">Copie a mensagem, envie pelo canal indicado e marque como enviada. Ela entra no funil de vendas.</p>
         @foreach($ready as $t)
             <div class="sdr-card mb-3">
@@ -170,46 +219,72 @@
     @if($plan)
         <div class="sdr-card mb-3">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                <span class="sdr-chip" style="{{ $plan->status === 'aprovado' ? 'background:#ecfdf5;color:#065f46' : 'background:#fef3c7;color:#92400e' }}">{{ $plan->status === 'aprovado' ? 'Aprovado' : 'Aguardando sua aprovação' }}</span>
-                <span class="text-muted small">Semana de {{ $plan->week_start->format('d/m') }} · criado {{ $plan->created_at->format('d/m H:i') }}</span>
+                @if($plan->status === 'aprovado')
+                    <span class="sdr-chip" style="background:#ecfdf5;color:#065f46"><i class="fas fa-circle-check"></i> Em uso</span>
+                @else
+                    <span class="sdr-chip" style="background:#fef3c7;color:#92400e">Aguardando sua aprovação</span>
+                @endif
+                <span class="text-muted small">Semana de {{ $plan->week_start->format('d/m') }} · feito {{ $plan->created_at->format('d/m \à\s H:i') }}</span>
             </div>
-            <h5 class="fw-800">{{ $plan->summary }}</h5>
-            @if(!empty($c['leitura']))<p class="text-muted mb-3">{{ $c['leitura'] }}</p>@endif
-
-            @if(!empty($c['publicos']))
-                <h6 class="fw-800 mt-3">Públicos</h6>
-                @foreach($c['publicos'] as $p)
-                    <div class="mb-2"><span class="sdr-chip" style="background:{{ $kindColor[$p['tipo']][0] ?? '#f1f5f9' }};color:{{ $kindColor[$p['tipo']][1] ?? '#475569' }}">{{ $kinds[$p['tipo']] ?? $p['tipo'] }}</span> <b>{{ $p['descricao'] }}</b> <span class="text-muted">— {{ $p['por_que'] }}</span></div>
-                @endforeach
-            @endif
-            @if(!empty($c['argumentos']))
-                <h6 class="fw-800 mt-3">Argumentos</h6>
-                @foreach(['ong' => 'ONGs', 'orgao' => 'Órgãos públicos', 'lead' => 'Contatos novos'] as $k => $l)
-                    @if(!empty($c['argumentos'][$k]))<div class="mb-1"><b>{{ $l }}:</b> {{ $c['argumentos'][$k] }}</div>@endif
-                @endforeach
-            @endif
-            @if(!empty($c['buscas']))
-                <h6 class="fw-800 mt-3">Buscas da semana</h6>
-                <div class="d-flex flex-wrap gap-2">@foreach($c['buscas'] as $b)<span class="sdr-chip">{{ $b['termo'] }}@if($b['local']) · {{ $b['local'] }}@endif</span>@endforeach</div>
-            @endif
-            @if(!empty($c['metas']))
-                <h6 class="fw-800 mt-3">Metas</h6>
-                <div class="text-muted">{{ $c['metas']['organizacoes'] ?? 0 }} organizações · {{ $c['metas']['abordagens'] ?? 0 }} abordagens · {{ $c['metas']['respostas'] ?? 0 }} respostas · {{ $c['metas']['reunioes'] ?? 0 }} reuniões</div>
-            @endif
-            @if(!empty($c['ideias']))
-                <h6 class="fw-800 mt-3">Ideias além da prospecção</h6>
-                <ul class="mb-0">@foreach($c['ideias'] as $i)<li>{{ $i }}</li>@endforeach</ul>
-            @endif
+            <h5 class="fw-800 mb-1" style="color:#0f172a;line-height:1.35">{{ $plan->summary }}</h5>
+            @if(!empty($c['leitura']))<div class="text-muted small"><i class="fas fa-chart-simple me-1"></i>{{ $c['leitura'] }}</div>@endif
+            @if($plan->feedback)<div class="small mt-2" style="color:#4338ca"><i class="fas fa-comment me-1"></i> Seu ajuste: {{ $plan->feedback }}</div>@endif
             @if($plan->status === 'proposto')
                 <form method="POST" action="{{ route('admin.sdr.plan.approve', $plan->id) }}" class="mt-3">@csrf<button class="btn btn-primary fw-bold rounded-3"><i class="fas fa-check me-1"></i> Aprovar o plano</button></form>
             @endif
         </div>
+
+        <div class="sdr-grid3 mb-3">
+            <div class="sdr-card sdr-box">
+                <h6>Para quem</h6>
+                @forelse($c['publicos'] ?? [] as $p)
+                    <p><span class="sdr-chip" style="background:{{ $kindColor[$p['tipo']][0] ?? '#f1f5f9' }};color:{{ $kindColor[$p['tipo']][1] ?? '#475569' }}">{{ $kinds[$p['tipo']] ?? $p['tipo'] }}</span><br><b>{{ $p['descricao'] }}</b><br><span class="text-muted">{{ $p['por_que'] }}</span></p>
+                @empty
+                    <p class="text-muted">—</p>
+                @endforelse
+            </div>
+            <div class="sdr-card sdr-box">
+                <h6>O que dizer</h6>
+                @foreach(['ong' => 'ONGs', 'orgao' => 'Órgãos públicos', 'lead' => 'Contatos novos'] as $k => $l)
+                    @if(!empty($c['argumentos'][$k]))<p><b>{{ $l }}:</b> {{ $c['argumentos'][$k] }}</p>@endif
+                @endforeach
+            </div>
+            <div class="sdr-card sdr-box">
+                <h6>Metas da semana</h6>
+                @php $m = $c['metas'] ?? []; @endphp
+                <div class="sdr-meta">
+                    <div><b>{{ $m['organizacoes'] ?? 0 }}</b><span>organizações</span></div>
+                    <div><b>{{ $m['abordagens'] ?? 0 }}</b><span>abordagens</span></div>
+                    <div><b>{{ $m['respostas'] ?? 0 }}</b><span>respostas</span></div>
+                    <div><b>{{ $m['conversas'] ?? $m['reunioes'] ?? 0 }}</b><span>conversas</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="sdr-card sdr-box mb-3">
+            <h6>O que ele vai buscar</h6>
+            <div class="d-flex flex-wrap gap-2">
+                @foreach($c['buscas'] ?? [] as $b)
+                    <span class="sdr-chip" style="background:{{ $kindColor[$b['tipo']][0] ?? '#f1f5f9' }};color:{{ $kindColor[$b['tipo']][1] ?? '#475569' }}"><i class="fas fa-magnifying-glass"></i> {{ $b['termo'] }}@if($b['local']) · {{ $b['local'] }}@endif</span>
+                @endforeach
+            </div>
+            @if(!empty($c['ideias']))
+                <h6 class="mt-3">Ideias além da prospecção</h6>
+                @foreach($c['ideias'] as $i)<p class="mb-1"><i class="fas fa-lightbulb me-2" style="color:#f59e0b"></i>{{ $i }}</p>@endforeach
+            @endif
+        </div>
+    @else
+        <div class="sdr-card mb-3 text-muted">
+            Ainda não há plano. @if($enabled) Ele monta um na próxima rodada, ou clique em "Rodar agora". @else Ligue o agente e ele monta o plano da semana na hora. @endif
+        </div>
     @endif
-    <form method="POST" action="{{ route('admin.sdr.plan') }}" class="sdr-card">
+
+    <form method="POST" action="{{ route('admin.sdr.plan') }}" class="sdr-card" style="border-color:#c7d2fe">
         @csrf
-        <h6 class="fw-800">{{ $plan ? 'Pedir um ajuste no plano' : 'Gerar o primeiro plano' }}</h6>
-        <textarea name="feedback" class="form-control mb-2" rows="3" maxlength="1500" placeholder="Ex.: foque em Araraquara e região; inclua os CMDCAs; mais organizações de cozinha solidária"></textarea>
-        <button class="btn btn-outline-primary fw-bold rounded-3"><i class="fas fa-chess me-1"></i> {{ $plan ? 'Refazer o plano' : 'Gerar o plano' }}</button>
+        <h6 class="fw-800 mb-1">Quer mudar o plano?</h6>
+        <div class="text-muted small mb-2">Diga o que mudar. Ele refaz o plano em 1 ou 2 minutos e, se ainda não pesquisou hoje, já sai pesquisando com o plano novo.</div>
+        <textarea name="feedback" class="form-control mb-2" rows="2" maxlength="1500" required placeholder="Ex.: foque em Araraquara e região; inclua os CMDCAs; mais organizações de cozinha solidária">{{ old('feedback') }}</textarea>
+        <button class="btn btn-primary fw-bold rounded-3" @disabled($busy)><i class="fas fa-rotate me-1"></i> Refazer o plano</button>
     </form>
 
 @elseif($tab === 'organizacoes')
@@ -225,7 +300,7 @@
             <tbody>
             @forelse($orgs as $t)
                 <tr>
-                    <td><b>{{ $t->name }}</b><div class="text-muted small">{{ trim($t->city . ($t->uf ? ' - ' . $t->uf : '')) }} @if($t->discard_reason)· {{ $t->discard_reason }}@endif</div></td>
+                    <td><b>{{ $t->name }}</b><div class="text-muted small">{{ trim($t->city . ($t->uf ? ' - ' . $t->uf : '')) }} @if($t->discard_reason)· {{ $t->discard_reason }}@endif @if($t->followups)· {{ $t->followups }} retorno(s)@endif</div></td>
                     <td>{{ $kinds[$t->kind] ?? $t->kind }}</td>
                     <td>{{ $t->kind === 'lead' ? '—' : $t->score }}</td>
                     <td>{{ $statuses[$t->status] ?? $t->status }}</td>
@@ -269,5 +344,16 @@ document.querySelectorAll('[data-copy]').forEach(function (b) {
         });
     });
 });
+@if($busy)
+// o agente está trabalhando: confere a cada 8 s e recarrega quando terminar
+(function poll() {
+    setTimeout(function () {
+        fetch('{{ route('admin.sdr.status') }}', {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
+            .then(function (r) { return r.json(); })
+            .then(function (j) { if (!j.busy) { location.reload(); } else { poll(); } })
+            .catch(poll);
+    }, 8000);
+})();
+@endif
 </script>
 @endsection

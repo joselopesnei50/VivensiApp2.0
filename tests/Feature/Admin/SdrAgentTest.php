@@ -50,7 +50,7 @@ beforeEach(function () {
         $prompts = &$this->prompts;
         app()->instance(DeepSeekService::class, Mockery::mock(DeepSeekService::class, function (MockInterface $m) use (&$answers, &$prompts) {
             $m->shouldReceive('chat')->andReturnUsing(function ($messages) use (&$answers, &$prompts) {
-                $prompts[] = $messages[1]['content'];
+                $prompts[] = $messages[0]['content'] . "\n" . $messages[1]['content'];
                 $next = array_shift($answers);
                 return ['choices' => [['message' => ['content' => $next ?? '{}']]]];
             });
@@ -77,39 +77,85 @@ beforeEach(function () {
 it('só o super admin abre a tela do agente', function () {
     $this->actingAs($this->ngo)->get(route('admin.sdr.index'))->assertForbidden();
     $this->actingAs($this->admin)->get(route('admin.sdr.index'))->assertOk()
-        ->assertSee('Agente SDR')->assertSee('envio de e-mail do agente está desligado', false)
-        ->assertSee('Gerar o primeiro plano');
+        ->assertSee('Agente SDR')->assertSee('Envio de e-mail desligado', false)
+        ->assertSee('Ligar o agente')->assertSee('Relatórios no WhatsApp para');
     $this->actingAs($this->ngo)->post(route('admin.sdr.toggle'), ['enabled' => 1])->assertForbidden();
 });
 
-it('o estrategista propõe o plano com números agregados e o dono aprova', function () {
+it('o estrategista monta o plano com números agregados e ele já entra em uso', function () {
     SalesLead::create(['name' => 'Fulana', 'stage_id' => $this->stage->id, 'origin' => 'manual']);
     $this->answers = [$this->planJson];
     ($this->aiMock)();
 
     $plan = app(SdrPlanner::class)->propose('Foque em Araraquara');
-    expect($plan->status)->toBe('proposto')
+    expect($plan->status)->toBe('aprovado')->and(SdrPlan::approved()->id)->toBe($plan->id)
         ->and($plan->content['buscas'])->toHaveCount(1)              // só a busca válida
         ->and($plan->content['publicos'])->toHaveCount(1)            // tipo inválido fora
         ->and($plan->content['metas']['abordagens'])->toBe(20)
         ->and($plan->content['fatos']['contatos_novos_30_dias'])->toBe(1)
         ->and($this->prompts[0])->toContain('Foque em Araraquara')
+        ->and($this->prompts[0])->toContain('NÃO é agendar demonstração')
         ->and($this->prompts[0])->not->toContain('Fulana');           // sem dados pessoais
 
     $this->actingAs($this->admin)->get(route('admin.sdr.index', ['aba' => 'plano']))->assertOk()
-        ->assertSee('Atacar ONGs de assistência social')->assertSee('Aprovar o plano');
-    $this->actingAs($this->admin)->post(route('admin.sdr.plan.approve', $plan->id))->assertSessionHas('success');
-    expect($plan->fresh()->status)->toBe('aprovado')->and(SdrPlan::approved()->id)->toBe($plan->id);
+        ->assertSee('Atacar ONGs de assistência social')->assertSee('Em uso')->assertSee('Para quem')
+        ->assertSee('Seu ajuste: Foque em Araraquara')->assertDontSee('Aprovar o plano');
 
-    // plano sem buscas válidas: erro registrado, nada aprovado
+    // plano sem buscas válidas: erro registrado e o plano em uso continua
     $this->answers = [sdrJson(['resumo' => 'x', 'buscas' => []])];
     ($this->aiMock)();
-    (new SdrProposePlanJob('teste'))->handle(app(SdrPlanner::class));
-    expect(SdrAction::where('type', 'erro')->latest('id')->first()->summary)->toContain('sem buscas');
+    (new SdrProposePlanJob('teste'))->handle(app(\App\Services\Sdr\SdrAgent::class));
+    expect(SdrAction::where('type', 'erro')->latest('id')->first()->summary)->toContain('sem buscas')
+        ->and(SdrPlan::approved()->id)->toBe($plan->id);
+    $this->actingAs($this->admin)->get(route('admin.sdr.index'))->assertSee('Último problema');
 
+    // com a aprovação manual ligada, o plano novo aparece para aprovar (mesmo havendo um em uso)
+    config(['sdr.auto_approve_plan' => false]);
+    $this->answers = [$this->planJson];
+    ($this->aiMock)();
+    $novo = app(SdrPlanner::class)->propose('Mais órgãos');
+    expect($novo->status)->toBe('proposto')->and(SdrPlan::current()->id)->toBe($novo->id);
+    $this->actingAs($this->admin)->get(route('admin.sdr.index', ['aba' => 'plano']))->assertSee('Aprovar o plano');
+    $this->actingAs($this->admin)->post(route('admin.sdr.plan.approve', $novo->id))->assertSessionHas('success');
+    expect($novo->fresh()->status)->toBe('aprovado')->and($plan->fresh()->status)->toBe('substituido');
+});
+
+it('pedir ajuste mostra que o agente está trabalhando e a tela atualiza sozinha', function () {
     Queue::fake();
-    $this->actingAs($this->admin)->post(route('admin.sdr.plan'), ['feedback' => 'Inclua CMDCAs'])->assertSessionHas('success');
+    $this->actingAs($this->admin)->post(route('admin.sdr.plan'), ['feedback' => ''])->assertSessionHasErrors('feedback');
+    $this->actingAs($this->admin)->post(route('admin.sdr.plan'), ['feedback' => 'Inclua CMDCAs'])
+        ->assertRedirect(route('admin.sdr.index', ['aba' => 'plano']));
     Queue::assertPushed(SdrProposePlanJob::class, fn ($j) => $j->feedback === 'Inclua CMDCAs');
+
+    $this->actingAs($this->admin)->get(route('admin.sdr.index', ['aba' => 'plano']))->assertOk()
+        ->assertSee('O agente está trabalhando')->assertSee('refazendo o plano com o seu ajuste')
+        ->assertSee(route('admin.sdr.status'), false);
+    $this->actingAs($this->admin)->getJson(route('admin.sdr.status'))->assertOk()->assertJsonPath('busy.what', 'plano');
+    $this->actingAs($this->ngo)->getJson(route('admin.sdr.status'))->assertForbidden();
+
+    // o job refaz o plano com o ajuste, limpa o "trabalhando" e, ligado e sem pesquisa hoje, sai pesquisando
+    SystemSetting::setValue('sdr_enabled', '1', 'sdr');
+    Http::fake(['google.serper.dev/*' => Http::response(['organic' => []]), '*' => Http::response(['ok' => true])]);
+    $this->answers = [$this->planJson];
+    ($this->aiMock)();
+    (new SdrProposePlanJob('Inclua CMDCAs'))->handle(app(\App\Services\Sdr\SdrAgent::class));
+    expect(SdrPlan::approved()->feedback)->toBe('Inclua CMDCAs')
+        ->and($this->prompts[0])->toContain('Inclua CMDCAs')
+        ->and(\App\Services\Sdr\SdrAgent::busy())->toBeNull()
+        ->and(SdrAction::where('summary', 'like', '%busca(s) feitas%')->exists())->toBeTrue();
+    $this->actingAs($this->admin)->getJson(route('admin.sdr.status'))->assertJsonPath('busy', null);
+});
+
+it('ligar o agente já começa a trabalhar sozinho', function () {
+    Queue::fake();
+    $this->actingAs($this->admin)->post(route('admin.sdr.toggle'), ['enabled' => 1])->assertSessionHas('success', fn ($m) => str_contains($m, 'já começou'));
+    Queue::assertPushed(SdrDailyJob::class);
+    expect(\App\Services\Sdr\SdrAgent::busy()['what'])->toBe('rodada');
+    $this->actingAs($this->admin)->get(route('admin.sdr.index'))->assertSee('Ligado: trabalha sozinho')->assertSee('Rodar agora');
+
+    // o agendador tem as rodadas automáticas
+    $events = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())->map(fn ($e) => $e->description)->implode(' ');
+    expect($events)->toContain('SdrDailyJob')->toContain('SdrLeadsJob')->toContain('SdrWeeklyJob');
 });
 
 it('pesquisa, qualifica, diagnostica com editais do Radar e prepara a abordagem sem enviar nada', function () {
@@ -241,14 +287,15 @@ it('o dia e a semana do agente: desligado não faz nada; ligado manda o resumo n
 
     SystemSetting::setValue('sdr_enabled', '1', 'sdr');
     (new SdrDailyJob())->handle(app(\App\Services\Sdr\SdrAgent::class));
-    Http::assertSent(fn ($r) => str_contains($r->url(), 'sendText') && str_contains((string) json_encode($r->data()), 'plano da semana ainda n'));
-    Http::assertSent(fn ($r) => str_contains((string) json_encode($r->data()), '5516999990000'));
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'sendText') && str_contains((string) json_encode($r->data()), 'montar o plano'));
+    Http::assertSent(fn ($r) => str_contains((string) json_encode($r->data()), '5516957829177'));      // número dos relatórios
+    Http::assertNotSent(fn ($r) => str_contains((string) json_encode($r->data()), '5516999990000'));
 
     config(['mail.from.address' => 'nao-responda@vivensi.app.br', 'mail.from.name' => 'Vivensi']);
     $this->answers = [$this->planJson];
     ($this->aiMock)();
     (new SdrWeeklyJob())->handle(app(\App\Services\Sdr\SdrAgent::class));
-    expect(SdrPlan::where('status', 'proposto')->count())->toBe(1);
+    expect(SdrPlan::where('status', 'aprovado')->count())->toBe(1);
     $mails = app('mail.manager')->mailer('array')->getSymfonyTransport()->messages();
     expect($mails)->toHaveCount(1)->and($mails[0]->getOriginalMessage()->getSubject())->toBe('Agente SDR: relatório da semana')
         ->and($mails[0]->getOriginalMessage()->getTextBody())->toContain('Atacar ONGs');
@@ -256,4 +303,46 @@ it('o dia e a semana do agente: desligado não faz nada; ligado manda o resumo n
     // ligar/desligar pela tela
     $this->actingAs($this->admin)->post(route('admin.sdr.toggle'), ['enabled' => 0])->assertSessionHas('success');
     expect(\App\Services\Sdr\SdrAgent::enabled())->toBeFalse();
+});
+
+it('quem não respondeu ganha até 2 retornos, com intervalo, sem chamar a IA à toa', function () {
+    $mk = fn ($name, $days, $fu = 0) => SdrTarget::create(['kind' => 'ong', 'name' => $name, 'dedupe_key' => 'nome:' . $name, 'status' => 'enviado',
+        'email' => 'a@b.org', 'approach_channel' => 'email', 'approach_subject' => 'Editais para vocês', 'followups' => $fu,
+        'approach_body' => "Olá, mensagem original sobre o edital de convivência.\n\n" . config('sdr.signature'), 'sent_at' => now()->subDays($days)]);
+    $due = $mk('Vencida', 5);
+    $mk('Recente', 2);
+    $mk('Já teve dois', 9, 2);
+    $this->answers = [sdrJson(['mensagem' => 'Oi! Saiu mais um chamamento com prazo curto que combina com vocês. Como fazem hoje o controle das crianças atendidas?'])];
+    ($this->aiMock)();
+
+    expect(app(\App\Services\Sdr\SdrFollowUps::class)->run())->toBe(1)->and($this->prompts)->toHaveCount(1);
+    $due->refresh();
+    expect($due->status)->toBe('preparado')->and($due->followups)->toBe(1)->and($due->approach_subject)->toBe('Re: Editais para vocês')
+        ->and($due->approach_body)->toContain('José Lopes Nei')->toContain('responder "sair"')
+        ->and($this->prompts[0])->toContain('mensagem original sobre o edital')->and($this->prompts[0])->not->toContain('Fundador da Vivensi');
+    $this->actingAs($this->admin)->get(route('admin.sdr.index'))->assertSee('Retorno 1: ainda não respondeu');
+
+    // enviado de novo: o próximo retorno só depois do intervalo
+    $this->actingAs($this->admin)->post(route('admin.sdr.sent', $due->id));
+    expect(app(\App\Services\Sdr\SdrFollowUps::class)->run())->toBe(0);
+});
+
+it('relatórios vão para o número escolhido; contatos novos ao longo do dia avisam no WhatsApp', function () {
+    $this->actingAs($this->admin)->post(route('admin.sdr.settings'), ['report_phones' => 'abc'])->assertSessionHas('error');
+    $this->actingAs($this->admin)->post(route('admin.sdr.settings'), ['report_phones' => '16 95782-9177, (16) 3333-4444'])
+        ->assertSessionHas('success', fn ($m) => str_contains($m, '(16) 95782-9177') && str_contains($m, '(16) 3333-4444'));
+    expect(\App\Services\Sdr\SdrNotifier::reportPhones())->toBe(['5516957829177', '551633334444']);
+    $this->actingAs($this->admin)->get(route('admin.sdr.index'))->assertSee('(16) 95782-9177, (16) 3333-4444', false);
+
+    SystemSetting::setValue('sdr_enabled', '1', 'sdr');
+    SystemSetting::setValue('bot_enabled', '1', 'bot');
+    SystemSetting::setValue('bot_instance_name', 'vivensi-bot', 'bot');
+    config(['whatsapp.evolution_global_key' => 'evo-key']);
+    Http::fake(['*' => Http::response(['key' => ['id' => 'x']], 200)]);
+    SalesLead::create(['name' => 'Ana', 'company' => 'Lar Feliz', 'stage_id' => $this->stage->id, 'origin' => 'manual']);
+    $this->answers = [sdrJson(['canal' => 'whatsapp', 'mensagem' => 'Oi, Ana! Obrigado pelo contato. Como vocês organizam hoje as famílias atendidas no Lar Feliz?'])];
+    ($this->aiMock)();
+    (new \App\Jobs\Sdr\SdrLeadsJob())->handle(app(\App\Services\Sdr\SdrAgent::class));
+    Http::assertSent(fn ($r) => str_contains((string) json_encode($r->data()), '5516957829177') && str_contains((string) json_encode($r->data()), 'contato(s) novo(s)'));
+    Http::assertSent(fn ($r) => str_contains((string) json_encode($r->data()), '551633334444'));
 });

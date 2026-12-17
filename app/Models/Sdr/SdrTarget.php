@@ -19,6 +19,7 @@ class SdrTarget extends Model
         'plan_id', 'kind', 'name', 'dedupe_key', 'cnpj', 'city', 'uf', 'website', 'email', 'phone',
         'snippet', 'areas', 'score', 'score_reasons', 'diagnosis', 'approach_channel', 'approach_subject',
         'approach_body', 'status', 'discard_reason', 'source', 'sales_lead_id', 'approved_by', 'approved_at', 'sent_at',
+        'followups', 'last_followup_at',
     ];
 
     protected $casts = [
@@ -27,6 +28,8 @@ class SdrTarget extends Model
         'diagnosis'     => 'array',
         'approved_at'   => 'datetime',
         'sent_at'       => 'datetime',
+        'last_followup_at' => 'datetime',
+        'followups'     => 'integer',
     ];
 
     /** Chave para não abordar a mesma organização duas vezes (domínio do site, CNPJ ou nome). */

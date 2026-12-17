@@ -16,6 +16,8 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         // Chat do site (Bruno no site + atendimento humano)
         // Agente SDR: plano da semana, abordagens para aprovar e atividade
         Route::get('/sdr',                              [App\Http\Controllers\Admin\SdrController::class, 'index'])->name('admin.sdr.index');
+        Route::get('/sdr/status',                       [App\Http\Controllers\Admin\SdrController::class, 'status'])->name('admin.sdr.status');
+        Route::post('/sdr/relatorios',                  [App\Http\Controllers\Admin\SdrController::class, 'settings'])->name('admin.sdr.settings');
         Route::post('/sdr/ligar',                       [App\Http\Controllers\Admin\SdrController::class, 'toggle'])->name('admin.sdr.toggle');
         Route::post('/sdr/plano',                       [App\Http\Controllers\Admin\SdrController::class, 'proposePlan'])->name('admin.sdr.plan')->middleware('throttle:6,1');
         Route::post('/sdr/plano/{plan}/aprovar',        [App\Http\Controllers\Admin\SdrController::class, 'approvePlan'])->name('admin.sdr.plan.approve')->whereNumber('plan');

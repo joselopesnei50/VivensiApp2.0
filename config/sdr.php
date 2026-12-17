@@ -15,12 +15,26 @@ return [
     'min_score'          => (int) env('SDR_MIN_SCORE', 60),
     'lead_window_days'   => 14,
 
+    // O plano da semana entra em uso na hora (o dono ajusta quando quiser);
+    // só os envios passam pela aprovação dele.
+    'auto_approve_plan' => (bool) env('SDR_AUTO_APPROVE_PLAN', true),
+
+    // Retornos para quem não respondeu: até 2, com 4 dias entre cada um.
+    'followup_after_days' => 4,
+    'max_followups'       => 2,
+
     // Envio de e-mail: desligado até existir uma caixa só para prospecção.
     // Configure um mailer em config/mail.php (ex.: "prospeccao") e preencha:
     'mailer'       => env('SDR_MAILER'),
     'from_address' => env('SDR_FROM_ADDRESS'),
     'from_name'    => env('SDR_FROM_NAME', 'José Lopes Nei · Vivensi'),
     'daily_send_limit' => (int) env('SDR_DAILY_SEND_LIMIT', 25),
+
+    // Para onde vão os relatórios no WhatsApp (pelo bot interno, conexão não
+    // oficial). Se vazio na tela, usa este; se este também estiver vazio, vai
+    // para o telefone dos super admins. Evite o número da API oficial: lá o
+    // Bruno responderia e a resposta é cobrada.
+    'report_phone' => env('SDR_REPORT_PHONE', '16957829177'),
 
     'signature' => "José Lopes Nei\nFundador da Vivensi\nvivensi.app.br",
     'cta_url'   => 'https://vivensi.app.br/conversar?origem=sdr',
