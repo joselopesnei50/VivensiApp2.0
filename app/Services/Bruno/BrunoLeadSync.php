@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\Log;
  */
 class BrunoLeadSync
 {
-    public static function syncFromChat(WhatsappChat $chat, ?array $qualification): void
+    public static function syncFromChat(WhatsappChat $chat, ?array $qualification, ?array $diagnosis = null): void
     {
         try {
             $lead = self::ensureLead($chat);
@@ -39,12 +39,33 @@ class BrunoLeadSync
                     self::ensureKanbanCard($chat, $lead, $qualification);
                 }
             }
+
+            if ($diagnosis) {
+                self::applyDiagnosis($lead, $diagnosis);
+            }
         } catch (\Throwable $e) {
             Log::warning('BrunoLeadSync falhou', [
                 'err'     => $e->getMessage(),
                 'chat_id' => $chat->id,
             ]);
         }
+    }
+
+    /**
+     * Bruno v2 — grava o diagnóstico estruturado (perfil, dor, impacto,
+     * urgência, decisor, estágio, resumo) em lead.meta.diagnostico. Mescla com
+     * o que já havia: só sobrescreve campos que vieram preenchidos.
+     */
+    private static function applyDiagnosis(Lead $lead, array $diagnosis): void
+    {
+        $meta  = is_array($lead->meta) ? $lead->meta : [];
+        $atual = is_array($meta['diagnostico'] ?? null) ? $meta['diagnostico'] : [];
+        $novo  = array_merge($atual, array_filter($diagnosis, fn ($v) => $v !== null && $v !== ''));
+        if ($novo === $atual) {
+            return;
+        }
+        $novo['atualizado_em'] = now()->toIso8601String();
+        $lead->update(['meta' => array_merge($meta, ['diagnostico' => $novo])]);
     }
 
     private static function ensureLead(WhatsappChat $chat): Lead

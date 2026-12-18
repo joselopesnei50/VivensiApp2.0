@@ -183,6 +183,11 @@
                 <h2 class="brc-panel__title">Dados estruturados</h2>
                 @php $sd = $handoff->structured_data ?? []; @endphp
                 <div class="brc-kv">
+                    @if(!empty($sd['motivo']))
+                        <div class="brc-kv__k">Motivo</div>
+                        <div class="brc-kv__v" style="font-weight:700;">{{ $sd['motivo'] }}</div>
+                    @endif
+
                     <div class="brc-kv__k">Organização</div>
                     <div class="brc-kv__v {{ empty($sd['organizacao']) ? 'brc-kv__v--null' : '' }}">{{ $sd['organizacao'] ?? '—' }}</div>
 

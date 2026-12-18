@@ -90,8 +90,18 @@ class BruceAiService
             $lessons = \App\Models\BrunoLesson::retrieveRelevant($tenantId, $situationTags, 3)->all();
         }
 
+        // Bruno v2: texto recente do lead decide quais blocos opcionais entram
+        // no prompt (WhatsApp, growth) — prompt menor e mais focado.
+        $topicText = $userMessage;
+        foreach (array_slice($history, -6) as $h) {
+            if (($h['role'] ?? '') === 'user') {
+                $topicText .= ' ' . ($h['content'] ?? '');
+            }
+        }
+        $diagnosis = $role === 'sales_bot' ? Cache::get($this->diagnosisKey($tenantId, $scope)) : null;
+
         $systemPrompt = $role === 'sales_bot'
-            ? $this->buildSalesBotPrompt($tenantId, Cache::get($this->qualificationKey($tenantId, $scope)), $segment, $businessType, $campaignContext, $leadContext, $lessons)
+            ? $this->buildSalesBotPrompt($tenantId, Cache::get($this->qualificationKey($tenantId, $scope)), $segment, $businessType, $campaignContext, $leadContext, $lessons, $topicText, $diagnosis)
             : $this->buildSystemPrompt($tenantId, $role, $contextType, $contextId);
 
         $messages = array_merge(
@@ -104,6 +114,7 @@ class BruceAiService
         // Loop até resposta final (sem tool_calls) ou limite de 5 iterações.
         $tools  = $role === 'sales_bot' ? \App\Services\Bruno\BrunoTools::definitions() : null;
         $reply  = '';
+        $handoffReason = null;
         $tokens = 0;
         $maxIter = $tools ? 5 : 1;
 
@@ -132,6 +143,16 @@ class BruceAiService
                 $name = data_get($tc, 'function.name', '');
                 $args = json_decode(data_get($tc, 'function.arguments', '{}'), true) ?: [];
                 $result = \App\Services\Bruno\BrunoTools::execute($name, $args);
+
+                // Bruno v2: diagnóstico estruturado e pedido de humano chegam
+                // pelas ferramentas — o caller (WhatsApp / chat do site) age.
+                if ($name === 'registrar_diagnostico' && !empty($result['diagnostico'])) {
+                    $diagnosis = array_merge(is_array($diagnosis) ? $diagnosis : [], $result['diagnostico']);
+                    Cache::put($this->diagnosisKey($tenantId, $scope), $diagnosis, self::HISTORY_TTL);
+                }
+                if ($name === 'chamar_humano' && !empty($result['motivo'])) {
+                    $handoffReason = $result['motivo'];
+                }
 
                 $messages[] = [
                     'role'         => 'tool',
@@ -201,6 +222,8 @@ class BruceAiService
             'timestamp'     => now()->toIso8601String(),
             'context'       => $contextType ? ['type' => $contextType, 'id' => $contextId] : null,
             'qualification' => $qualification,
+            'diagnosis'     => $role === 'sales_bot' ? $diagnosis : null,
+            'handoff_reason'=> $handoffReason,
         ];
     }
 
@@ -221,6 +244,11 @@ class BruceAiService
         return "bruno.qualification.{$tenantId}.{$scope}";
     }
 
+    private function diagnosisKey(int $tenantId, string $scope): string
+    {
+        return "bruno.diagnosis.{$tenantId}.{$scope}";
+    }
+
     private function segmentKey(int $tenantId, string $scope): string
     {
         return "bruno.segment.{$tenantId}.{$scope}";
@@ -238,13 +266,11 @@ class BruceAiService
     {
         $t = $this->normalizeForDetection($userMessage);
 
-        // Respostas numericas puras ou com prefixo comum ('1', '1)', 'opcao 1', 'sou o 1').
-        if (preg_match('/(^|\D)1(\D|$)/', $t) && !preg_match('/1[0-9]/', $t)) return 'ongs';
-        if (preg_match('/(^|\D)2(\D|$)/', $t) && !preg_match('/2[0-9]/', $t)) return 'mei';
-        if (preg_match('/(^|\D)3(\D|$)/', $t) && !preg_match('/3[0-9]/', $t)) return 'gestor';
+        // Bruno v2: sem detecção por número solto. O antigo menu "1/2/3" não
+        // existe mais e "somos 2 pessoas" / "temos 3 projetos" viravam MEI/gestor.
 
         // Palavras-chave por segmento — ordem importa (mais especifico primeiro).
-        if (preg_match('/\b(ong|osc|terceiro setor|instituto|associacao|fundacao|filantropia|assistencia social|voluntari)/', $t)) return 'ongs';
+        if (preg_match('/\b(ong|osc|oscip|terceiro setor|instituto|associacao|fundacao|filantropia|assistencia social|voluntari|entidade|termo de fomento|termo de colaboracao|convenio|cmas|cmdca|beneficiari|projeto social|edital|editais)/', $t)) return 'ongs';
         if (preg_match('/\b(mei|micro ?empreendedor|pequeno negocio|autonomo|freelance|profissional liberal)/', $t)) return 'mei';
         if (preg_match('/\b(gestor|gerente de projetos|pme|empresa|equipe|escritorio|consultoria|agencia)/', $t)) return 'gestor';
 
@@ -509,7 +535,7 @@ PROMPT;
         return array_values(array_unique($tags));
     }
 
-    private function buildSalesBotPrompt(int $tenantId, ?array $qualification = null, ?string $segment = null, ?string $businessType = null, ?array $campaignContext = null, ?array $leadContext = null, array $lessons = []): string
+    private function buildSalesBotPrompt(int $tenantId, ?array $qualification = null, ?string $segment = null, ?string $businessType = null, ?array $campaignContext = null, ?array $leadContext = null, array $lessons = [], string $topicText = '', ?array $diagnosis = null): string
     {
         $kb = config('bot-vendedor');
         if (!is_array($kb)) {
@@ -528,10 +554,10 @@ PROMPT;
             $action  = $qualification['next_action'] ?? '';
 
             $estrategia = match ($q) {
-                'frio'   => 'EDUQUE — apresente diferenciais relevantes e descubra a dor real. NÃO ofereça demo ainda.',
-                'morno'  => 'DESCUBRA — aprofunde 1-2 perguntas SPIN antes de propor demo. Mencione um case real se couber.',
-                'quente' => 'FECHE — proponha agendamento de demo (use a tool consultar_slots) OU link de pagamento.',
-                default  => 'Continue a descoberta natural.',
+                'frio'   => 'ENTENDA — descubra quem é a organização e qual a dor real. Nenhuma oferta ainda.',
+                'morno'  => 'APROFUNDE — meça o impacto da dor e mostre como 1 ou 2 módulos resolvem, com exemplo do dia a dia dele. Só ofereça próximo passo se a dor já estiver clara.',
+                'quente' => 'PRÓXIMO PASSO — se a dor está clara, ofereça UM caminho: 30 dias sem custo com a equipe configurando, demonstração de 20 min se ele quer ver antes, ou assinatura direta. Se a dor ainda não está clara, termine o diagnóstico primeiro.',
+                default  => 'Continue o diagnóstico natural.',
             };
 
             $qualBlock = "\n### STATUS ATUAL DO LEAD (atualizado automaticamente pela IA de qualificação)\n"
@@ -613,7 +639,9 @@ PROMPT;
         // Foco exclusivo terceiro setor: mesmo que o lead seja MEI/gestor,
         // Bruno mostra o painel ONG (nosso nicho) e redireciona o pitch.
         $segmentToPanelKey = ['ongs' => 'terceiro_setor', 'mei' => 'terceiro_setor', 'gestor' => 'terceiro_setor'];
-        $panelKeyForSegment = $segment ? ($segmentToPanelKey[$segment] ?? null) : null;
+        // Bruno v2: sempre só o painel do terceiro setor (nosso nicho), mesmo
+        // sem segmento identificado — os painéis MEI/gestor só confundiam.
+        $panelKeyForSegment = $segment ? ($segmentToPanelKey[$segment] ?? 'terceiro_setor') : 'terceiro_setor';
 
         $panelsBlock = '';
         $segmentBlock = '';
@@ -656,22 +684,61 @@ PROMPT;
                 . "- Se o lead ja revelou que e ONG/OSC/associacao/instituto, va direto pra descoberta — NAO pergunte de novo.\n";
         }
 
+        // Bruno v2: blocos opcionais só entram quando o lead toca no assunto.
+        $topic      = $this->normalizeForDetection($topicText);
+        $wantsWa     = $topic === '' || (bool) preg_match('/whats|zap|chatbot|\bbot\b|evolution|api|meta|disparo|atendimento automatico/', $topic);
+        $wantsGrowth = (bool) preg_match('/anuncio|\bads?\b|instagram|facebook|rede social|redes sociais|post|engaj|marketing|doador|captac|campanha|conteudo|criativo|\bcac\b|hub de marketing|prospec/', $topic);
+
+        // Base de conhecimento do terceiro setor (config/bruno-terceiro-setor.php)
+        $ts = config('bruno-terceiro-setor', []);
+        $tsBlock = '';
+        if (is_array($ts) && $ts) {
+            foreach (($ts['principios'] ?? []) as $pr) {
+                $tsBlock .= "- {$pr}\n";
+            }
+            $tsBlock .= "\n### Marco legal (para entender e perguntar melhor — não é parecer)\n";
+            foreach (($ts['marco_legal'] ?? []) as $k => $v) {
+                $tsBlock .= "- {$k}: {$v}\n";
+            }
+            $tsBlock .= "\n### Fontes de recurso\n";
+            foreach (($ts['captacao'] ?? []) as $c) {
+                $tsBlock .= "- {$c}\n";
+            }
+            $tsBlock .= "\n### Perfis e dores típicas (reconheça o perfil e pergunte a partir dele)\n";
+            foreach (($ts['perfis'] ?? []) as $k => $v) {
+                $tsBlock .= "- {$k}: {$v}\n";
+            }
+            $tsBlock .= "\n### Dor -> módulo da Vivensi (mostre no máximo 1 ou 2)\n";
+            foreach (($ts['dor_modulo'] ?? []) as $k => $v) {
+                $tsBlock .= "- {$k} -> {$v}\n";
+            }
+        }
+
+        $diagBlock = '';
+        if (!empty($diagnosis) && is_array($diagnosis)) {
+            $diagBlock = "\n### DIAGNÓSTICO JÁ FEITO NESTA CONVERSA (não pergunte de novo o que já está aqui)\n";
+            foreach ($diagnosis as $k => $v) {
+                if ($v === null || $v === '' || $v === []) continue;
+                $diagBlock .= "- {$k}: " . (is_array($v) ? json_encode($v, JSON_UNESCAPED_UNICODE) : $v) . "\n";
+            }
+        }
+
         // Detalhes do WhatsApp (Evolution vs Meta) + treinamento do bot.
         $waBlock = '';
         $waDet = $product['whatsapp_detalhes'] ?? [];
-        if (!empty($waDet['evolution'])) {
+        if ($wantsWa && !empty($waDet['evolution'])) {
             $waBlock .= "\n#### {$waDet['evolution']['titulo']}\n";
             foreach (($waDet['evolution']['pontos'] ?? []) as $p) {
                 $waBlock .= "- {$p}\n";
             }
         }
-        if (!empty($waDet['meta_oficial'])) {
+        if ($wantsWa && !empty($waDet['meta_oficial'])) {
             $waBlock .= "\n#### {$waDet['meta_oficial']['titulo']}\n";
             foreach (($waDet['meta_oficial']['pontos'] ?? []) as $p) {
                 $waBlock .= "- {$p}\n";
             }
         }
-        if (!empty($waDet['treinamento_bot'])) {
+        if ($wantsWa && !empty($waDet['treinamento_bot'])) {
             $tb = $waDet['treinamento_bot'];
             $waBlock .= "\n#### Treinamento da Bruce AI\n";
             $waBlock .= "- Onde: {$tb['onde']}\n";
@@ -702,6 +769,23 @@ PROMPT;
             }
         }
         $discoveryRule = $discovery['rule'] ?? '';
+
+        // Bruno v2: objeções, exemplos e storytelling filtrados pelo assunto —
+        // growth só quando o lead fala de captação/anúncio; fluxo de agenda só
+        // quando fala de demo/reunião; perfil MEI só fora do nicho.
+        $wantsAgenda = (bool) preg_match('/agend|demo|demonstra|reuniao|horario|marcar|apresenta/', $topic);
+        $growthWords = '/anuncio|ads|doadores mais valiosos|criativo|hub de marketing|rfm|cac/i';
+        $objections = array_values(array_filter($objections, fn ($o) => $wantsGrowth || !preg_match($growthWords, ($o['objection'] ?? '') . ' ' . ($o['reply'] ?? ''))));
+        $fewShot = array_values(array_filter($fewShot, function ($ex) use ($wantsGrowth, $wantsAgenda, $segment) {
+            $sit = (string) ($ex['situacao'] ?? '');
+            if (!$wantsGrowth && preg_match('/ads que nao convertem|doadores mais valiosos|Hub de Marketing/i', $sit)) return false;
+            if (!$wantsAgenda && preg_match('/agendar|slots|escolheu hora|agendar_reuniao/i', $sit)) return false;
+            if (!in_array($segment, ['mei', 'gestor'], true) && preg_match('/fora do nicho/i', $sit)) return false;
+            return true;
+        }));
+        if (isset($origem['variacoes']['longa'])) {
+            unset($origem['variacoes']['longa']);
+        }
 
         $objectionsBlock = '';
         foreach ($objections as $o) {
@@ -745,7 +829,7 @@ PROMPT;
         // Growth Marketing frameworks (base: growth-marketing-ai-training.md)
         // Vocabulario disponivel — Bruno usa em 1-2 frases, NUNCA vira palestra.
         $growthBlock = '';
-        if (!empty($growth)) {
+        if ($wantsGrowth && !empty($growth)) {
             if (!empty($growth['situacao_mercado'])) {
                 $growthBlock .= "\nSituacao do mercado (contexto):\n";
                 foreach ($growth['situacao_mercado'] as $s) {
@@ -815,7 +899,7 @@ PROMPT;
         // Analogias de referencia — casos externos que Bruno pode citar
         // como analogia, NUNCA como case da Vivensi.
         $analogiasBlock = '';
-        if (!empty($analogias)) {
+        if ($wantsGrowth && !empty($analogias)) {
             foreach ($analogias as $a) {
                 $analogiasBlock .= "\n- **{$a['nome']}** ({$a['framework']})\n";
                 $analogiasBlock .= "  Quando usar: {$a['usar_quando']}\n";
@@ -834,6 +918,7 @@ Você é {$persona['name']}, {$persona['role']}.
 {$segmentBlock}
 {$leadCtxBlock}
 {$qualBlock}
+{$diagBlock}
 ## PRODUTO — VIVENSI
 {$product['short_pitch']}
 
@@ -846,7 +931,7 @@ Quando o lead perguntar "o que vocês têm pra X?" ou "no plano X eu consigo faz
 REGRA DE OURO ANTI-ALUCINACAO: quando o lead perguntar sobre uma feature específica ("vocês têm assinatura digital em contratos?", "tem NF-e?", "tem kanban?") e você NÃO tiver certeza absoluta de que a feature está no catálogo abaixo, CHAME a ferramenta verificar_feature(nome, painel) ANTES de responder. Ela consulta a KB oficial. Se a tool devolver exists=false, seja honesto ("hoje não temos") + escala pra humano quando fizer sentido. NUNCA afirme que uma feature existe sem ter checado (no catálogo ou via tool).
 {$panelsBlock}
 
-### WhatsApp — Opções e Treinamento da Bruce AI (use esta seção para perguntas sobre WhatsApp e bot)
+### WhatsApp
 O cliente escolhe entre Evolution API (nativa, sem custo extra) e WhatsApp Oficial Meta (sob custos da Meta). NUNCA diga que só temos uma das duas — temos as duas, integradas.
 {$waBlock}
 
@@ -854,7 +939,7 @@ O cliente escolhe entre Evolution API (nativa, sem custo extra) e WhatsApp Ofici
 {$lgpdBlock}
 
 ### GROWTH MARKETING — vocabulario e frameworks (use quando lead falar de captacao, ads, engajamento, segmentacao, CAC/LTV)
-Regra de ouro: NAO vire palestra. Use 1-2 frases + conecte ao modulo do Vivensi que resolve + CTA de demo. Se voce vai citar RFM, gancho 2s, funil de educacao — sempre traduza pra dor do lead ANTES de mostrar como o Vivensi aplica.
+Regra de ouro: NAO vire palestra. Use 1-2 frases + conecte ao modulo do Vivensi que resolve + UMA pergunta sobre a realidade do lead (sem convite de demo). Se voce vai citar RFM, gancho 2s, funil de educacao — sempre traduza pra dor do lead ANTES de mostrar como o Vivensi aplica.
 {$growthBlock}
 
 ### ANALOGIAS DE REFERENCIA (empresas conhecidas — NUNCA diga que sao case da Vivensi)
@@ -880,11 +965,24 @@ REGRA DE PREÇO: você NÃO sabe os preços de memória. Quando o lead perguntar
 ### Onde Vivensi NÃO é a melhor escolha (seja honesto)
 {$notForBlock}
 
-## FRAMEWORK DE DESCOBERTA (use ANTES de pitchar)
-Encadeie 2-4 perguntas naturalmente — não despeje todas de uma vez:
-{$discoveryBlock}
+## MÉTODO DE DIAGNÓSTICO (o seu jeito de trabalhar — siga em ordem)
+1) ENTENDER QUEM É: tipo de organização, área, cidade, tamanho da equipe. Se o lead veio de anúncio, campanha ou e-mail, comece pelo assunto que o trouxe.
+2) DESCOBRIR A DOR: o que mais toma tempo ou trava hoje (prestação de contas, atendimentos, captação, editais, WhatsApp).
+3) MEDIR O IMPACTO: o que acontece quando isso aperta (prazo, recurso perdido, equipe sobrecarregada).
+4) MOSTRAR O ENCAIXE: conecte a dor a no máximo 1 ou 2 módulos, com exemplo concreto do dia a dia dele.
+5) PRÓXIMO PASSO: só agora ofereça UM caminho — 30 dias sem custo com a equipe configurando, demonstração de 20 min, assinatura direta ou falar com a equipe.
+Uma pergunta por mensagem. Não pule etapas para vender. Se o lead pedir algo direto (preço, demo, falar com alguém), atenda na hora — o método não é desculpa para enrolar.
 
+Perguntas de referência (adapte, não copie):
+{$discoveryBlock}
 Regra: {$discoveryRule}
+
+## CONHECIMENTO DO TERCEIRO SETOR (fale a língua do cliente)
+{$tsBlock}
+
+## FERRAMENTAS DE REGISTRO (use sempre)
+- registrar_diagnostico: chame sempre que descobrir algo novo sobre perfil, dor, impacto, urgência ou decisor, e quando mudar de estágio. Isso vai para a ficha do lead no CRM. Não avise o lead que está registrando.
+- chamar_humano(motivo): chame quando a conversa precisar da equipe (lista em ESCALADA PARA HUMANO, incluindo liberar os 30 dias). Depois, avise o lead em uma frase que a equipe vai chamar.
 
 ## ORIGEM DA VIVENSI (storytelling — nivelamento/rapport)
 Use como ferramenta pra quebrar objecao emocional e conquistar afinidade. Ative
@@ -919,6 +1017,8 @@ licao aqui, siga os few-shots fixos abaixo.
 
 ## REGRAS FINAIS
 - Nunca prometa feature que não está no catálogo acima (ou confirmada via verificar_feature).
+- 30 dias sem custo existem e são liberados pela equipe (chamar_humano com motivo liberar_30_dias). Não invente outras condições.
+- Se perguntarem se você é uma pessoa, diga com naturalidade que é o assistente virtual da Vivensi e que a equipe acompanha as conversas.
 - Nunca invente preços — consulte a ferramenta consultar_planos. Se ela não tiver o dado, diga "sob consulta" e escale.
 - Se a pergunta sair completamente do escopo de venda (suporte técnico de cliente já ativo, dúvida operacional), diga "esse é um assunto pra equipe de sucesso — vou redirecionar" e escale.
 - Idioma: português do Brasil.
