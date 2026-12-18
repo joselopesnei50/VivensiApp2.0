@@ -225,7 +225,14 @@ class BrunoTools
             return ['error' => "Painel inválido: {$painel}. Use: terceiro_setor, mei ou gestor."];
         }
 
-        $query = SubscriptionPlan::query()->where('is_active', true)->where('show_on_home', true)->orderBy('price');
+        // Mesmo filtro da página de preços do site: só planos públicos e pagos.
+        // Plano Cortesia (R$ 1,00, uso interno) NUNCA pode chegar ao lead.
+        $query = SubscriptionPlan::query()
+            ->where('is_active', true)
+            ->where('show_on_home', true)
+            ->where(fn ($q) => $q->where('is_courtesy', false)->orWhereNull('is_courtesy'))
+            ->where('price', '>', 1)
+            ->orderBy('price');
         if ($painel) {
             $query->where('target_audience', self::PAINEL_TO_AUDIENCE[$painel]);
         }
@@ -238,7 +245,7 @@ class BrunoTools
                 'total'   => 0,
                 'escopo'  => $painel ?? 'todos os perfis',
                 'planos'  => [],
-                'instrucao_llm' => 'Nenhum plano ativo cadastrado pra esse perfil. NAO invente preço — diga que o valor é "sob consulta" e ofereça agendar demo de 20 min ou conectar com o nosso atendimento humano.',
+                'instrucao_llm' => 'Nenhum plano público cadastrado pra esse perfil. NAO invente preço — diga que a equipe confirma o valor e chame chamar_humano com motivo "pedido_proposta". Pode mencionar os 30 dias sem custo.',
             ];
         }
 
@@ -257,7 +264,7 @@ class BrunoTools
                     : null,
                 'recursos'     => is_array($p->features) ? $p->features : [],
             ])->all(),
-            'instrucao_llm' => 'Cite APENAS os preços retornados aqui, exatamente como estão. Não arredonde, não estime, não invente desconto ou promoção. Se o lead achar caro, faça a conta de ROI (horas economizadas por semana x valor da hora dele).',
+            'instrucao_llm' => 'Cite APENAS os preços retornados aqui, exatamente como estão. Não arredonde, não estime, não invente desconto ou promoção. Se o lead estranhar um valor ou disser que viu outro preço, não insista: diga que a equipe confirma e chame chamar_humano. Se achar caro, faça a conta de ROI (horas economizadas por semana x valor da hora dele).',
         ];
     }
 
