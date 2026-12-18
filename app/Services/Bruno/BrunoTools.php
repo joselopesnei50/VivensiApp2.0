@@ -4,6 +4,7 @@ namespace App\Services\Bruno;
 
 use App\Jobs\SendMeetingEmailsJob;
 use App\Models\MeetingBooking;
+use App\Models\Lesson;
 use App\Models\SubscriptionPlan;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -102,6 +103,20 @@ class BrunoTools
             [
                 'type' => 'function',
                 'function' => [
+                    'name' => 'buscar_video',
+                    'description' => 'Busca vídeos da Escola Vivensi que mostram uma funcionalidade na prática (ex.: beneficiários, prestação de contas, projetos, portal da transparência, editais). Use quando o lead perguntar como algo funciona e um vídeo curto ajudar. Envie no máximo 1 link por vez, só um dos retornados — nunca invente link.',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'tema' => ['type' => 'string', 'description' => 'Assunto em poucas palavras, ex.: "cadastro de beneficiários", "prestação de contas"'],
+                        ],
+                        'required' => ['tema'],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
                     'name' => 'registrar_diagnostico',
                     'description' => 'Registra na ficha do lead o que você descobriu sobre a organização e a dor dele. Chame sempre que aprender algo novo ou mudar de estágio. Preencha só o que o lead disse — nunca invente. Não avise o lead.',
                     'parameters' => [
@@ -138,6 +153,62 @@ class BrunoTools
                     ],
                 ],
             ],
+        ];
+    }
+
+    /**
+     * Vídeos da Escola Vivensi (cursos ativos) com link do YouTube/Vimeo.
+     * Busca por palavras do tema no título da aula, do módulo e do curso.
+     */
+    private static function buscarVideo(array $args): array
+    {
+        $tema = mb_strtolower(trim((string) ($args['tema'] ?? '')));
+        $palavras = array_values(array_filter(
+            preg_split('/[^\p{L}\p{N}]+/u', $tema) ?: [],
+            fn ($w) => mb_strlen($w) >= 4
+        ));
+        if ($palavras === []) {
+            return ['error' => 'Informe o tema do vídeo em poucas palavras.'];
+        }
+
+        $aulas = Lesson::query()
+            ->with('module.course')
+            ->whereNotNull('video_url')
+            ->whereHas('module.course', fn ($c) => $c->where('is_active', true))
+            ->where(function ($q) use ($palavras) {
+                foreach ($palavras as $w) {
+                    $q->orWhere('title', 'like', "%{$w}%")
+                      ->orWhereHas('module', fn ($m) => $m->where('title', 'like', "%{$w}%"))
+                      ->orWhereHas('module.course', fn ($c) => $c->where('title', 'like', "%{$w}%"));
+                }
+            })
+            ->limit(20)
+            ->get()
+            ->filter(fn ($a) => Lesson::toEmbedUrl($a->video_url) !== null) // só YouTube/Vimeo (link público)
+            ->sortByDesc(function ($a) use ($palavras) {
+                $txt = mb_strtolower($a->title . ' ' . ($a->module->title ?? '') . ' ' . ($a->module->course->title ?? ''));
+                return collect($palavras)->filter(fn ($w) => str_contains($txt, $w))->count();
+            })
+            ->take(3)
+            ->values();
+
+        if ($aulas->isEmpty()) {
+            return [
+                'success' => true,
+                'videos'  => [],
+                'instrucao_llm' => 'Nenhum vídeo sobre esse tema. Não mencione vídeo nem invente link — explique em 1-2 frases.',
+            ];
+        }
+
+        return [
+            'success' => true,
+            'videos'  => $aulas->map(fn ($a) => [
+                'titulo'  => $a->title,
+                'curso'   => $a->module->course->title ?? null,
+                'minutos' => $a->duration_minutes,
+                'link'    => trim($a->video_url),
+            ])->all(),
+            'instrucao_llm' => 'Ofereça no máximo 1 vídeo, o mais ligado à pergunta, com uma frase dizendo o que ele mostra e o link exatamente como veio. Depois siga o diagnóstico com uma pergunta.',
         ];
     }
 
@@ -199,6 +270,7 @@ class BrunoTools
             'agendar_reuniao'   => self::agendarReuniao($args),
             'verificar_feature' => self::verificarFeature($args),
             'consultar_planos'  => self::consultarPlanos($args),
+            'buscar_video'      => self::buscarVideo($args),
             'registrar_diagnostico' => self::registrarDiagnostico($args),
             'chamar_humano'     => self::chamarHumano($args),
             default             => ['error' => "Ferramenta desconhecida: {$name}"],
@@ -225,11 +297,11 @@ class BrunoTools
             return ['error' => "Painel inválido: {$painel}. Use: terceiro_setor, mei ou gestor."];
         }
 
-        // Mesmo filtro da página de preços do site: só planos públicos e pagos.
-        // Plano Cortesia (R$ 1,00, uso interno) NUNCA pode chegar ao lead.
+        // Planos ativos e pagos — inclusive os que não aparecem na home (o site
+        // diz "planos por porte" e não mostra preço). Plano Cortesia (R$ 1,00,
+        // uso interno) NUNCA pode chegar ao lead.
         $query = SubscriptionPlan::query()
             ->where('is_active', true)
-            ->where('show_on_home', true)
             ->where(fn ($q) => $q->where('is_courtesy', false)->orWhereNull('is_courtesy'))
             ->where('price', '>', 1)
             ->orderBy('price');
@@ -245,7 +317,7 @@ class BrunoTools
                 'total'   => 0,
                 'escopo'  => $painel ?? 'todos os perfis',
                 'planos'  => [],
-                'instrucao_llm' => 'Nenhum plano público cadastrado pra esse perfil. NAO invente preço — diga que a equipe confirma o valor e chame chamar_humano com motivo "pedido_proposta". Pode mencionar os 30 dias sem custo.',
+                'instrucao_llm' => 'Nenhum plano ativo cadastrado pra esse perfil. NAO invente preço — diga que a equipe confirma o valor e chame chamar_humano com motivo "pedido_proposta". Pode mencionar os 30 dias sem custo.',
             ];
         }
 

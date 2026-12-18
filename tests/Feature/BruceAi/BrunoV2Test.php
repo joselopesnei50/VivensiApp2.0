@@ -283,3 +283,47 @@ it('sem plano público, consultar_planos manda chamar a equipe em vez de inventa
     expect($r['total'])->toBe(0)
         ->and($r['instrucao_llm'])->toContain('chamar_humano');
 });
+
+it('consultar_planos acha o plano ativo mesmo fora da home do site', function () {
+    \App\Models\SubscriptionPlan::query()->delete();
+    \App\Models\SubscriptionPlan::create(['name' => 'Terceiro Setor', 'target_audience' => 'ngo', 'price' => 349.90, 'interval' => 'monthly', 'is_active' => true, 'show_on_home' => false, 'is_courtesy' => false]);
+    \App\Models\SubscriptionPlan::create(['name' => 'Antigo', 'target_audience' => 'ngo', 'price' => 199.00, 'interval' => 'monthly', 'is_active' => false, 'show_on_home' => false, 'is_courtesy' => false]);
+
+    $r = BrunoTools::execute('consultar_planos', ['painel' => 'terceiro_setor']);
+
+    expect($r['total'])->toBe(1)->and($r['planos'][0]['preco_mensal'])->toBe('R$ 349,90');
+});
+
+// ─── Vídeos da Escola Vivensi ────────────────────────────────────────────
+
+function v2Escola(bool $ativo = true): void
+{
+    $curso = \App\Models\Course::create(['title' => 'Primeiros passos na Vivensi', 'slug' => 'primeiros-'.uniqid(), 'description' => 'x', 'is_active' => $ativo]);
+    $mod = \App\Models\Module::create(['course_id' => $curso->id, 'title' => 'Beneficiários', 'order' => 1]);
+    \App\Models\Lesson::create(['module_id' => $mod->id, 'title' => 'Cadastro de beneficiários', 'video_url' => 'https://www.youtube.com/watch?v=abcdefghijk', 'type' => 'video', 'order' => 1, 'duration_minutes' => 4]);
+    \App\Models\Lesson::create(['module_id' => $mod->id, 'title' => 'Prestação de contas do projeto', 'video_url' => 'https://youtu.be/ZYXWVUTSRQP', 'type' => 'video', 'order' => 2]);
+    \App\Models\Lesson::create(['module_id' => $mod->id, 'title' => 'Beneficiários em PDF', 'video_url' => '/storage/aula.mp4', 'type' => 'video', 'order' => 3]);
+}
+
+it('buscar_video devolve o vídeo da Escola ligado ao tema, só com link do YouTube/Vimeo', function () {
+    v2Escola();
+
+    $r = BrunoTools::execute('buscar_video', ['tema' => 'cadastro de beneficiários']);
+
+    expect($r['videos'][0]['titulo'])->toBe('Cadastro de beneficiários')
+        ->and($r['videos'][0]['link'])->toBe('https://www.youtube.com/watch?v=abcdefghijk')
+        ->and(collect($r['videos'])->pluck('link')->all())->not->toContain('/storage/aula.mp4');
+});
+
+it('buscar_video não usa cursos inativos e não inventa quando não acha', function () {
+    v2Escola(false);
+
+    $r = BrunoTools::execute('buscar_video', ['tema' => 'beneficiários']);
+    expect($r['videos'])->toBe([])->and($r['instrucao_llm'])->toContain('Não mencione vídeo');
+
+    expect(BrunoTools::execute('buscar_video', ['tema' => 'ok'])['error'] ?? null)->not->toBeNull();
+});
+
+it('o prompt orienta o Bruno a oferecer vídeo da Escola', function () {
+    expect(v2Prompt('como funciona o cadastro de beneficiarios'))->toContain('buscar_video');
+});

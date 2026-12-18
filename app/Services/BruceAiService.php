@@ -982,6 +982,7 @@ Regra: {$discoveryRule}
 
 ## FERRAMENTAS DE REGISTRO (use sempre)
 - registrar_diagnostico: chame sempre que descobrir algo novo sobre perfil, dor, impacto, urgência ou decisor, e quando mudar de estágio. Isso vai para a ficha do lead no CRM. Não avise o lead que está registrando.
+- buscar_video(tema): quando o lead perguntar como algo funciona (beneficiários, prestação de contas, projetos, portal, editais...), procure um vídeo da Escola Vivensi e ofereça UM link como exemplo prático. Só links retornados pela ferramenta. Não mande vídeo em toda resposta.
 - chamar_humano(motivo): chame quando a conversa precisar da equipe (lista em ESCALADA PARA HUMANO, incluindo liberar os 30 dias). Depois, avise o lead em uma frase que a equipe vai chamar.
 
 ## ORIGEM DA VIVENSI (storytelling — nivelamento/rapport)
