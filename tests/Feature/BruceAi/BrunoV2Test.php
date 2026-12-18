@@ -258,3 +258,28 @@ it('Sandbox mostra o diagnóstico e o pedido de humano', function () {
         ->assertJsonPath('diagnosis.tipo_entidade', 'associacao')
         ->assertJsonPath('handoff_reason', 'pediu_pessoa');
 });
+
+// ─── Preço ───────────────────────────────────────────────────────────────
+
+it('consultar_planos nunca devolve o plano Cortesia nem plano de R$ 1', function () {
+    \App\Models\SubscriptionPlan::query()->delete();
+    \App\Models\SubscriptionPlan::create(['name' => 'Cortesia', 'target_audience' => 'ngo', 'price' => 1.00, 'interval' => 'monthly', 'is_active' => true, 'show_on_home' => true, 'is_courtesy' => true]);
+    \App\Models\SubscriptionPlan::create(['name' => 'Teste Interno', 'target_audience' => 'ngo', 'price' => 1.00, 'interval' => 'monthly', 'is_active' => true, 'show_on_home' => true, 'is_courtesy' => false]);
+    \App\Models\SubscriptionPlan::create(['name' => 'Terceiro Setor', 'target_audience' => 'ngo', 'price' => 297.00, 'interval' => 'monthly', 'is_active' => true, 'show_on_home' => true, 'is_courtesy' => false]);
+
+    $r = BrunoTools::execute('consultar_planos', ['painel' => 'terceiro_setor']);
+
+    expect($r['total'])->toBe(1)
+        ->and($r['planos'][0]['nome'])->toBe('Terceiro Setor')
+        ->and($r['planos'][0]['preco_mensal'])->toBe('R$ 297,00');
+});
+
+it('sem plano público, consultar_planos manda chamar a equipe em vez de inventar', function () {
+    \App\Models\SubscriptionPlan::query()->delete();
+    \App\Models\SubscriptionPlan::create(['name' => 'Cortesia', 'target_audience' => 'ngo', 'price' => 1.00, 'interval' => 'monthly', 'is_active' => true, 'show_on_home' => true, 'is_courtesy' => true]);
+
+    $r = BrunoTools::execute('consultar_planos', ['painel' => 'terceiro_setor']);
+
+    expect($r['total'])->toBe(0)
+        ->and($r['instrucao_llm'])->toContain('chamar_humano');
+});
