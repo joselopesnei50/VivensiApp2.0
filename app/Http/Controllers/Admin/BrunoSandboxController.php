@@ -48,6 +48,8 @@ class BrunoSandboxController extends Controller
             'tokens'        => $result['tokens'] ?? 0,
             'timestamp'     => $result['timestamp'] ?? now()->toIso8601String(),
             'qualification' => $result['qualification'] ?? null,
+            'diagnosis'     => $result['diagnosis'] ?? null,
+            'handoff_reason'=> $result['handoff_reason'] ?? null,
         ]);
     }
 
@@ -55,7 +57,9 @@ class BrunoSandboxController extends Controller
     {
         $userId = (int) auth()->id();
         $bruce->clearHistory(self::SANDBOX_TENANT_ID, $userId);
-        \Illuminate\Support\Facades\Cache::forget("bruno.qualification." . self::SANDBOX_TENANT_ID . ".{$userId}");
+        foreach (['qualification', 'diagnosis', 'segment', 'business_type'] as $k) {
+            \Illuminate\Support\Facades\Cache::forget("bruno.{$k}." . self::SANDBOX_TENANT_ID . ".{$userId}");
+        }
 
         return response()->json(['success' => true]);
     }

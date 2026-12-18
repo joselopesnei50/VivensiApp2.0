@@ -254,6 +254,7 @@ class WebChatService
             }
 
             $reply = null;
+            $handoffReason = null;
             try {
                 $result = $this->bruce->chat(
                     userMessage: $pending->implode("\n"),
@@ -268,6 +269,7 @@ class WebChatService
                 );
                 if (empty($result['error'])) {
                     $reply = trim((string) ($result['reply'] ?? ''));
+                    $handoffReason = $result['handoff_reason'] ?? null;
                 } else {
                     Log::warning('WebChat: Bruno devolveu erro', ['conversation' => $conversation->id, 'err' => $result['error']]);
                 }
@@ -285,7 +287,11 @@ class WebChatService
             $conversation->increment('ai_replies');
             $msg = $conversation->addMessage(Message::SENDER_BOT, $reply);
 
-            if (self::replyIndicatesEscalation($reply)) {
+            // Bruno v2: o pedido de humano vem pela ferramenta chamar_humano;
+            // a frase canônica continua valendo como rede de segurança.
+            if ($handoffReason) {
+                $this->requestHuman($conversation, 'Bruno: ' . $handoffReason);
+            } elseif (self::replyIndicatesEscalation($reply)) {
                 $this->requestHuman($conversation, 'Bruno passou o atendimento');
             }
 
@@ -295,12 +301,21 @@ class WebChatService
         }
     }
 
+    /** Frases canônicas de escalonamento (mesmas do WhatsApp). */
+    public const ESCALATION_PHRASES = [
+        'acionar o nosso atendimento', 'acionar o atendimento', 'acionar nosso atendimento',
+        'conectar voce com nosso atendimento', 'conectar com um humano',
+        'passar pra humano', 'passar pro humano', 'passar para um humano',
+    ];
+
     /** Mesmas frases canônicas que o Bruno usa no WhatsApp ao escalar. */
     public static function replyIndicatesEscalation(string $reply): bool
     {
         $t = mb_strtolower($reply);
         $t = str_replace(['á','é','í','ó','ú','â','ê','ô','ã','õ','ç'], ['a','e','i','o','u','a','e','o','a','o','c'], $t);
-        foreach (['atendimento humano', 'acionar o atendimento', 'passar pra humano', 'passar pro humano', 'conectar com um humano'] as $p) {
+        // Só frases de AÇÃO (vou acionar/conectar/passar). "atendimento humano"
+        // sozinho aparecia em ofertas normais e calava o Bruno sem motivo.
+        foreach (self::ESCALATION_PHRASES as $p) {
             if (str_contains($t, $p)) {
                 return true;
             }

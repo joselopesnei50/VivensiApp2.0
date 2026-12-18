@@ -56,15 +56,15 @@ it('novos few-shots de growth entraram no bloco few_shot', function () {
     expect($situacoes)->toContain('Hub de Marketing IA');
 });
 
-it('system prompt do sales bot inclui os blocos de growth e analogias', function () {
+it('system prompt do sales bot inclui growth e analogias quando o lead fala de captação/anúncio', function () {
     // Resolve pelo container pra receber DeepSeekService + TenantContextService.
     $svc  = app(BruceAiService::class);
     $ref  = new ReflectionClass($svc);
     $meth = $ref->getMethod('buildSalesBotPrompt');
     $meth->setAccessible(true);
 
-    // tenantId=1, sem qualification/segment/business/campaign -> abertura generica
-    $prompt = $meth->invoke($svc, 1, null, null, null, null);
+    // Bruno v2: growth/analogias só entram quando o assunto é captação/anúncio
+    $prompt = $meth->invoke($svc, 1, null, null, null, null, null, [], 'gastei com anuncio no instagram e nao veio doador', null);
 
     // Blocos novos aparecem
     expect($prompt)->toContain('GROWTH MARKETING');
@@ -78,4 +78,17 @@ it('system prompt do sales bot inclui os blocos de growth e analogias', function
     // Regra explicita anti-palestra e anti-case-falso
     expect($prompt)->toContain('NAO vire palestra');
     expect($prompt)->toContain('NUNCA diga que sao case da Vivensi');
+});
+
+it('Bruno v2: sem assunto de captação, o prompt não carrega growth nem analogias', function () {
+    $svc  = app(BruceAiService::class);
+    $meth = (new ReflectionClass($svc))->getMethod('buildSalesBotPrompt');
+    $meth->setAccessible(true);
+
+    $prompt = $meth->invoke($svc, 1, null, 'ongs', null, null, null, [], 'temos termo de fomento com a prefeitura', null);
+
+    expect($prompt)->not->toContain('matriz_rfm');
+    expect($prompt)->not->toContain('Infomoney');
+    expect($prompt)->toContain('MÉTODO DE DIAGNÓSTICO');
+    expect($prompt)->toContain('MROSC');
 });

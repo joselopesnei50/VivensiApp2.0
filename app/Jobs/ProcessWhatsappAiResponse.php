@@ -87,6 +87,8 @@ class ProcessWhatsappAiResponse implements ShouldQueue
 
         if ($isSalesBot) {
             $brunoQualification = null;
+            $brunoHandoff       = null;
+            $brunoDiagnosis     = null;
             $replyText = '';
             try {
                 // Se este contato recebeu uma campanha WhatsApp recente,
@@ -147,6 +149,8 @@ class ProcessWhatsappAiResponse implements ShouldQueue
                 if (empty($bResult['error'])) {
                     $replyText          = trim((string) ($bResult['reply'] ?? ''));
                     $brunoQualification = $bResult['qualification'] ?? null;
+                    $brunoHandoff       = $bResult['handoff_reason'] ?? null;
+                    $brunoDiagnosis     = $bResult['diagnosis'] ?? null;
                 } else {
                     Log::warning('Bruno (sales_bot) devolveu erro', [
                         'chat_id' => $chat->id,
@@ -160,7 +164,7 @@ class ProcessWhatsappAiResponse implements ShouldQueue
                 ]);
             }
 
-            $this->sendAndSync($config, $chat, $replyText, $tenantId, $brunoQualification);
+            $this->sendAndSync($config, $chat, $replyText, $tenantId, $brunoQualification, $brunoHandoff, $brunoDiagnosis);
             return;
         }
 
@@ -378,7 +382,9 @@ class ProcessWhatsappAiResponse implements ShouldQueue
         WhatsappChat $chat,
         string $replyText,
         int $tenantId,
-        ?array $brunoQualification = null
+        ?array $brunoQualification = null,
+        ?string $brunoHandoff = null,
+        ?array $brunoDiagnosis = null
     ): void {
         if ($replyText === '') {
             $chat->update(['is_bot_active' => false]);
@@ -460,16 +466,21 @@ class ProcessWhatsappAiResponse implements ShouldQueue
             // Detecta escalation na resposta do Bruno — se ele disse que vai
             // acionar o atendimento humano, cria handoff + desativa bot pra nao
             // continuar respondendo. Frase canonica vem do KB (escalation.action).
-            if ($this->replyIndicatesEscalation($replyText)) {
+            // Bruno v2: pedido de humano pela ferramenta chamar_humano (motivo
+            // estruturado). Frase canônica continua como rede de segurança.
+            $escalate = $brunoHandoff
+                ? 'Bruno: ' . $brunoHandoff
+                : ($this->replyIndicatesEscalation($replyText) ? 'Bruno decidiu escalar (frase canonica detectada)' : null);
+            if ($escalate) {
                 $chat->update(['is_bot_active' => false]);
-                $this->triggerHandoff($chat, 'Bruno decidiu escalar (frase canonica detectada)');
+                $this->triggerHandoff($chat, $escalate);
                 try {
                     WhatsappAuditLog::create([
                         'tenant_id'  => (int) $tenantId,
                         'chat_id'    => (int) $chat->id,
                         'actor_type' => 'ai',
                         'event'      => 'ai_escalated_to_human',
-                        'details'    => ['reason' => 'Frase de escalation detectada no reply do Bruno'],
+                        'details'    => ['reason' => $escalate],
                     ]);
                 } catch (\Throwable $ignore) {
                 }
@@ -490,7 +501,7 @@ class ProcessWhatsappAiResponse implements ShouldQueue
 
             // Sincroniza Lead + Kanban — idempotente. Não interrompe o fluxo
             // se falhar (BrunoLeadSync trata internamente).
-            \App\Services\Bruno\BrunoLeadSync::syncFromChat($chat, $brunoQualification);
+            \App\Services\Bruno\BrunoLeadSync::syncFromChat($chat, $brunoQualification, $brunoDiagnosis);
         } catch (\Throwable $e) {
             Log::warning('Bruno send failed', [
                 'tenant_id' => $tenantId,
@@ -666,13 +677,7 @@ class ProcessWhatsappAiResponse implements ShouldQueue
         // atendimento humano te chamar", "vou pedir pro nosso atendimento
         // humano". "cristiane" fica como retencao histórica caso alguma
         // conversa antiga ainda escape.
-        $patterns = [
-            'atendimento humano',
-            'acionar o atendimento',
-            'passar pra humano',
-            'passar pro humano',
-            'conectar com um humano',
-        ];
+        $patterns = \App\Services\WebChat\WebChatService::ESCALATION_PHRASES;
 
         foreach ($patterns as $p) {
             if (mb_strpos($normalized, $p) !== false) {

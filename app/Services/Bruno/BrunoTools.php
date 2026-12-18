@@ -99,6 +99,91 @@ class BrunoTools
                     ],
                 ],
             ],
+            [
+                'type' => 'function',
+                'function' => [
+                    'name' => 'registrar_diagnostico',
+                    'description' => 'Registra na ficha do lead o que você descobriu sobre a organização e a dor dele. Chame sempre que aprender algo novo ou mudar de estágio. Preencha só o que o lead disse — nunca invente. Não avise o lead.',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'tipo_entidade' => ['type' => 'string', 'description' => 'associacao, instituto, fundacao, oscip, conselho, secretaria, outro'],
+                            'area'          => ['type' => 'string', 'description' => 'Área de atuação (assistência social, criança e adolescente, cultura, patrimônio...)'],
+                            'cidade'        => ['type' => 'string'],
+                            'porte_equipe'  => ['type' => 'string', 'description' => 'Quantas pessoas tocam a gestão (texto curto)'],
+                            'parcerias'     => ['type' => 'string', 'description' => 'Termo de fomento, convênio, edital, FIA, emenda... (o que o lead citou)'],
+                            'dor_principal' => ['type' => 'string'],
+                            'impacto'       => ['type' => 'string'],
+                            'urgencia'      => ['type' => 'string', 'enum' => ['imediata', 'trimestre', 'sem_previsao']],
+                            'decisor'       => ['type' => 'string', 'enum' => ['sim', 'nao', 'desconhecido']],
+                            'estagio'       => ['type' => 'string', 'enum' => ['entendendo', 'dor_clara', 'encaixe_mostrado', 'proximo_passo']],
+                            'resumo'        => ['type' => 'string', 'description' => 'Resumo em 1-2 frases para o vendedor humano'],
+                        ],
+                        'required' => ['estagio'],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'function',
+                'function' => [
+                    'name' => 'chamar_humano',
+                    'description' => 'Passa a conversa para a equipe humana. Use para: liberar os 30 dias sem custo, pedido de proposta/contrato/desconto, dúvida sobre edital ou termo específico, pedido LGPD, reclamação ou irritação, lead que pede uma pessoa, 3 trocas sem avanço. Depois de chamar, avise o lead em uma frase.',
+                    'parameters' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'motivo'  => ['type' => 'string', 'enum' => self::MOTIVOS_HUMANO],
+                            'detalhe' => ['type' => 'string', 'description' => 'Contexto curto para a equipe (ex.: nome da organização, cidade, e-mail de quem vai usar)'],
+                        ],
+                        'required' => ['motivo'],
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /** Motivos aceitos por chamar_humano. */
+    public const MOTIVOS_HUMANO = [
+        'liberar_30_dias', 'pedido_proposta', 'duvida_caso_especifico', 'lgpd',
+        'reclamacao', 'pediu_pessoa', 'sem_avanco', 'outro',
+    ];
+
+    private const DIAGNOSTICO_CAMPOS = [
+        'tipo_entidade', 'area', 'cidade', 'porte_equipe', 'parcerias', 'dor_principal',
+        'impacto', 'urgencia', 'decisor', 'estagio', 'resumo',
+    ];
+
+    private static function registrarDiagnostico(array $args): array
+    {
+        $diag = [];
+        foreach (self::DIAGNOSTICO_CAMPOS as $campo) {
+            $v = $args[$campo] ?? null;
+            if (is_string($v) && trim($v) !== '') {
+                $diag[$campo] = mb_substr(trim($v), 0, 300);
+            }
+        }
+        if (isset($diag['estagio']) && !in_array($diag['estagio'], ['entendendo', 'dor_clara', 'encaixe_mostrado', 'proximo_passo'], true)) {
+            unset($diag['estagio']);
+        }
+        if ($diag === []) {
+            return ['error' => 'Nada para registrar — preencha ao menos um campo com o que o lead disse.'];
+        }
+
+        return ['ok' => true, 'diagnostico' => $diag];
+    }
+
+    private static function chamarHumano(array $args): array
+    {
+        $motivo = (string) ($args['motivo'] ?? 'outro');
+        if (!in_array($motivo, self::MOTIVOS_HUMANO, true)) {
+            $motivo = 'outro';
+        }
+        $detalhe = trim((string) ($args['detalhe'] ?? ''));
+        $texto   = $motivo . ($detalhe !== '' ? ': ' . mb_substr($detalhe, 0, 300) : '');
+
+        return [
+            'ok'        => true,
+            'motivo'    => $texto,
+            'instrucao' => 'A equipe foi avisada. Diga ao lead, em uma frase, que vamos acionar o nosso atendimento humano e que chamam em até 2h em horário comercial. Não prometa nada além disso.',
         ];
     }
 
@@ -114,6 +199,8 @@ class BrunoTools
             'agendar_reuniao'   => self::agendarReuniao($args),
             'verificar_feature' => self::verificarFeature($args),
             'consultar_planos'  => self::consultarPlanos($args),
+            'registrar_diagnostico' => self::registrarDiagnostico($args),
+            'chamar_humano'     => self::chamarHumano($args),
             default             => ['error' => "Ferramenta desconhecida: {$name}"],
         };
     }

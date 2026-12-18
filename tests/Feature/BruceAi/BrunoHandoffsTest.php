@@ -131,7 +131,7 @@ it('createHandoff salva fallback quando IA falha', function () {
 
     expect($handoff)->toBeInstanceOf(BrunoHandoff::class);
     expect($handoff->briefing)->toContain('Teste sem IA');
-    expect($handoff->structured_data)->toBe([]);
+    expect($handoff->structured_data)->toBe(['motivo' => 'Teste sem IA']); // Bruno v2: motivo sempre registrado
 });
 
 it('assume marca status assumido + assumed_by/at', function () {

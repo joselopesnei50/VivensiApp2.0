@@ -54,6 +54,15 @@ class BrunoHandoffService
                 : 'Bruno escalou. Briefing automatico indisponivel — leia historico completo abaixo.';
         }
 
+        // Bruno v2: o motivo (ex.: "liberar_30_dias: Instituto X, São Carlos")
+        // sempre aparece para a equipe, mesmo quando o briefing da IA funciona.
+        if ($reason && !str_contains((string) $briefing, $reason)) {
+            $briefing = "Motivo: {$reason}\n\n" . $briefing;
+        }
+        if ($reason) {
+            $structured = array_merge(is_array($structured) ? $structured : [], ['motivo' => $reason]);
+        }
+
         return BrunoHandoff::create([
             'tenant_id'        => $chat->tenant_id,
             'whatsapp_chat_id' => $chat->id,
