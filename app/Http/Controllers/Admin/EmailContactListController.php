@@ -209,16 +209,20 @@ class EmailContactListController extends Controller
      * Exclui de uma vez os e-mails ruins da lista: inválidos na verificação e
      * bounces devolvidos pela AWS. Descadastrados ficam (registro LGPD).
      */
-    public function purgeBad(EmailContactList $list)
+    public function purgeBad(Request $request, EmailContactList $list)
     {
         $this->authorizeSameTenant($list);
 
-        $deleted = $this->badContacts($list)->delete();
+        if ($request->input('tipo') === 'arriscados') {
+            $deleted = EmailContact::where('email_contact_list_id', $list->id)
+                ->where('verification_result', 'risky')->delete();
+            $msg = $deleted > 0 ? "{$deleted} e-mail(s) arriscado(s) excluído(s) da lista." : 'Não há e-mails arriscados nesta lista.';
+        } else {
+            $deleted = $this->badContacts($list)->delete();
+            $msg = $deleted > 0 ? "{$deleted} e-mail(s) ruim(ns) excluído(s) da lista." : 'Não há e-mails ruins nesta lista.';
+        }
 
-        return redirect()->route('admin.email_campaigns.lists.show', $list)
-            ->with('success', $deleted > 0
-                ? "{$deleted} e-mail(s) ruim(ns) excluído(s) da lista."
-                : 'Não há e-mails ruins nesta lista.');
+        return redirect()->route('admin.email_campaigns.lists.show', $list)->with('success', $msg);
     }
 
     public function exportCsv(EmailContactList $list)

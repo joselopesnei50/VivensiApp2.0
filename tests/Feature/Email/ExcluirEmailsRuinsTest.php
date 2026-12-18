@@ -141,3 +141,21 @@ it('não exclui e-mails de lista de outra organização', function () {
 
     expect(contatosDa($list))->toBe(['ruim@ok.org' => 'invalid']);
 });
+
+it('botão "Excluir arriscados" apaga só os arriscados', function () {
+    $list = listaComStatus(['bom@ok.org' => 'active', 'risco1@ok.org' => 'active', 'risco2@ok.org' => 'unsubscribed']);
+    EmailContact::withoutGlobalScopes()->whereIn('email', ['risco1@ok.org', 'risco2@ok.org'])->update(['verification_result' => 'risky']);
+    $admin = superAdminDa($list);
+
+    $this->withoutMiddleware(\App\Http\Middleware\RequireTwoFactor::class)
+        ->actingAs($admin)
+        ->get(route('admin.email_campaigns.lists.show', $list))
+        ->assertSee('Excluir 2 arriscado(s)');
+
+    $this->withoutMiddleware(\App\Http\Middleware\RequireTwoFactor::class)
+        ->actingAs($admin)
+        ->delete(route('admin.email_campaigns.lists.purge_bad', $list), ['tipo' => 'arriscados'])
+        ->assertSessionHas('success', '2 e-mail(s) arriscado(s) excluído(s) da lista.');
+
+    expect(contatosDa($list))->toBe(['bom@ok.org' => 'active']);
+});

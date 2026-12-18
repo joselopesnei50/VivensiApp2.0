@@ -257,6 +257,17 @@
             </form>
         @endif
 
+        @if($riskyCount > 0)
+            <form method="POST" action="{{ route('admin.email_campaigns.lists.purge_bad', $list) }}"
+                  onsubmit="return confirm('Excluir {{ $riskyCount }} e-mail(s) arriscado(s) desta lista? A AWS não conseguiu confirmar que essas caixas existem.')" style="margin:0;">
+                @csrf @method('DELETE')
+                <input type="hidden" name="tipo" value="arriscados">
+                <button type="submit" class="brc-btn brc-btn-danger" style="background:#fff7ed; color:#b45309; border-color:#fed7aa;">
+                    <i class="fas fa-broom"></i> Excluir {{ number_format($riskyCount) }} arriscado(s)
+                </button>
+            </form>
+        @endif
+
         <a href="{{ route('admin.email_campaigns.lists.export', $list) }}" class="brc-btn brc-btn-neutral">
             <i class="fas fa-file-export"></i> Exportar
         </a>
