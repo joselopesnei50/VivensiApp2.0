@@ -26,8 +26,9 @@
                 <div class="text-center text-muted small py-5" id="empty-state">
                     Comece uma conversa. Sugestões:<br>
                     <button class="btn btn-sm btn-light mt-2 me-1 quick-msg">Oi, vi o anúncio. O que vocês fazem?</button>
-                    <button class="btn btn-sm btn-light mt-2 me-1 quick-msg">Vi o Pro, achei caro</button>
-                    <button class="btn btn-sm btn-light mt-2 me-1 quick-msg">Já uso RD CRM, por que mudaria?</button>
+                    <button class="btn btn-sm btn-light mt-2 me-1 quick-msg">Temos termo de fomento com a prefeitura e a prestação de contas está um caos</button>
+                    <button class="btn btn-sm btn-light mt-2 me-1 quick-msg">Sou presidente do CMDCA, vi a mensagem sobre o portal da transparência</button>
+                    <button class="btn btn-sm btn-light mt-2 me-1 quick-msg">Quanto custa?</button>
                     <button class="btn btn-sm btn-light mt-2 me-1 quick-msg">Quero falar com humano</button>
                 </div>
             </div>
@@ -44,6 +45,13 @@
         </div>
     </div>
 
+    <div class="card shadow-sm mt-3" id="diag-card" style="display:none;">
+        <div class="card-body">
+            <p class="text-muted text-uppercase small mb-2" style="letter-spacing:.12em;">O que o Bruno registrou</p>
+            <div id="handoff-box" class="alert alert-warning py-2 small mb-2" style="display:none;"></div>
+            <dl id="diag-list" class="row small mb-0"></dl>
+        </div>
+    </div>
 
 </div>
 
@@ -75,6 +83,26 @@
         }
         qualBadge.innerHTML = html;
         qualBadge.classList.remove('d-none');
+    }
+
+    // Bruno v2: mostra o diagnóstico (vai para a ficha do lead) e o pedido de humano
+    const diagLabels = { tipo_entidade: 'Tipo', area: 'Área', cidade: 'Cidade', porte_equipe: 'Equipe', parcerias: 'Parcerias',
+        dor_principal: 'Dor principal', impacto: 'Impacto', urgencia: 'Urgência', decisor: 'Decisor', estagio: 'Estágio', resumo: 'Resumo' };
+    function renderDiagnosis(diag, handoff) {
+        const card = document.getElementById('diag-card');
+        const list = document.getElementById('diag-list');
+        const hb   = document.getElementById('handoff-box');
+        let any = false;
+        if (handoff) { hb.textContent = '🙋 Passaria para a equipe — motivo: ' + handoff; hb.style.display = ''; any = true; }
+        if (diag && typeof diag === 'object') {
+            list.innerHTML = '';
+            Object.keys(diagLabels).forEach((k) => {
+                if (!diag[k]) return;
+                list.innerHTML += '<dt class="col-4 text-muted">' + diagLabels[k] + '</dt><dd class="col-8">' + escapeHtml(diag[k]) + '</dd>';
+                any = true;
+            });
+        }
+        if (any) card.style.display = '';
     }
 
     function escapeHtml(s) {
@@ -130,6 +158,7 @@
             if (r.ok && d.success) {
                 bubble('bot', d.reply, `tokens: ${d.tokens}`);
                 renderQualification(d.qualification);
+                renderDiagnosis(d.diagnosis, d.handoff_reason);
             } else {
                 bubble('bot', '⚠️ ' + (d.error || 'Falha ao responder.'), '');
             }
@@ -163,6 +192,9 @@
         });
         log.innerHTML = '<div class="text-center text-muted small py-5" id="empty-state">Histórico limpo. Recomece a conversa.</div>';
         renderQualification(null);
+        document.getElementById('diag-card').style.display = 'none';
+        document.getElementById('handoff-box').style.display = 'none';
+        document.getElementById('diag-list').innerHTML = '';
     });
 })();
 </script>

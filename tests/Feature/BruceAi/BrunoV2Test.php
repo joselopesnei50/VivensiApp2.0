@@ -233,3 +233,28 @@ it('WhatsApp: chamar_humano cria o handoff com o motivo e desliga o bot', functi
     $lead = Lead::withoutGlobalScopes()->where('tenant_id', $tenant->id)->latest('id')->first();
     expect($lead->meta['diagnostico']['estagio'] ?? null)->toBe('proximo_passo');
 });
+
+// ─── Sandbox ─────────────────────────────────────────────────────────────
+
+it('Sandbox mostra o diagnóstico e o pedido de humano', function () {
+    $tenant = Tenant::factory()->create(['subscription_status' => 'active']);
+    $admin  = \App\Models\User::factory()->create(['tenant_id' => $tenant->id, 'role' => 'super_admin']);
+    v2FakeDeepSeek([
+        v2Tool('registrar_diagnostico', ['tipo_entidade' => 'associacao', 'estagio' => 'entendendo']),
+        v2Tool('chamar_humano', ['motivo' => 'pediu_pessoa'], 'call_2'),
+        v2Texto('Vou acionar o nosso atendimento humano — te chamam em até 2h em horário comercial.'),
+    ]);
+
+    $this->withoutMiddleware(\App\Http\Middleware\RequireTwoFactor::class)
+        ->actingAs($admin)
+        ->get(route('admin.bruno.index'))
+        ->assertOk()
+        ->assertSee('O que o Bruno registrou');
+
+    $this->withoutMiddleware(\App\Http\Middleware\RequireTwoFactor::class)
+        ->actingAs($admin)
+        ->postJson(route('admin.bruno.chat'), ['message' => 'quero falar com uma pessoa'])
+        ->assertOk()
+        ->assertJsonPath('diagnosis.tipo_entidade', 'associacao')
+        ->assertJsonPath('handoff_reason', 'pediu_pessoa');
+});
