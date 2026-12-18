@@ -257,6 +257,17 @@
             </form>
         @endif
 
+        @if($riskyCount > 0)
+            <form method="POST" action="{{ route('admin.email_campaigns.lists.purge_bad', $list) }}"
+                  onsubmit="return confirm('Excluir {{ $riskyCount }} e-mail(s) arriscado(s) desta lista? A AWS não conseguiu confirmar que essas caixas existem.')" style="margin:0;">
+                @csrf @method('DELETE')
+                <input type="hidden" name="tipo" value="arriscados">
+                <button type="submit" class="brc-btn brc-btn-danger" style="background:#fff7ed; color:#b45309; border-color:#fed7aa;">
+                    <i class="fas fa-broom"></i> Excluir {{ number_format($riskyCount) }} arriscado(s)
+                </button>
+            </form>
+        @endif
+
         <a href="{{ route('admin.email_campaigns.lists.export', $list) }}" class="brc-btn brc-btn-neutral">
             <i class="fas fa-file-export"></i> Exportar
         </a>
@@ -275,10 +286,13 @@
         <div class="brc-search-bar">
             <form method="GET" style="display:flex; gap:10px; flex:1; margin:0;">
                 <input type="text" name="q" value="{{ $q }}" placeholder="Buscar por email ou nome…" class="brc-search-input">
-                @if($onlyBad)<input type="hidden" name="filtro" value="ruins">@endif
+                @if($filtro)<input type="hidden" name="filtro" value="{{ $filtro }}">@endif
                 <button type="submit" class="brc-search-btn">Buscar</button>
-                @if($badCount > 0 && !$onlyBad)
-                    <a href="{{ route('admin.email_campaigns.lists.show', [$list, 'filtro' => 'ruins']) }}" style="align-self:center; color:#dc2626; font-size:.85rem; font-weight:700;">Ver só os ruins ({{ number_format($badCount) }})</a>
+                @if($badCount > 0 && $filtro !== 'ruins')
+                    <a href="{{ route('admin.email_campaigns.lists.show', [$list, 'filtro' => 'ruins']) }}" style="align-self:center; color:#dc2626; font-size:.85rem; font-weight:700; white-space:nowrap;">Ver só os ruins ({{ number_format($badCount) }})</a>
+                @endif
+                @if($riskyCount > 0 && $filtro !== 'arriscados')
+                    <a href="{{ route('admin.email_campaigns.lists.show', [$list, 'filtro' => 'arriscados']) }}" style="align-self:center; color:#b45309; font-size:.85rem; font-weight:700; white-space:nowrap;">Ver arriscados ({{ number_format($riskyCount) }})</a>
                 @endif
                 @if($q || $onlyBad)<a href="{{ route('admin.email_campaigns.lists.show', $list) }}" style="align-self:center; color:#6b6b6f; font-size:.85rem;">Limpar</a>@endif
             </form>
@@ -317,9 +331,9 @@
                             <td style="color:#9a9a9e;">{{ $c->added_at?->format('d/m/Y') }}</td>
                             <td>
                                 <form method="POST" action="{{ route('admin.email_campaigns.lists.contacts.remove', [$list, $c]) }}"
-                                      onsubmit="return confirm('{{ in_array($c->status, ['invalid', 'bounced'], true) ? 'Excluir este e-mail ruim da lista?' : 'Remover este contato? Ele fica marcado como descadastrado (LGPD).' }}')" style="margin:0;">
+                                      onsubmit="return confirm('Excluir {{ $c->email }} desta lista?')" style="margin:0;">
                                     @csrf @method('DELETE')
-                                    <button type="submit" style="color:#dc2626; background:none; border:0; cursor:pointer; font-size:.85rem; font-weight:700;">{{ in_array($c->status, ['invalid', 'bounced'], true) ? 'Excluir' : 'Remover' }}</button>
+                                    <button type="submit" style="color:#dc2626; background:none; border:0; cursor:pointer; font-size:.85rem; font-weight:700;">Excluir</button>
                                 </form>
                             </td>
                         </tr>

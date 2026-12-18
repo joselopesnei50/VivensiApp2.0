@@ -89,8 +89,9 @@ class EmailVerifier
                 || str_contains(mb_strtolower($e->getMessage()), 'not authorized')) {
                 throw new VerificationUnavailableException('Sem permissão na AWS para a validação aprofundada (ses:GetEmailAddressInsights).', 0, $e);
             }
-            // Erro pontual (limite, rede): não derruba a lista — fica como verificado só no básico
-            return $this->out(self::VALID, 'Validação AWS indisponível para este endereço; verificado só no básico');
+            // Erro pontual (limite, rede): não derruba a lista, mas sem a confirmação
+            // da AWS o endereço não pode passar como válido — fica arriscado.
+            return $this->out(self::RISKY, 'AWS não respondeu para este endereço; não foi possível confirmar a caixa');
         }
 
         $mv    = $res['MailboxValidation'] ?? [];
