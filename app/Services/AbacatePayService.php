@@ -43,7 +43,8 @@ class AbacatePayService
         string $returnUrl     = '',
         string $completionUrl = '',
         array  $methods       = ['PIX', 'CARD'],
-        array  $metadata      = []
+        array  $metadata      = [],
+        ?string $customerId   = null
     ): ?array {
         $payload = [
             'items'         => $items,
@@ -53,6 +54,11 @@ class AbacatePayService
             'methods'       => $methods,
             'metadata'      => $metadata,
         ];
+        // Cliente já cadastrado: a página de pagamento vem com os dados da
+        // instituição (nome, CNPJ, e-mail) e o pagador não precisa digitar.
+        if ($customerId) {
+            $payload['customerId'] = $customerId;
+        }
 
         Log::info('AbacatePay: createCheckout', ['externalId' => $externalId, 'devMode' => $this->devMode]);
 
@@ -60,6 +66,16 @@ class AbacatePayService
 
         if ($response && ($response['success'] ?? false)) {
             return $response['data'];
+        }
+
+        // Cliente vinculado recusado (ex.: apagado na AbacatePay): tenta de novo
+        // sem ele — o pagador preenche os dados na página, como antes. O link
+        // de pagamento nunca deixa de sair por causa do pré-preenchimento.
+        if ($customerId) {
+            Log::error('AbacatePay: createCheckout com customerId falhou — tentando sem cliente', [
+                'error' => $response['error'] ?? null, 'externalId' => $externalId,
+            ]);
+            return $this->createCheckout($items, $externalId, $returnUrl, $completionUrl, $methods, $metadata, null);
         }
 
         // Log defensivo: gravamos apenas metadata de erro, nao o payload cru.
@@ -251,11 +267,21 @@ class AbacatePayService
      */
     public function createOrGetCustomer(string $name, string $email, string $taxId, string $phone = ''): ?array
     {
+        $taxId = preg_replace('/\D/', '', $taxId);
+
+        // Já existe (ex.: a instituição pagou antes)? Reaproveita.
+        if ($taxId !== '') {
+            $found = $this->get('/customers/get', ['taxId' => $taxId]);
+            if (($found['success'] ?? false) && !empty($found['data']['id'])) {
+                return $found['data'];
+            }
+        }
+
         $payload = array_filter([
-            'name'  => $name,
-            'email' => $email,
-            'taxId' => preg_replace('/\D/', '', $taxId),
-            'phone' => $phone ?: null,
+            'name'      => $name,
+            'email'     => $email,
+            'taxId'     => $taxId,
+            'cellphone' => $phone ? preg_replace('/\D/', '', $phone) : null,
         ]);
 
         $response = $this->post('/customers/create', $payload);

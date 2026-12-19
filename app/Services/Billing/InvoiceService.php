@@ -396,6 +396,48 @@ class InvoiceService
      * externalId 'invoice_<id>_<ts>' — o webhook checkout.completed reconhece
      * o prefixo e marca a invoice como paga.
      */
+    /**
+     * Cliente da instituição na AbacatePay (nome, CNPJ, e-mail), para a página
+     * de pagamento já vir preenchida — o pagador não digita CPF/CNPJ (era onde
+     * os clientes travavam ao gerar o QR Code). Sem CNPJ/CPF válido ou se a
+     * AbacatePay falhar, segue sem cliente (comportamento anterior).
+     */
+    public function abacateCustomerId(Tenant $tenant, AbacatePayService $service): ?string
+    {
+        $doc = preg_replace('/\D/', '', (string) $tenant->document);
+        if (!in_array(strlen($doc), [11, 14], true)) {
+            return null;
+        }
+        $cacheKey = "abacatepay:customer:{$tenant->id}:{$doc}";
+        if ($id = \Illuminate\Support\Facades\Cache::get($cacheKey)) {
+            return $id;
+        }
+
+        $email = \App\Models\User::withoutGlobalScopes()
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('role', ['ngo', 'manager', 'common'])
+            ->orderBy('id')
+            ->value('email');
+        $email = $email ?: ($tenant->report_email ?? null);
+        if (!$email) {
+            return null;
+        }
+
+        try {
+            $customer = $service->createOrGetCustomer((string) $tenant->name, (string) $email, $doc);
+        } catch (\Throwable $e) {
+            $customer = null;
+        }
+        $id = $customer['id'] ?? null;
+        if ($id) {
+            \Illuminate\Support\Facades\Cache::forever($cacheKey, $id);
+        } else {
+            Log::warning('InvoiceService: cliente AbacatePay não resolvido — checkout sem dados pré-preenchidos', ['tenant_id' => $tenant->id]);
+        }
+
+        return $id;
+    }
+
     private function tryGenerateAbacateCheckout(Invoice $invoice, Tenant $tenant, \App\Models\SubscriptionPlan $plan): void
     {
         if (empty($plan->abacatepay_product_id)) {
@@ -437,7 +479,8 @@ class InvoiceService
                     'tenant_id'  => $tenant->id,
                     'plan_id'    => $invoice->plan_id,
                     'period'     => (string) $invoice->period_start,
-                ]
+                ],
+                customerId: $this->abacateCustomerId($tenant, $service),
             );
 
             if (!$checkout || empty($checkout['url'])) {
