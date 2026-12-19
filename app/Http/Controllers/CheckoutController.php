@@ -174,7 +174,9 @@ class CheckoutController extends Controller
                 'tenant_id'  => $tenant->id,
                 'plan_id'    => $plan->id,
                 'plan_name'  => $plan->name,
-            ]
+            ],
+            // Página de pagamento já com nome, CNPJ e e-mail da instituição.
+            customerId: app(\App\Services\Billing\InvoiceService::class)->abacateCustomerId($tenant, $this->abacate),
         );
 
         if (!$checkout || empty($checkout['url'])) {
