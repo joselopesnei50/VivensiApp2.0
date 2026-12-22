@@ -199,6 +199,8 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('/',          [App\Http\Controllers\SupportController::class, 'store'])->name('support.store');
         Route::get('/{id}',       [App\Http\Controllers\SupportController::class, 'show'])->name('support.show');
         Route::post('/{id}/reply', [App\Http\Controllers\SupportController::class, 'reply'])->name('support.reply');
+        Route::post('/{id}/close', [App\Http\Controllers\SupportController::class, 'close'])->name('support.close')->middleware('throttle:20,1');
+        Route::post('/{id}/rate',  [App\Http\Controllers\SupportController::class, 'rate'])->name('support.rate')->middleware('throttle:10,1');
     });
 
     // ── Rifas (gestão interna) ────────────────────────────────────────────────

@@ -22,7 +22,8 @@ class SendSupportEmailJob implements ShouldQueue
     public function __construct(
         private int    $ticketId,
         private bool   $isAdminReply,
-        private string $replierName = ''
+        private string $replierName = '',
+        private string $kind = 'reply'   // 'reply' | 'closed'
     ) {}
 
     public function handle(BrevoService $brevo): void
@@ -31,7 +32,12 @@ class SendSupportEmailJob implements ShouldQueue
         if (!$ticket) return;
 
         try {
-            if ($this->isAdminReply) {
+            if ($this->kind === 'closed') {
+                // Equipe encerrou → avisa o cliente e convida para avaliar
+                if ($ticket->user) {
+                    $brevo->sendTicketClosedToUser($ticket->user, $ticket->id, $ticket->tenant_id);
+                }
+            } elseif ($this->isAdminReply) {
                 // Admin respondeu → notifica o usuário do ticket
                 $brevo->sendTicketReplyToUser($ticket->user, $ticket->id, $ticket->tenant_id);
             } else {

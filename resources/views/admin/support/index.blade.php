@@ -34,7 +34,7 @@
     /* Stats Cards */
     .stats-row {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(4, 1fr);
         gap: 20px;
         position: relative;
         z-index: 2;
@@ -60,6 +60,10 @@
     .icon-blue { background: #eff6ff; color: #3b82f6; }
     .icon-green { background: #f0fdf4; color: #22c55e; }
     .icon-purple { background: #faf5ff; color: #a855f7; }
+    .icon-amber { background: #fffbeb; color: #d97706; }
+    .ratings-card { background: white; border-radius: 20px; padding: 24px; margin-bottom: 20px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05); }
+    .ratings-card a:last-child { border-bottom: 0 !important; }
+    @media (max-width: 992px) { .stats-row { grid-template-columns: repeat(2, 1fr); } }
 
     /* Main Layout */
     .dashboard-grid {
@@ -210,6 +214,13 @@
                 <small class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 1px;">Tempo Médio</small>
             </div>
         </div>
+        <div class="stat-card-modern">
+            <div class="icon-box icon-amber"><i class="fas fa-star"></i></div>
+            <div>
+                <h3 class="fw-bold mb-0 text-dark">{{ $avgRating !== null ? number_format($avgRating, 1, ',', '') . '/5' : '—' }}</h3>
+                <small class="text-muted fw-bold text-uppercase" style="font-size: 0.65rem; letter-spacing: 1px;">Satisfação ({{ $ratingCount }} {{ $ratingCount === 1 ? 'avaliação' : 'avaliações' }})</small>
+            </div>
+        </div>
     </div>
 
     <!-- Main Content -->
@@ -254,7 +265,13 @@
                     <h6 class="fw-bold mb-2">{{ $ticket->subject }}</h6>
                     
                     <div class="d-flex align-items-center justify-content-between">
-                        <small class="text-muted"><i class="far fa-clock"></i> {{ $ticket->created_at->format('d M, H:i') }}</small>
+                        <small class="text-muted"><i class="far fa-clock"></i> {{ $ticket->created_at->format('d M, H:i') }}
+                            @if($ticket->rating)
+                                <span class="ms-2 fw-bold {{ $ticket->rating <= 2 ? 'text-danger' : 'text-warning' }}" title="Avaliação do cliente"><i class="fas fa-star"></i> {{ $ticket->rating }}/5</span>
+                            @elseif($ticket->status == 'closed')
+                                <span class="ms-2 text-muted" title="Cliente ainda não avaliou">sem avaliação</span>
+                            @endif
+                        </small>
                         
                         <div class="d-flex align-items-center gap-2">
                              <img loading="lazy" src="https://ui-avatars.com/api/?name={{ urlencode($ticket->user->name) }}&background=random" class="rounded-circle" width="24" height="24">
@@ -271,9 +288,25 @@
             </div>
         </div>
 
-        <!-- Right: Illustration / Detail Placeholder -->
+        <!-- Right: Avaliações recentes + ilustração -->
         <div>
-            <div class="illustration-card">
+            <div class="ratings-card">
+                <h6 class="fw-bold mb-3"><i class="fas fa-star text-warning me-2"></i>Avaliações recentes</h6>
+                @forelse($recentRatings as $r)
+                    <a href="{{ route('support.show', $r->id) }}" class="d-block text-decoration-none py-2 border-bottom">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold text-dark small text-truncate" style="max-width:70%">{{ $r->tenant->name ?? ($r->user->name ?? 'Cliente') }}</span>
+                            <span class="fw-bold small {{ $r->rating <= 2 ? 'text-danger' : 'text-warning' }}"><i class="fas fa-star"></i> {{ $r->rating }}/5</span>
+                        </div>
+                        @if($r->rating_comment)
+                            <div class="text-muted small text-truncate">"{{ $r->rating_comment }}"</div>
+                        @endif
+                    </a>
+                @empty
+                    <p class="text-muted small mb-0">Quando um chamado for encerrado, o cliente recebe o convite para avaliar. As notas aparecem aqui.</p>
+                @endforelse
+            </div>
+            <div class="illustration-card" style="height:auto">
                  <!-- SVG Illustration matching the vibe -->
                  <svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" class="illustration-img">
                     <circle cx="100" cy="100" r="90" fill="#f8fafc" />

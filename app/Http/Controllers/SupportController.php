@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\NotifyLowSupportRatingJob;
 use App\Jobs\SendSupportEmailJob;
 use App\Models\SupportTicket;
 use App\Models\SupportMessage;
@@ -112,6 +113,80 @@ class SupportController extends Controller
         return back()->with('success', 'Resposta enviada!');
     }
 
+    /**
+     * Encerra o chamado. A equipe pode mandar uma última mensagem junto; o
+     * cliente recebe o aviso por e-mail com o convite para avaliar.
+     */
+    public function close(Request $request, $id)
+    {
+        $ticket = SupportTicket::findOrFail($id);
+        $this->authorizeTicketAccess($ticket);
+
+        $request->validate(['message' => 'nullable|string|max:10000']);
+
+        if ($ticket->isClosed()) {
+            return back()->with('success', 'Este chamado já estava encerrado.');
+        }
+
+        $isAdmin = Auth::user()->isSuperAdmin();
+        $message = trim((string) $request->input('message', ''));
+
+        if ($message !== '') {
+            SupportMessage::create([
+                'ticket_id'      => $ticket->id,
+                'user_id'        => Auth::id(),
+                'message'        => $message,
+                'is_admin_reply' => $isAdmin,
+            ]);
+        }
+
+        $ticket->update(['status' => 'closed', 'closed_at' => now()]);
+
+        if ($isAdmin) {
+            SendSupportEmailJob::dispatch($ticket->id, true, Auth::user()->name, 'closed');
+        }
+
+        return back()->with('success', $isAdmin
+            ? 'Chamado encerrado. O cliente foi convidado a avaliar o atendimento.'
+            : 'Chamado encerrado. Conte para nós como foi o atendimento.');
+    }
+
+    /**
+     * O cliente avalia o atendimento de um chamado encerrado (nota de 1 a 5).
+     * Nota 1 ou 2 avisa a equipe no WhatsApp para retornar o contato.
+     */
+    public function rate(Request $request, $id)
+    {
+        $ticket = SupportTicket::findOrFail($id);
+        $this->authorizeTicketAccess($ticket);
+
+        // Quem avalia é o cliente, não a equipe.
+        if (Auth::user()->isSuperAdmin()) abort(403);
+
+        if (!$ticket->isClosed()) {
+            return back()->with('error', 'A avaliação fica disponível quando o chamado é encerrado.');
+        }
+
+        $data = $request->validate([
+            'rating'  => 'required|integer|min:1|max:5',
+            'comment' => 'nullable|string|max:1000',
+        ]);
+
+        $wasLow = $ticket->isRated() && $ticket->rating <= 2;
+
+        $ticket->update([
+            'rating'         => (int) $data['rating'],
+            'rating_comment' => trim((string) ($data['comment'] ?? '')) ?: null,
+            'rated_at'       => now(),
+        ]);
+
+        if ($ticket->rating <= 2 && !$wasLow) {
+            NotifyLowSupportRatingJob::dispatch($ticket->id);
+        }
+
+        return back()->with('success', 'Obrigado pela avaliação! Ela nos ajuda a melhorar o atendimento.');
+    }
+
     // --- ADMIN METHODS (SAAS) ---
     
     public function adminIndex(Request $request)
@@ -138,7 +213,7 @@ class SupportController extends Controller
         }
 
         // Sorting
-        $tickets = $query->orderByRaw("FIELD(status, 'open', 'answered_by_user', 'answered_by_admin', 'closed')")
+        $tickets = $query->orderByRaw("CASE status WHEN 'open' THEN 1 WHEN 'answered_by_user' THEN 2 WHEN 'answered_by_admin' THEN 3 ELSE 4 END")
                     ->orderBy('created_at', 'desc')
                     ->get();
         
@@ -146,6 +221,13 @@ class SupportController extends Controller
         $totalOpen = $tickets->where('status', 'open')->count();
         $totalClosed = $tickets->where('status', 'closed')->count();
         $avgResponseTime = 'N/A';
+
+        // Satisfação: média das notas dadas pelos clientes nos chamados encerrados.
+        $rated = SupportTicket::whereNotNull('rating');
+        $ratingCount = (clone $rated)->count();
+        $avgRating = $ratingCount ? round((float) (clone $rated)->avg('rating'), 1) : null;
+        $recentRatings = SupportTicket::with(['user', 'tenant'])->whereNotNull('rating')
+            ->orderByDesc('rated_at')->limit(5)->get();
 
         try {
             // Calculate Average Response Time (Real Data)
@@ -180,7 +262,9 @@ class SupportController extends Controller
             \Log::error('Support Stats Error: ' . $e->getMessage());
         }
 
-        return view('admin.support.index', compact('tickets', 'totalOpen', 'totalClosed', 'avgResponseTime'));
+        return view('admin.support.index', compact(
+            'tickets', 'totalOpen', 'totalClosed', 'avgResponseTime', 'avgRating', 'ratingCount', 'recentRatings'
+        ));
     }
 
     // --- HELPER ---
