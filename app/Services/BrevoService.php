@@ -224,6 +224,24 @@ class BrevoService
     }
 
     /**
+     * Chamado encerrado: avisa o cliente e convida para avaliar o atendimento.
+     */
+    public function sendTicketClosedToUser($user, $ticketId, $tenantId = null)
+    {
+        $name = e($user->name);
+        $subject = "Seu chamado #{$ticketId} foi encerrado: como foi o atendimento?";
+        $content = "
+            <p>Olá, <strong>{$name}</strong>.</p>
+            <p>Encerramos o seu chamado <strong>#{$ticketId}</strong>. Esperamos que tudo tenha sido resolvido.</p>
+            <p>Leva menos de um minuto: dê uma nota de 1 a 5 para o nosso atendimento. Sua opinião nos ajuda a melhorar.</p>
+            <p style='color:#64748b;font-size:13px'>Se ainda precisar de ajuda, é só abrir um novo chamado ou falar com o suporte pelo WhatsApp.</p>
+        ";
+
+        $html = $this->wrapContent("Como foi o atendimento?", $content, "Avaliar atendimento", url('/support/'.$ticketId).'#avaliar');
+        return $this->sendEmail($user->email, $user->name, $subject, $html, $tenantId);
+    }
+
+    /**
      * Send Trial Ending Reminder
      */
     public function sendTrialEndingEmail($user, $daysLeft)

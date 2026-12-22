@@ -310,6 +310,11 @@
                             <span class="status-answered"><span class="status-dot" style="background:var(--c-warning);"></span><span class="status-text" style="color:var(--c-warning);">Aguardando</span></span>
                         @else
                             <span class="status-closed"><span class="status-dot"></span><span class="status-text">Fechado</span></span>
+                            @if($ticket->rating)
+                                <span class="ms-2 small fw-bold" style="color:#d97706" title="Sua avaliação"><i class="fas fa-star"></i> {{ $ticket->rating }}/5</span>
+                            @else
+                                <a href="{{ route('support.show', $ticket->id) }}#avaliar" class="ms-2 small fw-bold" style="color:#d97706" onclick="event.stopPropagation()"><i class="far fa-star"></i> Avaliar</a>
+                            @endif
                         @endif
                     </td>
                     <td>
