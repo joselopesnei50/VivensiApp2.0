@@ -18,7 +18,7 @@
             </div>
             <div style="padding: 30px; flex-grow: 1; display: flex; flex-direction: column;">
                 <div style="font-size: 0.8rem; font-weight: 700; color: var(--primary); margin-bottom: 15px; text-transform: uppercase;">
-                    {{ $post->published_at ? \Carbon\Carbon::parse($post->published_at)->format('d M, Y') : 'Recente' }}
+                    {{ $post->published_at ? \Carbon\Carbon::parse($post->published_at)->locale('pt_BR')->translatedFormat('d M, Y') : 'Recente' }}
                 </div>
                 <h3 style="font-size: 1.5rem; font-weight: 800; color: #1e293b; margin-bottom: 15px; line-height: 1.3;">{{ $post->title }}</h3>
                 <p style="color: #64748b; font-size: 1rem; line-height: 1.6; margin-bottom: 25px;">

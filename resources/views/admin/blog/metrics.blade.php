@@ -85,6 +85,26 @@
             <div class="bm-kpi-sub">Google, pré-visualização do WhatsApp etc. Não entram nas contas.</div>
         </div>
     </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+            <div class="bm-kpi-label">Compartilhamentos</div>
+            <div class="bm-kpi-value">{{ $fmt($m['shares']) }}</div>
+            <div class="bm-kpi-sub">
+                @forelse(array_slice($m['shares_by_network'], 0, 3, true) as $net => $n)
+                    {{ $net }}: {{ $fmt($n) }}@if(!$loop->last) · @endif
+                @empty
+                    cliques nos botões de compartilhar
+                @endforelse
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+            <div class="bm-kpi-label">Comentários</div>
+            <div class="bm-kpi-value">{{ $fmt($m['comments']) }}</div>
+            <div class="bm-kpi-sub"><a href="{{ route('admin.blog.comments.index') }}">moderar comentários</a></div>
+        </div>
+    </div>
 </div>
 
 {{-- Gráfico diário --}}
