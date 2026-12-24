@@ -89,6 +89,10 @@ Route::middleware(['throttle:600,1', 'no.referrer'])->group(function () {
 // ── Blog ──────────────────────────────────────────────────────────────────────
 Route::get('/blog',        [App\Http\Controllers\PublicController::class, 'blogIndex'])->name('public.blog.index');
 Route::get('/blog/{slug}', [App\Http\Controllers\PublicController::class, 'blogShow'])->name('public.blog.show');
+Route::post('/blog/{slug}/comentarios', [App\Http\Controllers\BlogEngagementController::class, 'comment'])
+    ->name('public.blog.comment')->middleware('throttle:5,10');
+Route::post('/blog/{slug}/compartilhar', [App\Http\Controllers\BlogEngagementController::class, 'share'])
+    ->name('public.blog.share')->middleware('throttle:30,1');
 
 // ── Landing Pages públicas ────────────────────────────────────────────────────
 Route::get('/robots.txt',      [App\Http\Controllers\LandingPageController::class, 'robots']);

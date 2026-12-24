@@ -28,6 +28,21 @@ class Post extends Model
         'cover_meta'   => 'array',
     ];
 
+    public function comments()
+    {
+        return $this->hasMany(BlogComment::class);
+    }
+
+    public function approvedComments()
+    {
+        return $this->hasMany(BlogComment::class)->approved()->orderBy('created_at');
+    }
+
+    public function shares()
+    {
+        return $this->hasMany(PostShare::class);
+    }
+
     public function getContentHtmlAttribute(): string
     {
         return $this->content ?? '';

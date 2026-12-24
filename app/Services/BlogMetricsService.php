@@ -51,7 +51,21 @@ class BlogMetricsService
             'devices'       => $this->breakdown('device', $start, $end, $postId, fn ($k) => TrafficClassifier::deviceLabel($k)),
             'top_posts'     => $postId ? [] : $this->topPosts($start, $end, $prevStart, $prevEnd),
             'top_referers'  => $this->topReferers($start, $end, $postId),
+            'shares'        => $this->sharesBetween($start, $end, $postId)->count(),
+            'shares_by_network' => $this->sharesBetween($start, $end, $postId)
+                                    ->select('network', DB::raw('COUNT(*) as total'))->groupBy('network')
+                                    ->orderByDesc('total')->pluck('total', 'network')
+                                    ->mapWithKeys(fn ($t, $k) => [\App\Models\PostShare::NETWORKS[$k] ?? $k => (int) $t])->all(),
+            'comments'      => DB::table('blog_comments')->where('status', 'approved')
+                                    ->whereBetween('created_at', [$start, $end])
+                                    ->when($postId, fn ($q) => $q->where('post_id', $postId))->count(),
         ];
+    }
+
+    private function sharesBetween($start, $end, ?int $postId)
+    {
+        return DB::table('post_shares')->whereBetween('created_at', [$start, $end])
+            ->when($postId, fn ($q) => $q->where('post_id', $postId));
     }
 
     /** Visitas de pessoas por post (todo o período), para a lista do Blog CMS. */

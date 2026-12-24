@@ -149,6 +149,11 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         ]);
 
         // CMS Blog
+        Route::get('/blog-comentarios',                     [App\Http\Controllers\Admin\BlogCommentController::class, 'index'])->name('admin.blog.comments.index');
+        Route::post('/blog-comentarios/{comment}/aprovar',  [App\Http\Controllers\Admin\BlogCommentController::class, 'approve'])->name('admin.blog.comments.approve');
+        Route::post('/blog-comentarios/{comment}/recusar',  [App\Http\Controllers\Admin\BlogCommentController::class, 'reject'])->name('admin.blog.comments.reject');
+        Route::post('/blog-comentarios/{comment}/responder',[App\Http\Controllers\Admin\BlogCommentController::class, 'reply'])->name('admin.blog.comments.reply');
+        Route::delete('/blog-comentarios/{comment}',        [App\Http\Controllers\Admin\BlogCommentController::class, 'destroy'])->name('admin.blog.comments.destroy');
         Route::get('/blog-metrics',        [App\Http\Controllers\Admin\BlogController::class, 'metrics'])->name('admin.blog.metrics');
         Route::get('/blog-metrics/{post}', [App\Http\Controllers\Admin\BlogController::class, 'postMetrics'])->name('admin.blog.post_metrics');
         Route::resource('/blog', App\Http\Controllers\Admin\BlogController::class)->except(['show'])->names([
