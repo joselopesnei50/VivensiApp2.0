@@ -41,6 +41,18 @@ class BlogPauta extends Model
         self::ERRO => 'Erro ao escrever',
     ];
 
+    /** Abas da tela da pauta: o que cada etapa pede de você. */
+    public const GRUPOS = [
+        'aprovar' => [self::SUGERIDA],
+        'revisar' => [self::RASCUNHO],
+        'producao' => [self::APROVADA, self::ESCREVENDO, self::ERRO],
+        'agendados' => [self::AGENDADA],
+        'publicados' => [self::PUBLICADA],
+    ];
+
+    /** Etapas da barra de progresso (1 a 5). */
+    public const ETAPAS = ['Tema', 'Aprovado', 'Texto pronto', 'Agendado', 'Publicado'];
+
     protected $fillable = [
         'title', 'keyword', 'angle', 'questions', 'reason', 'scheduled_for', 'status', 'source',
         'post_id', 'error', 'approved_at', 'text_approved_at',
@@ -61,6 +73,30 @@ class BlogPauta extends Model
     public function label(): string
     {
         return self::LABELS[$this->status] ?? $this->status;
+    }
+
+    public function group(): string
+    {
+        foreach (self::GRUPOS as $g => $statuses) {
+            if (in_array($this->status, $statuses, true)) {
+                return $g;
+            }
+        }
+
+        return 'outros';
+    }
+
+    /** Em que etapa da barra de progresso o tema está (1 a 5). */
+    public function step(): int
+    {
+        return match ($this->status) {
+            self::SUGERIDA => 1,
+            self::APROVADA, self::ESCREVENDO, self::ERRO => 2,
+            self::RASCUNHO => 3,
+            self::AGENDADA => 4,
+            self::PUBLICADA => 5,
+            default => 0,
+        };
     }
 
     /** Data passou e o texto ainda não foi aprovado: não será publicado sozinho. */

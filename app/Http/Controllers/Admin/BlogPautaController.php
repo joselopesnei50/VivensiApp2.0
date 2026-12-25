@@ -14,21 +14,68 @@ use Illuminate\Support\Facades\Cache;
 /** Pauta do blog (Super Admin): temas, datas, aprovação e publicação na data. */
 class BlogPautaController extends Controller
 {
-    public function index(BlogPautaPlanner $planner)
+    private const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+    public function index(Request $request, BlogPautaPlanner $planner)
     {
         $planner->syncWithPosts();
         $cfg = BlogAutoConfig::get();
         $pautas = BlogPauta::with('post:id,title,slug,is_published')
             ->where('status', '!=', BlogPauta::DESCARTADA)
-            ->where('scheduled_for', '>=', now()->subDays(21)->startOfDay())
+            ->where('scheduled_for', '>=', now()->subDays(60)->startOfDay())
             ->orderBy('scheduled_for')->get();
 
-        $counts = $pautas->countBy('status');
-        $emptySlots = count($planner->emptySlots($cfg, now()));
+        $groupCounts = $pautas->groupBy(fn ($p) => $p->group())->map->count();
+        $empty = $planner->emptySlots($cfg, now());
         $suggesting = Cache::has(SuggestBlogPautaJob::CACHE_KEY);
         $lastSuggest = Cache::get(SuggestBlogPautaJob::CACHE_KEY.':result');
+        $attention = $pautas->filter(fn ($p) => $p->status === BlogPauta::ERRO || $p->isLate())->count();
 
-        return view('admin.blog.pauta', compact('cfg', 'pautas', 'counts', 'emptySlots', 'suggesting', 'lastSuggest'));
+        // abre na primeira aba com trabalho para você
+        $tab = $request->query('aba');
+        if (! in_array($tab, ['aprovar', 'revisar', 'producao', 'agendados', 'publicados', 'todos', 'calendario'], true)) {
+            $tab = collect(['aprovar', 'revisar', 'producao'])->first(fn ($g) => ($groupCounts[$g] ?? 0) > 0) ?? 'todos';
+        }
+
+        $calendar = $this->calendar($pautas, $empty, $cfg);
+
+        return view('admin.blog.pauta', [
+            'cfg' => $cfg, 'pautas' => $pautas, 'groupCounts' => $groupCounts, 'emptySlots' => count($empty),
+            'suggesting' => $suggesting, 'lastSuggest' => $lastSuggest, 'attention' => $attention,
+            'tab' => $tab, 'calendar' => $calendar,
+        ]);
+    }
+
+    /** Prévia do texto, do jeito que vai aparecer no blog, com o que a IA pediu para conferir. */
+    public function preview(BlogPauta $pauta)
+    {
+        abort_unless($pauta->post, 404);
+
+        return view('admin.blog.pauta-preview', ['pauta' => $pauta, 'post' => $pauta->post]);
+    }
+
+    /** Meses do calendário: do mês atual até o fim do horizonte (ou do último tema). */
+    private function calendar($pautas, array $empty, array $cfg): array
+    {
+        $byDay = $pautas->groupBy(fn ($p) => $p->scheduled_for->format('Y-m-d'));
+        $free = collect($empty)->groupBy(fn ($d) => $d->format('Y-m-d'));
+        $last = collect([now()->addDays((int) $cfg['horizon']), $pautas->max('scheduled_for')])->filter()->max();
+        $months = [];
+        for ($m = now()->startOfMonth(); $m <= $last; $m = $m->copy()->addMonth()) {
+            $start = $m->copy()->startOfWeek(Carbon::MONDAY);
+            $end = $m->copy()->endOfMonth()->endOfWeek(Carbon::SUNDAY);
+            $days = [];
+            for ($d = $start->copy(); $d <= $end; $d->addDay()) {
+                $k = $d->format('Y-m-d');
+                $days[] = [
+                    'date' => $d->copy(), 'in' => $d->month === $m->month, 'today' => $d->isToday(),
+                    'items' => $byDay[$k] ?? collect(), 'free' => $free[$k] ?? collect(),
+                ];
+            }
+            $months[] = ['label' => self::MESES[$m->month - 1].' de '.$m->year, 'key' => $m->format('Y-m'), 'days' => $days];
+        }
+
+        return $months;
     }
 
     public function saveConfig(Request $request)
