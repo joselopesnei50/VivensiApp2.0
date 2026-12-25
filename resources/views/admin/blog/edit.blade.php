@@ -73,6 +73,21 @@
     color: #1e293b;
     font-size: 1rem;
 }
+/* Texto no editor com o mesmo respiro da página do blog (o Quill zera as margens).
+   Só na área visível: o Quill lê o HTML inicial dentro de .ql-clipboard e, se vir
+   margens grandes ali, cria linhas em branco no texto. */
+.ql-container > .ql-editor p { margin: 0 0 1.1em; }
+.ql-container > .ql-editor h1, .ql-container > .ql-editor h2, .ql-container > .ql-editor h3 { color: #0f172a; line-height: 1.3; font-weight: 800; }
+.ql-container > .ql-editor h1 { font-size: 1.9rem; margin: 1.6em 0 .6em; }
+.ql-container > .ql-editor h2 { font-size: 1.55rem; margin: 1.8em 0 .65em; letter-spacing: -.3px; }
+.ql-container > .ql-editor h3 { font-size: 1.2rem; margin: 1.5em 0 .5em; font-weight: 700; }
+.ql-container > .ql-editor > h1:first-child, .ql-container > .ql-editor > h2:first-child, .ql-container > .ql-editor > h3:first-child { margin-top: 0; }
+.ql-container > .ql-editor ul, .ql-container > .ql-editor ol { margin: 0 0 1.2em; padding-left: 1.2em; }
+.ql-container > .ql-editor li { margin-bottom: .45em; }
+.ql-container > .ql-editor blockquote { border-left: 4px solid #6366f1 !important; background: #f8fafc; margin: 1.4em 0 !important;
+    padding: 14px 20px !important; border-radius: 0 12px 12px 0; color: #334155; font-style: italic; }
+.ql-container > .ql-editor img { display: block; max-width: 100%; height: auto; border-radius: 14px; margin: 1em 0 1.4em; }
+.ql-container > .ql-editor a { color: #4f46e5; text-decoration: underline; text-underline-offset: 3px; }
 
 /* Image drop zone */
 .img-drop-zone {

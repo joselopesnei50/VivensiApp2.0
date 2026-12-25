@@ -124,6 +124,10 @@
         font-size: 1.5rem;
     }
 
+    .article-content > h2:first-child, .article-content > h3:first-child { margin-top: 0; }
+    .article-content h2 + h3 { margin-top: 24px; }
+    .article-content h3 + p, .article-content h2 + p { margin-top: 0; }
+
     .article-content ul, .article-content ol {
         margin-bottom: 30px;
         padding-left: 20px;
