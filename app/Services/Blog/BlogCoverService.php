@@ -94,6 +94,78 @@ class BlogCoverService
         return $png;
     }
 
+    /**
+     * Quadro para o meio do texto: "passos" (lista numerada) ou "checklist"
+     * (lista com marcas de conferido). 1200 px de largura, altura conforme o texto.
+     *
+     * @param array<int,string> $items
+     */
+    public function renderList(string $kind, string $title, array $items): string
+    {
+        if (!self::available()) {
+            throw new RuntimeException('GD com FreeType não está disponível no servidor.');
+        }
+        $kind = $kind === 'checklist' ? 'checklist' : 'passos';
+        $items = array_values(array_filter(array_map(fn ($i) => trim(preg_replace('/\s+/', ' ', (string) $i)), $items)));
+        if (!$items) throw new RuntimeException('Lista vazia.');
+
+        $W = self::W;
+        $padX = 72;
+        $textX = $padX + 92;
+        $textW = $W - $textX - $padX;
+        $title = trim(preg_replace('/\s+/', ' ', $title)) ?: ($kind === 'checklist' ? 'Checklist da semana' : 'Passo a passo');
+
+        // mede antes de desenhar
+        $titleLines = array_slice($this->wrap($title, 34, 'Bold', $W - 2 * $padX), 0, 2);
+        $rows = [];
+        foreach ($items as $it) $rows[] = array_slice($this->wrap($it, 24, 'Medium', $textW), 0, 3);
+        $headH = 70 + count($titleLines) * 44 + 34;
+        $rowsH = array_sum(array_map(fn ($r) => max(64, 22 + count($r) * 34) + 18, $rows));
+        $H = (int) ($headH + 40 + $rowsH + 66);
+
+        $this->im = imagecreatetruecolor($W * self::S, $H * self::S);
+        imagealphablending($this->im, true);
+        $this->colors = [];
+        $this->rect(0, 0, $W, $H, self::PALE);
+
+        // cabeçalho azul
+        $this->rect(0, 0, $W, $headH, self::BG);
+        $this->rect($padX, 0, $padX + 64, 8, self::ACCENT);
+        $this->spaced($kind === 'checklist' ? 'CHECKLIST' : 'PASSO A PASSO', $padX, 58, 15, 'SemiBold', self::ACCENT, 4.2);
+        $y = 70;
+        foreach ($titleLines as $ln) { $y += 44; $this->text($ln, $padX, $y, 34, 'Bold', self::WHITE); }
+
+        // linhas
+        $y = $headH + 40;
+        foreach ($rows as $i => $lines) {
+            $h = max(64, 22 + count($lines) * 34);
+            $this->rrect($padX + 6, $y + 6, $W - $padX + 6, $y + $h + 6, 16, self::PALE2);
+            $this->rrect($padX, $y, $W - $padX, $y + $h, 16, self::WHITE);
+            $cy = $y + $h / 2;
+            if ($kind === 'checklist') {
+                $this->circle($padX + 46, $cy, 22, self::GREEN);
+                $this->line($padX + 36, $cy + 1, $padX + 43, $cy + 9, 6, self::WHITE);
+                $this->line($padX + 43, $cy + 9, $padX + 57, $cy - 7, 6, self::WHITE);
+            } else {
+                $this->circle($padX + 46, $cy, 24, self::STEP);
+                $this->text((string) ($i + 1), $padX + 46, $cy + 9, 24, 'Bold', self::WHITE, 'm');
+            }
+            $ty = $cy - (count($lines) * 34) / 2 + 25;
+            foreach ($lines as $ln) { $this->text($ln, $textX, $ty, 24, 'Medium', self::NAVY); $ty += 34; }
+            $y += $h + 18;
+        }
+        $this->text('vivensi.app.br', $padX, $H - 30, 16, 'SemiBold', self::STEP);
+
+        $out = imagecreatetruecolor($W, $H);
+        imagecopyresampled($out, $this->im, 0, 0, 0, 0, $W, $H, $W * self::S, $H * self::S);
+        ob_start();
+        imagepng($out, null, 8);
+        $png = (string) ob_get_clean();
+        imagedestroy($out);
+        imagedestroy($this->im);
+        return $png;
+    }
+
     // ------------------------------------------------------------------ texto
 
     private function drawText(string $category, string $title, string $subtitle): void

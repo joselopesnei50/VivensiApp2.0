@@ -18,6 +18,12 @@
         <p class="text-muted mb-0 mt-1" style="font-size:.85rem;">Gerencie os artigos publicados na página inicial.</p>
     </div>
     <div class="d-flex align-items-center gap-2 flex-shrink-0" style="margin-top:4px;">
+        @php($pautaReview = \App\Models\BlogPauta::whereIn('status', ['sugerida', 'rascunho'])->count())
+        <a href="{{ route('admin.blog.pauta.index') }}"
+           class="btn {{ $pautaReview ? 'btn-primary' : 'btn-outline-secondary' }} fw-bold rounded-3 d-flex align-items-center gap-2">
+            <i class="fas fa-calendar-alt"></i> Pauta
+            @if($pautaReview)<span class="badge bg-white text-primary">{{ $pautaReview }}</span>@endif
+        </a>
         @php($pendingComments = \App\Models\BlogComment::pending()->count())
         <a href="{{ route('admin.blog.comments.index') }}"
            class="btn {{ $pendingComments ? 'btn-warning' : 'btn-outline-secondary' }} fw-bold rounded-3 d-flex align-items-center gap-2">

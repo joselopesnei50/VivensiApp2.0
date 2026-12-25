@@ -197,8 +197,20 @@ class Kernel extends ConsoleKernel
                      \Illuminate\Support\Facades\Log::error('❌ social:auto-plan falhou no scheduler.');
                  });
 
+        // Pauta do blog: publica na data os textos aprovados (nada sem aprovação)
+        $schedule->command('blog:pauta --publicar')->everyFifteenMinutes()->withoutOverlapping();
+        // Sugere temas para as datas livres e escreve os aprovados que estão chegando
+        $schedule->command('blog:pauta')
+                 ->dailyAt('07:10')
+                 ->withoutOverlapping()
+                 ->onFailure(function () {
+                     \Illuminate\Support\Facades\Log::error('❌ blog:pauta falhou no scheduler.');
+                 });
+
+        // Rascunho semanal antigo: só roda com a pauta automática desligada
         $schedule->command('blog:generate-draft')
                  ->weeklyOn(1, '08:00')
+                 ->when(fn () => empty(\App\Services\Blog\BlogAutoConfig::get()['enabled']))
                  ->withoutOverlapping()
                  ->onFailure(function () {
                      \Illuminate\Support\Facades\Log::error('❌ blog:generate-draft falhou no scheduler.');
