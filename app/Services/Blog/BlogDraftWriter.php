@@ -18,6 +18,7 @@ class BlogDraftWriter
     public function apply(Post $post, array $draft): Post
     {
         $notes = $draft['notes'] ?? [];
+        $oldContent = (string) $post->content;
 
         $post->fill([
             'title'            => $draft['title'],
@@ -27,7 +28,11 @@ class BlogDraftWriter
             'tags'             => $draft['tags'],
             // mantém o tema original (usado em "gerar de novo")
             'cover_meta'       => isset($draft['cover'])
-                ? array_merge(array_intersect_key((array) $post->cover_meta, ['theme' => true]), $draft['cover'])
+                ? array_merge(
+                    array_intersect_key((array) $post->cover_meta, ['theme' => true, 'pauta_id' => true]),
+                    $draft['cover'],
+                    !empty($draft['keyword']) ? ['keyword' => $draft['keyword']] : []
+                )
                 : $post->cover_meta,
             'ai_status'        => null,
             'ai_notes'         => $notes ? implode("\n", $notes) : null,
@@ -40,7 +45,79 @@ class BlogDraftWriter
         if (!empty($draft['cover'])) {
             $this->cover($post);
         }
+        $this->inlineImages($post, $draft, $oldContent);
         return $post->refresh();
+    }
+
+    /**
+     * Imagens do meio do texto: o passo a passo entra depois do primeiro
+     * parágrafo da primeira seção e o checklist logo abaixo do título
+     * "Checklist". Sem GD ou sem itens, o texto fica sem elas.
+     */
+    public function inlineImages(Post $post, array $draft, string $oldContent = ''): void
+    {
+        $this->deleteAutoImages($oldContent);
+        if (!BlogCoverService::available()) return;
+
+        $html = (string) $post->content;
+        $steps = array_values((array) ($draft['steps'] ?? []));
+        $check = array_values((array) ($draft['checklist'] ?? []));
+
+        try {
+            if (count($steps) >= 3) {
+                $title = (string) (($draft['steps_title'] ?? '') ?: 'Passo a passo');
+                $img = $this->storeImage($post, 'passos', $this->covers->renderList('passos', $title, $steps), 'Passo a passo: ' . $title);
+                $html = $this->insertAfterFirstSectionParagraph($html, $img);
+            }
+            if (count($check) >= 3) {
+                $img = $this->storeImage($post, 'checklist', $this->covers->renderList('checklist', 'Checklist da semana', $check), 'Checklist: ' . $post->title);
+                $html = $this->insertAfterHeading($html, 'Checklist', $img);
+            }
+        } catch (\Throwable $e) {
+            Log::error('BlogDraftWriter: falha nas imagens do texto', ['post_id' => $post->id, 'error' => $e->getMessage()]);
+        }
+
+        if ($html !== (string) $post->content) {
+            $post->forceFill(['content' => sanitize_user_html($html)])->save();
+        }
+    }
+
+    private function storeImage(Post $post, string $kind, string $png, string $alt): string
+    {
+        $path = 'blog/imagens/' . Str::limit($post->slug, 60, '') . "-{$kind}-" . now()->format('YmdHis') . '.png';
+        Storage::disk('public')->put($path, $png);
+        $size = @getimagesizefromstring($png) ?: [1200, 600];
+        return '<div><img src="/storage/' . $path . '" alt="' . e(Str::limit($alt, 140, '')) . '" width="' . (int) $size[0] . '" height="' . (int) $size[1] . '"></div>';
+    }
+
+    private function insertAfterFirstSectionParagraph(string $html, string $img): string
+    {
+        $h2 = stripos($html, '<h2');
+        if ($h2 === false) return $img . $html;
+        $p = stripos($html, '</p>', $h2);
+        if ($p === false) return $html . $img;
+        $p += 4;
+        return substr($html, 0, $p) . $img . substr($html, $p);
+    }
+
+    private function insertAfterHeading(string $html, string $heading, string $img): string
+    {
+        if (preg_match('#<h2[^>]*>\s*' . preg_quote($heading, '#') . '\s*</h2>#iu', $html, $m, PREG_OFFSET_CAPTURE)) {
+            $at = $m[0][1] + strlen($m[0][0]);
+            return substr($html, 0, $at) . $img . substr($html, $at);
+        }
+        // sem a seção: antes das perguntas frequentes, ou no fim
+        $faq = stripos($html, '<h2>Perguntas frequentes');
+        return $faq !== false ? substr($html, 0, $faq) . $img . substr($html, $faq) : $html . $img;
+    }
+
+    /** Apaga as imagens automáticas do texto anterior (ao gerar de novo). */
+    private function deleteAutoImages(string $html): void
+    {
+        if ($html === '' || !preg_match_all('#/storage/(blog/imagens/[A-Za-z0-9._-]+\.png)#', $html, $m)) return;
+        foreach (array_unique($m[1]) as $path) {
+            Storage::disk('public')->delete($path);
+        }
     }
 
     /**

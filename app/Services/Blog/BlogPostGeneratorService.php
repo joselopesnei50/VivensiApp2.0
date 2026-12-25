@@ -64,7 +64,7 @@ Nunca:
 - Perguntas retóricas em sequência, emojis, pontos de exclamação, texto em caixa alta.
 - Inventar números, percentuais, pesquisas, valores, prazos, nomes de editais, de órgãos ou de pessoas. Sem um dado confiável, fale de forma geral.
 - Citar artigo de lei sem ter certeza. Na dúvida, cite só a lei (por exemplo, Lei 13.019/2014, o Marco Regulatório das OSCs). Quando a regra depender do município ou do estado, diga isso.
-- Incluir links para outros sites. O único link permitido é https://vivensi.app.br.
+- Incluir links para outros sites. Os únicos links permitidos são https://vivensi.app.br e os artigos do próprio blog (https://vivensi.app.br/blog/...) que vierem na lista do pedido.
 - Prometer teste grátis, desconto ou resultado garantido.
 TXT;
 
@@ -90,15 +90,29 @@ TXT;
         if ($theme === '') {
             throw new RuntimeException('Tema obrigatório.');
         }
-        $label = self::themeLabel($theme);
+        return $this->generateFromBrief(['title' => self::themeLabel($theme)]);
+    }
 
-        $plan  = $this->plan($label);
-        $draft = $this->write($label, $plan);
-        [$final, $notes] = $this->review($draft);
+    /**
+     * Gera o post a partir de uma pauta: assunto, palavra-chave, ângulo,
+     * perguntas do leitor e artigos do blog que podem receber link.
+     *
+     * @param array{title:string, keyword?:string, angle?:string, questions?:array, links?:array} $brief
+     */
+    public function generateFromBrief(array $brief): array
+    {
+        $label = trim((string) ($brief['title'] ?? ''));
+        if ($label === '') {
+            throw new RuntimeException('Tema obrigatório.');
+        }
+
+        $plan  = $this->plan($label, $brief);
+        $draft = $this->write($label, $plan, $brief);
+        [$final, $notes] = $this->review($draft, $brief);
 
         // Se o revisor devolver algo muito menor, fica o texto da etapa 2
         if (mb_strlen(strip_tags($final)) < 0.7 * mb_strlen(strip_tags($draft))) {
-            Log::warning('BlogPostGenerator: revisão encurtou demais; mantido o texto original', ['theme' => $theme]);
+            Log::warning('BlogPostGenerator: revisão encurtou demais; mantido o texto original', ['tema' => $label]);
             $final = $draft;
         }
 
@@ -109,25 +123,32 @@ TXT;
             'content'          => $final,
             'meta_description' => $this->cut($plan['meta_description'] ?? ($plan['resumo'] ?? ''), 255),
             'tags'             => $this->cut(mb_strtolower((string) ($plan['tags'] ?? '')), 255),
+            'keyword'          => $this->cut($plan['palavra_chave'] ?? ($brief['keyword'] ?? ''), 120),
             'cover'            => [
                 'category'     => $this->cut($plan['categoria'] ?? 'Terceiro setor', 32),
                 'title'        => $this->cut($plan['titulo_capa'] ?? ($plan['titulo'] ?? $label), 80),
                 'subtitle'     => $this->cut($plan['subtitulo_capa'] ?? '', 90),
                 'illustration' => isset(BlogCoverService::ILLUSTRATIONS[$ill]) ? $ill : 'passos',
             ],
+            // imagens do meio do texto
+            'steps_title'      => $this->cut($plan['titulo_passos'] ?? '', 70),
+            'steps'            => $this->shortList($plan['passos'] ?? [], 6, 80),
+            'checklist'        => $this->shortList($plan['checklist'] ?? [], 7, 80),
             'notes'            => $notes,
         ];
     }
 
     // ------------------------------------------------------------------ etapas
 
-    private function plan(string $label): array
+    private function plan(string $label, array $brief = []): array
     {
         $ills = implode(', ', array_map(fn ($k, $v) => "\"$k\" ($v)", array_keys(BlogCoverService::ILLUSTRATIONS), BlogCoverService::ILLUSTRATIONS));
+        $pauta = $this->briefText($brief);
         $user = <<<PROMPT
 Planeje um post do blog sobre: **{$label}**.
-
+{$pauta}
 Pense em quem vai ler, na dúvida concreta que essa pessoa tem e no que ela vai conseguir fazer depois de ler.
+O texto precisa servir para quem procura o tema no Google: escolha uma palavra-chave principal (o que a pessoa digitaria) e use as perguntas que ela realmente faz.
 
 Responda APENAS com um objeto JSON válido, sem markdown, com estes campos:
 {
@@ -139,12 +160,18 @@ Responda APENAS com um objeto JSON válido, sem markdown, com estes campos:
   "subtitulo_capa": "complemento curto para a capa, até 60 caracteres, sem ponto final duplo",
   "categoria": "categoria do blog em 1 a 3 palavras (ex.: Captação de recursos, Prestação de contas, LGPD)",
   "ilustracao": "uma destas chaves: {$ills}",
-  "secoes": [{"titulo": "título da seção", "pontos": ["o que a seção explica, com o máximo de concretude"]}],
-  "exemplo": "um caso prático com uma organização fictícia, que será marcada como exemplo no texto",
-  "perguntas": ["3 perguntas frequentes reais sobre o tema"],
+  "palavra_chave": "a busca principal, em 2 a 5 palavras, como a pessoa digitaria no Google",
+  "secoes": [{"titulo": "título da seção", "pontos": ["o que a seção explica: quem faz, o quê, com que documento, em que ordem"]}],
+  "exemplo": "um caso prático com uma organização fictícia, com começo, problema e o que ela fez; será marcada como exemplo no texto",
+  "modelo": "um modelo pronto para o leitor copiar e adaptar (ex.: texto curto de ofício, roteiro de reunião, campos de uma planilha), ou vazio se não fizer sentido",
+  "titulo_passos": "título curto para a imagem de passo a passo, até 45 caracteres",
+  "passos": ["de 3 a 6 passos curtos (até 70 caracteres cada), na ordem em que o leitor deve fazer"],
+  "checklist": ["de 5 a 7 itens curtos (até 70 caracteres cada) que o leitor pode conferir esta semana"],
+  "links_internos": ["até 3 URLs da lista de artigos do blog que ajudam o leitor a ir além; deixe vazio se nenhum servir"],
+  "perguntas": ["3 a 4 perguntas frequentes reais sobre o tema"],
   "afirmacoes_legais": ["leis ou regras que o texto vai citar; deixe vazio se não tiver certeza"],
   "resumo": "resumo de 1 a 2 frases, até 200 caracteres",
-  "meta_description": "descrição para o Google, até 155 caracteres, com a palavra-chave do tema",
+  "meta_description": "descrição para o Google, até 155 caracteres, começando pela palavra-chave",
   "tags": "3 a 5 tags em minúsculas, separadas por vírgula"
 }
 Use de 4 a 6 seções.
@@ -154,25 +181,39 @@ PROMPT;
         if (!is_array($data) || empty($data['titulo']) || empty($data['secoes'])) {
             throw new RuntimeException('A IA devolveu um roteiro em formato inesperado. Tente novamente.');
         }
+        // só vale link para artigo que está na lista
+        $allowed = array_column($brief['links'] ?? [], 'url');
+        $data['links_internos'] = array_values(array_slice(array_filter(
+            (array) ($data['links_internos'] ?? []),
+            fn ($u) => is_string($u) && in_array($u, $allowed, true)
+        ), 0, 3));
         return $data;
     }
 
-    private function write(string $label, array $plan): string
+    private function write(string $label, array $plan, array $brief = []): string
     {
         $planJson = json_encode($plan, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        $kw = trim((string) ($plan['palavra_chave'] ?? ($brief['keyword'] ?? '')));
+        $links = $this->linksText($plan['links_internos'] ?? [], $brief['links'] ?? []);
         $user = <<<PROMPT
 Escreva o post sobre **{$label}** seguindo este roteiro:
 
 {$planJson}
 
 Estrutura obrigatória:
-1. Abertura em 2 parágrafos curtos, sem título: uma situação real que o leitor reconhece e o que ele vai aprender.
-2. As seções do roteiro, cada uma com <h2>. Use <h3> só se ajudar. Explique o "como", não só o "o quê".
-3. Uma seção <h2>Na prática</h2> com o exemplo do roteiro. A organização é fictícia: escreva "(exemplo)" logo depois do nome dela.
-4. Uma seção <h2>Checklist</h2> com uma <ul> de 5 a 8 itens que o leitor pode fazer esta semana.
-5. Uma seção <h2>Perguntas frequentes</h2> com as 3 perguntas em <h3> e a resposta em <p>.
-6. Um fechamento <h2>Próximo passo</h2> com 1 parágrafo. Pode citar a Vivensi uma única vez, como ferramenta para organizar o que foi explicado, com link para https://vivensi.app.br. Sem tom de propaganda.
+1. Abertura em 2 parágrafos curtos, sem título: uma situação real que o leitor reconhece e o que ele vai aprender. A palavra-chave "{$kw}" aparece no primeiro parágrafo, de forma natural.
+2. As seções do roteiro, cada uma com <h2>. Use <h3> só se ajudar. Explique o "como", não só o "o quê". Use a palavra-chave ou uma variação em pelo menos um <h2>.
+3. Uma seção <h2>Na prática</h2> com o exemplo do roteiro, contado como uma pequena história (situação, problema, o que fizeram, resultado). A organização é fictícia: escreva "(exemplo)" logo depois do nome dela.
+4. Se o roteiro tiver "modelo", uma seção <h2>Modelo pronto para usar</h2> com o modelo dentro de <blockquote>, para o leitor copiar e adaptar.
+5. Uma seção <h2>Checklist</h2> com uma <ul> com os itens do checklist do roteiro.
+6. Uma seção <h2>Perguntas frequentes</h2> com as perguntas em <h3> e a resposta em um <p> direto, de 2 a 4 frases.
+7. Um fechamento <h2>Próximo passo</h2> com 1 parágrafo. Pode citar a Vivensi uma única vez, como ferramenta para organizar o que foi explicado, com link para https://vivensi.app.br. Sem tom de propaganda.
 
+Para não ficar genérico:
+- Cada seção traz pelo menos uma ação concreta: quem faz, o que faz, com que documento ou ferramenta e quando.
+- Prefira exemplos do dia a dia de uma organização pequena a explicações abstratas.
+- Não repita a mesma ideia em seções diferentes.
+{$links}
 Tamanho: de 1.200 a 1.500 palavras.
 Formato: só HTML, com as tags <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>, <blockquote> e <a href>. Sem <h1>, sem estilos, sem scripts, sem crases de código. Comece direto pelo primeiro <p>.
 
@@ -187,8 +228,10 @@ PROMPT;
     }
 
     /** @return array{0:string,1:array<int,string>} */
-    private function review(string $html): array
+    private function review(string $html, array $brief = []): array
     {
+        $blogLinks = array_column($brief['links'] ?? [], 'url');
+        $allowedLinks = $blogLinks ? "https://vivensi.app.br e estes artigos do blog: " . implode(', ', $blogLinks) : 'https://vivensi.app.br';
         $user = <<<PROMPT
 Você é o editor do blog. Revise o post abaixo e devolva a versão final.
 
@@ -197,7 +240,8 @@ O que fazer:
 - Quebre frases com mais de 25 palavras e parágrafos com mais de 3 frases.
 - Troque termos vagos por instruções concretas, sem inventar dados.
 - Remova números, prazos, valores ou artigos de lei de que você não tenha certeza, ou deixe a frase mais geral.
-- Garanta que a organização do exemplo esteja marcada com "(exemplo)" e que o único link seja https://vivensi.app.br.
+- Garanta que a organização do exemplo esteja marcada com "(exemplo)" e que os únicos links sejam: {$allowedLinks}. Remova qualquer outro link.
+- Troque trechos genéricos ("é fundamental", "busque se organizar") por uma ação concreta, sem inventar dados.
 - Mantenha a estrutura, as seções e o tamanho (no máximo 10% mais curto).
 
 Formato da resposta:
@@ -223,6 +267,40 @@ PROMPT;
     }
 
     // ------------------------------------------------------------------ apoio
+
+    private function briefText(array $brief): string
+    {
+        $out = [];
+        if (!empty($brief['keyword'])) $out[] = 'Palavra-chave sugerida na pauta: ' . $brief['keyword'];
+        if (!empty($brief['angle']))   $out[] = 'Ângulo combinado na pauta: ' . $brief['angle'];
+        $qs = array_values(array_filter(array_map('trim', (array) ($brief['questions'] ?? []))));
+        if ($qs) $out[] = "Perguntas que o leitor faz (use como perguntas frequentes):\n- " . implode("\n- ", $qs);
+        $links = $brief['links'] ?? [];
+        if ($links) {
+            $out[] = "Artigos já publicados no blog (pode escolher até 3 para \"links_internos\"):\n"
+                . implode("\n", array_map(fn ($l) => '- ' . $l['title'] . ' — ' . $l['url'], $links));
+        }
+        return $out ? "\n" . implode("\n\n", $out) . "\n" : '';
+    }
+
+    private function linksText(array $chosen, array $all): string
+    {
+        if (!$chosen) return '';
+        $titles = array_column($all, 'title', 'url');
+        $lines = array_map(fn ($u) => '- <a href="' . $u . '">' . ($titles[$u] ?? $u) . '</a>', $chosen);
+        return "- Coloque estes links para outros artigos do blog dentro do texto, onde fizerem sentido, com o título como texto do link (no máximo uma vez cada):\n"
+            . implode("\n", $lines) . "\n";
+    }
+
+    private function shortList($items, int $max, int $len): array
+    {
+        $out = [];
+        foreach ((array) $items as $it) {
+            $it = trim(strip_tags((string) $it));
+            if ($it !== '') $out[] = $this->cut($it, $len);
+        }
+        return array_slice($out, 0, $max);
+    }
 
     private function context(): string
     {

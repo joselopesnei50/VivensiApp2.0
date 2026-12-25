@@ -149,6 +149,17 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         ]);
 
         // CMS Blog
+        Route::get('/blog-pauta',                           [App\Http\Controllers\Admin\BlogPautaController::class, 'index'])->name('admin.blog.pauta.index');
+        Route::post('/blog-pauta/config',                   [App\Http\Controllers\Admin\BlogPautaController::class, 'saveConfig'])->name('admin.blog.pauta.config');
+        Route::post('/blog-pauta/sugerir',                  [App\Http\Controllers\Admin\BlogPautaController::class, 'suggest'])->name('admin.blog.pauta.suggest')->middleware('throttle:4,1');
+        Route::post('/blog-pauta/aprovar-todas',            [App\Http\Controllers\Admin\BlogPautaController::class, 'approveAll'])->name('admin.blog.pauta.approve-all');
+        Route::post('/blog-pauta',                          [App\Http\Controllers\Admin\BlogPautaController::class, 'store'])->name('admin.blog.pauta.store');
+        Route::post('/blog-pauta/{pauta}/editar',           [App\Http\Controllers\Admin\BlogPautaController::class, 'update'])->whereNumber('pauta')->name('admin.blog.pauta.update');
+        Route::post('/blog-pauta/{pauta}/aprovar',          [App\Http\Controllers\Admin\BlogPautaController::class, 'approve'])->whereNumber('pauta')->name('admin.blog.pauta.approve');
+        Route::post('/blog-pauta/{pauta}/descartar',        [App\Http\Controllers\Admin\BlogPautaController::class, 'discard'])->whereNumber('pauta')->name('admin.blog.pauta.discard');
+        Route::post('/blog-pauta/{pauta}/escrever',         [App\Http\Controllers\Admin\BlogPautaController::class, 'write'])->whereNumber('pauta')->name('admin.blog.pauta.write')->middleware('throttle:6,1');
+        Route::post('/blog-pauta/{pauta}/aprovar-texto',    [App\Http\Controllers\Admin\BlogPautaController::class, 'approveText'])->whereNumber('pauta')->name('admin.blog.pauta.approve-text');
+        Route::post('/blog-pauta/{pauta}/desagendar',       [App\Http\Controllers\Admin\BlogPautaController::class, 'unschedule'])->whereNumber('pauta')->name('admin.blog.pauta.unschedule');
         Route::get('/blog-comentarios',                     [App\Http\Controllers\Admin\BlogCommentController::class, 'index'])->name('admin.blog.comments.index');
         Route::post('/blog-comentarios/{comment}/aprovar',  [App\Http\Controllers\Admin\BlogCommentController::class, 'approve'])->name('admin.blog.comments.approve');
         Route::post('/blog-comentarios/{comment}/recusar',  [App\Http\Controllers\Admin\BlogCommentController::class, 'reject'])->name('admin.blog.comments.reject');

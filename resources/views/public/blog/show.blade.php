@@ -4,7 +4,7 @@
 @section('meta_description', \Illuminate\Support\Str::limit(strip_tags($post->meta_description ?: ($post->excerpt ?: $post->content)), 160))
 
 @push('meta')
-    @php($shareImage = $post->image ? url($post->image) : asset('img/novalogo.png'))
+    @php $shareImage = $post->image ? url($post->image) : asset('img/novalogo.png'); @endphp
     <link rel="canonical" href="{{ route('public.blog.show', $post->slug) }}">
     <meta property="og:type" content="article">
     <meta property="og:site_name" content="Vivensi">
@@ -17,6 +17,28 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="{{ $shareImage }}">
     @if($post->published_at)<meta property="article:published_time" content="{{ \Carbon\Carbon::parse($post->published_at)->toIso8601String() }}">@endif
+    @php
+        $ldArticle = [
+            '@context' => 'https://schema.org', '@type' => 'BlogPosting',
+            'headline' => \Illuminate\Support\Str::limit($post->title, 110, ''),
+            'description' => \Illuminate\Support\Str::limit(strip_tags($post->meta_description ?: ($post->excerpt ?: $post->content)), 200),
+            'image' => [$shareImage],
+            'mainEntityOfPage' => route('public.blog.show', $post->slug),
+            'author' => ['@type' => 'Organization', 'name' => 'Equipe Vivensi', 'url' => url('/')],
+            'publisher' => ['@type' => 'Organization', 'name' => 'Vivensi', 'logo' => ['@type' => 'ImageObject', 'url' => asset('img/novalogo.png')]],
+            'inLanguage' => 'pt-BR',
+        ];
+        if ($post->published_at) $ldArticle['datePublished'] = \Carbon\Carbon::parse($post->published_at)->toIso8601String();
+        if ($post->updated_at) $ldArticle['dateModified'] = $post->updated_at->toIso8601String();
+        if ($post->tags) $ldArticle['keywords'] = $post->tags;
+        $faq = $post->faqItems();
+        $ldFaq = $faq ? ['@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => array_map(fn ($f) => [
+            '@type' => 'Question', 'name' => $f['q'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f['a']],
+        ], $faq)] : null;
+        $ldFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP;
+    @endphp
+    <script type="application/ld+json">{!! json_encode($ldArticle, $ldFlags) !!}</script>
+    @if($ldFaq)<script type="application/ld+json">{!! json_encode($ldFaq, $ldFlags) !!}</script>@endif
 @endpush
 
 @section('content')
@@ -82,6 +104,8 @@
     }
     
     .article-content p { margin-bottom: 25px; }
+    .article-content img { display: block; max-width: 100%; height: auto; border-radius: 18px; margin: 8px 0 32px;
+        box-shadow: 0 18px 40px -22px rgba(15, 23, 42, .35); }
     
     .article-content h2 { 
         color: var(--secondary); 
