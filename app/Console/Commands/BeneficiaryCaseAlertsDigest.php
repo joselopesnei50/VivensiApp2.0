@@ -52,7 +52,7 @@ class BeneficiaryCaseAlertsDigest extends Command
                 ? ($violacao === 1 ? 'Inclui 1 possível violação de direitos sem Conselho Tutelar. ' : "Inclui {$violacao} possíveis violações de direitos sem Conselho Tutelar. ").'Veja no acompanhamento.'
                 : 'Atendimentos e encaminhamentos parados. Veja no acompanhamento de beneficiários.';
 
-            $sent += Notification::toUsers($userIds, $title, $msg, route('ngo.beneficiaries.cases', [], false), $violacao ? 'danger' : 'warning', (int) $tenantId);
+            $sent += Notification::toUsers($userIds, $title, $msg, route('ngo.beneficiaries.cases', [], false), $violacao ? 'danger' : 'warning', (int) $tenantId, 'beneficiarios');
         }
 
         $this->info("Avisos criados: {$sent}");

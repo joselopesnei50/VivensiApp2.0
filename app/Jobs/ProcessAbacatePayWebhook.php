@@ -563,6 +563,7 @@ class ProcessAbacatePayWebhook implements ShouldQueue
                     ->where('title', 'Pagamento recebido')->where('created_at', '>=', now()->subMinutes(10))->exists();
                 if (!$jaAvisado) \App\Models\Notification::create([
                     'user_id' => $u->id,
+                    'category' => 'faturas',
                     'title'   => 'Pagamento confirmado',
                     'message' => 'Sua assinatura Vivensi está ativa. Bom trabalho!',
                     'type'    => 'success',

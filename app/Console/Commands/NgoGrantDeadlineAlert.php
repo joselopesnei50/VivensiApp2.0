@@ -40,7 +40,7 @@ class NgoGrantDeadlineAlert extends Command
 
             \App\Models\Notification::toUsers($managers->where('role', '!=', 'super_admin')->pluck('id'),
                 $daysLeft <= 1 ? 'Prazo do edital é amanhã' : "Prazo do edital em {$daysLeft} dias",
-                mb_strimwidth((string) $grant->title, 0, 140, '…'), '/ngo/grants/' . $grant->id, $daysLeft <= 1 ? 'danger' : 'warning', (int) $grant->tenant_id);
+                mb_strimwidth((string) $grant->title, 0, 140, '…'), '/ngo/grants/' . $grant->id, $daysLeft <= 1 ? 'danger' : 'warning', (int) $grant->tenant_id, 'prazos');
 
             foreach ($managers as $manager) {
                 try {

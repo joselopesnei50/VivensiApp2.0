@@ -116,6 +116,7 @@ Route::middleware(['auth', 'subscription'])->group(function () {
     Route::post('/push/subscriptions',        [App\Http\Controllers\PushSubscriptionController::class, 'store'])->name('push.subscribe')->middleware('throttle:20,1');
     Route::post('/push/subscriptions/remove', [App\Http\Controllers\PushSubscriptionController::class, 'destroy'])->name('push.unsubscribe')->middleware('throttle:20,1');
     Route::post('/push/test',                 [App\Http\Controllers\PushSubscriptionController::class, 'test'])->name('push.test')->middleware('throttle:5,1');
+    Route::post('/push/preferencias',         [App\Http\Controllers\PushPreferencesController::class, 'update'])->name('push.preferences')->middleware('throttle:60,1');
     Route::post('/api/notifications/{id}/read',   [App\Http\Controllers\NotificationController::class, 'markAsRead']);
     Route::post('/api/notifications/read-all',    [App\Http\Controllers\NotificationController::class, 'markAllAsRead']);
 
