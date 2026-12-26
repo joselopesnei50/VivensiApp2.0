@@ -208,6 +208,7 @@
         @media (max-width: 420px) { .field-pair { grid-template-columns: 1fr; gap: 0; } }
         @media (prefers-reduced-motion: reduce) { .btn-login, .btn-login:hover { transition: none; transform: none; } }
     </style>
+    @include('partials.pwa.head')
 </head>
 <body>
 

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#08347a">
+<title>Sem conexão · Vivensi</title>
+<link rel="icon" type="image/png" href="/img/favicon.png">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; }
+  .card { max-width: 380px; width: 100%; text-align: center; background: #fff; border: 1px solid #e2e8f0; border-radius: 24px; padding: 36px 28px; box-shadow: 0 20px 50px -24px rgba(15,23,42,.25); }
+  img { width: 72px; height: 72px; border-radius: 18px; }
+  h1 { font-size: 1.35rem; margin: 20px 0 8px; }
+  p { color: #64748b; line-height: 1.55; margin: 0 0 24px; font-size: .95rem; }
+  button { width: 100%; border: 0; border-radius: 999px; background: #08347a; color: #fff; font-weight: 700; font-size: 1rem; padding: 14px 20px; cursor: pointer; }
+  button:hover { background: #0b4aa8; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <img src="/img/app/icon-192.png" alt="Vivensi">
+    <h1>Sem conexão com a internet</h1>
+    <p>A Vivensi precisa de internet para mostrar os dados da sua organização. Confira o Wi-Fi ou os dados móveis e tente de novo.</p>
+    <button type="button" onclick="location.reload()">Tentar de novo</button>
+  </div>
+  <script>window.addEventListener('online', function () { location.reload(); });</script>
+</body>
+</html>
