@@ -55,6 +55,7 @@
     function enhance(input) {
         if (input.dataset.camReady) return;
         input.dataset.camReady = '1';
+        var wasRequired = input.required;
         var wrap = document.createElement('div');
         input.parentNode.insertBefore(wrap, input);
         wrap.appendChild(input);
@@ -76,7 +77,8 @@
         function show(file) {
             if (!file) { prev.classList.remove('show'); return; }
             var th = prev.querySelector('.th');
-            if (/^image\//.test(file.type)) { th.style.backgroundImage = 'url(' + URL.createObjectURL(file) + ')'; th.innerHTML = ''; }
+            if (th.dataset.url) { URL.revokeObjectURL(th.dataset.url); th.dataset.url = ''; }
+            if (/^image\//.test(file.type)) { th.dataset.url = URL.createObjectURL(file); th.style.backgroundImage = 'url(' + th.dataset.url + ')'; th.innerHTML = ''; }
             else { th.style.backgroundImage = ''; th.innerHTML = '<i class="fas fa-file-pdf"></i>'; }
             prev.querySelector('.nm').innerHTML = '';
             var nm = document.createElement('span'); nm.textContent = file.name;
@@ -102,14 +104,18 @@
         }
         box.querySelector('[data-cam]').addEventListener('click', function () { cam.click(); });
         box.querySelector('[data-pick]').addEventListener('click', function () { input.click(); });
+        // navegador antigo: devolve o envio ao campo original
+        function back() {
+            if (!input.name && cam.name) { input.name = cam.name; cam.removeAttribute('name'); cam.value = ''; input.required = wasRequired; }
+        }
         box.querySelector('[data-clear]').addEventListener('click', function () {
-            input.value = ''; cam.value = '';
-            if (!input.name && cam.name) { input.name = cam.name; cam.removeAttribute('name'); }
+            input.value = ''; cam.value = ''; back();
             show(null);
         });
         cam.addEventListener('change', function () { if (cam.files[0]) put(cam.files[0], true); });
         input.addEventListener('change', function (e) {
             if (!e.isTrusted) return; // a troca feita aqui mesmo
+            back();
             var f = input.files[0];
             if (f && /^image\//.test(f.type) && f.size >= SHRINK_FROM) put(f, false); else show(f);
         });

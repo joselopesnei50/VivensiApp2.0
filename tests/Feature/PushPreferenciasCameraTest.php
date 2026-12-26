@@ -131,7 +131,8 @@ it('a tela de avisos mostra a escolha com o que já foi salvo', function () {
         ->toContain('Despesas para aprovar')
         ->not->toContain('Avaliações baixas')
         ->toMatch('#data-cat="faturas" aria-label="Faturas e pagamentos"\s*>#')
-        ->toMatch('#data-cat="prazos" aria-label="Prazos"\s*checked#');
+        ->toMatch('#data-cat="prazos" aria-label="Prazos"\s*checked#')
+        ->toContain('/notifications#pp-card');
 });
 
 it('sem as chaves no servidor, a tela de avisos não mostra a escolha', function () {
