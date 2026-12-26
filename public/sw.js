@@ -8,7 +8,7 @@
  *   - só arquivos estáticos (CSS, JS, fontes, imagens do sistema) ficam
  *     guardados, e mesmo eles vêm primeiro da rede (versão sempre nova).
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const STATIC_CACHE = 'vivensi-static-' + VERSION;
 const OFFLINE_URL = '/offline.html';
 const PRECACHE = [OFFLINE_URL, '/img/app/icon-192.png', '/img/favicon.png'];
@@ -54,3 +54,36 @@ self.addEventListener('fetch', (event) => {
   }
   // Todo o resto (API, uploads, /storage, Livewire...) segue direto, sem passar por aqui.
 });
+
+// ── Avisos no celular (Web Push) ────────────────────────────────────────────
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { title: 'Vivensi', body: event.data ? event.data.text() : '' }; }
+  const title = d.title || 'Vivensi';
+  event.waitUntil(self.registration.showNotification(title, {
+    body: d.body || '',
+    icon: d.icon || '/img/app/icon-192.png',
+    badge: d.badge || '/img/app/badge-96.png',
+    tag: d.tag || undefined,
+    lang: 'pt-BR',
+    data: { url: d.url || '/dashboard' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const path = (event.notification.data && event.notification.data.url) || '/dashboard';
+  const target = new URL(path, self.location.origin);
+  if (target.origin !== self.location.origin) return;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if (new URL(w.url).origin === self.location.origin && 'focus' in w) {
+        try { await w.navigate(target.href); } catch (e) {}
+        return w.focus();
+      }
+    }
+    return self.clients.openWindow(target.href);
+  })());
+});
+

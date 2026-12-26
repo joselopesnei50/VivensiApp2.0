@@ -47,6 +47,19 @@ class StageOverdueAlert extends Command
                 ->whereNotNull('email')
                 ->get();
 
+            // resumo no sininho/celular: repete só se mudar ou depois de 7 dias
+            $sig = $stages->pluck('id')->sort()->implode(',');
+            if (\App\Services\Push\DigestGate::shouldSend("stages:{$tenantId}", $sig)) {
+                $n = $stages->count();
+                $first = $stages->first();
+                \App\Models\Notification::toUsers($managers->where('role', '!=', 'super_admin')->pluck('id'),
+                    $n === 1 ? 'Etapa de projeto atrasada' : "{$n} etapas de projeto atrasadas",
+                    $n === 1
+                        ? mb_strimwidth('"' . $first->title . '" · ' . ($first->project->name ?? 'projeto'), 0, 150, '…')
+                        : 'Veja quais etapas passaram do prazo e atualize o andamento.',
+                    $n === 1 && $first->project ? '/projects/' . $first->project->id : '/projects', 'warning', (int) $tenantId);
+            }
+
             foreach ($managers as $manager) {
                 try {
                     Mail::to($manager->email)->queue(

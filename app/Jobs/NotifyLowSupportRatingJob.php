@@ -32,6 +32,13 @@ class NotifyLowSupportRatingJob implements ShouldQueue
         if (!$ticket || $ticket->rating === null || $ticket->rating > 2) return;
 
         $org = $ticket->tenant->name ?? ($ticket->user->name ?? 'Cliente');
+
+        if ($this->attempts() <= 1) {
+            \App\Models\Notification::toUsers(\App\Models\Notification::superAdminIds(),
+                "Avaliação {$ticket->rating}/5 no suporte · {$org}",
+                $ticket->rating_comment ? Str::limit($ticket->rating_comment, 150) : 'Chamado #' . str_pad((string) $ticket->id, 5, '0', STR_PAD_LEFT) . ': vale ligar para o cliente hoje.',
+                route('support.show', $ticket->id, false), 'danger');
+        }
         $lines = [
             '*Avaliação baixa no suporte*',
             'Chamado #' . str_pad((string) $ticket->id, 5, '0', STR_PAD_LEFT) . ' · ' . $org,

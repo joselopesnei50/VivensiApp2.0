@@ -38,6 +38,10 @@ class NgoGrantDeadlineAlert extends Command
                 ->whereNotNull('email')
                 ->get();
 
+            \App\Models\Notification::toUsers($managers->where('role', '!=', 'super_admin')->pluck('id'),
+                $daysLeft <= 1 ? 'Prazo do edital é amanhã' : "Prazo do edital em {$daysLeft} dias",
+                mb_strimwidth((string) $grant->title, 0, 140, '…'), '/ngo/grants/' . $grant->id, $daysLeft <= 1 ? 'danger' : 'warning', (int) $grant->tenant_id);
+
             foreach ($managers as $manager) {
                 try {
                     Mail::to($manager->email)->queue(

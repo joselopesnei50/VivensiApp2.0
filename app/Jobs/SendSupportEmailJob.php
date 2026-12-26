@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Notification;
 use App\Models\SupportTicket;
 use App\Services\BrevoService;
 use Illuminate\Bus\Queueable;
@@ -30,6 +31,11 @@ class SendSupportEmailJob implements ShouldQueue
     {
         $ticket = SupportTicket::with('user')->find($this->ticketId);
         if (!$ticket) return;
+
+        // sininho + celular: só na 1ª tentativa (o e-mail pode ser tentado de novo)
+        if ($this->attempts() <= 1) {
+            $this->notifyBell($ticket);
+        }
 
         try {
             if ($this->kind === 'closed') {
@@ -60,6 +66,25 @@ class SendSupportEmailJob implements ShouldQueue
         } catch (\Throwable $e) {
             Log::warning("SendSupportEmailJob ticket #{$this->ticketId}: {$e->getMessage()}");
             throw $e;
+        }
+    }
+
+    private function notifyBell(SupportTicket $ticket): void
+    {
+        $num = '#'.str_pad((string) $ticket->id, 5, '0', STR_PAD_LEFT);
+        $link = route('support.show', $ticket->id, false);
+
+        if ($this->kind === 'closed') {
+            Notification::toUsers([$ticket->user_id], "Chamado {$num} encerrado",
+                'Conte como foi o atendimento: leva 10 segundos.', $link, 'success', $ticket->tenant_id);
+        } elseif ($this->isAdminReply) {
+            Notification::toUsers([$ticket->user_id], "Respondemos seu chamado {$num}",
+                mb_strimwidth((string) $ticket->subject, 0, 120, '…'), $link, 'info', $ticket->tenant_id);
+        } else {
+            $org = optional(\App\Models\Tenant::find($ticket->tenant_id))->name;
+            $quem = $this->replierName ?: ($ticket->user->name ?? 'Cliente');
+            Notification::toUsers(Notification::superAdminIds(), "Suporte {$num}".($org ? " · {$org}" : ''),
+                $quem.': '.mb_strimwidth((string) $ticket->subject, 0, 110, '…'), $link, 'warning');
         }
     }
 }

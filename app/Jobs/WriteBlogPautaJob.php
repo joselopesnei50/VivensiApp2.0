@@ -56,6 +56,10 @@ class WriteBlogPautaJob implements ShouldQueue
         $writer->apply($post, $draft);
 
         $pauta->update(['status' => BlogPauta::RASCUNHO, 'post_id' => $post->id, 'error' => null]);
+
+        \App\Models\Notification::toUsers(\App\Models\Notification::superAdminIds(), 'Texto do blog pronto para revisar',
+            mb_strimwidth($post->title.' · vai ao ar em '.$pauta->scheduled_for->format('d/m'), 0, 160, '…'),
+            '/admin/blog-pauta?aba=revisar', 'info');
         Log::info('Blog: texto da pauta escrito', ['pauta_id' => $pauta->id, 'post_id' => $post->id]);
     }
 

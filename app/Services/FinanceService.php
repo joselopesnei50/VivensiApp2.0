@@ -139,11 +139,19 @@ class FinanceService
     private function notifyManagersOfPendingExpense(Transaction $transaction, User $requester): void
     {
         try {
-            User::where('tenant_id', $requester->tenant_id)
+            $managers = User::where('tenant_id', $requester->tenant_id)
                 ->whereIn('role', ['manager', 'ngo', 'super_admin'])
                 ->whereNotNull('email')
-                ->get()
-                ->each(fn($m) => Mail::to($m->email)->queue(
+                ->get();
+
+            \App\Models\Notification::toUsers(
+                $managers->where('role', '!=', 'super_admin')->where('id', '!=', $requester->id)->pluck('id'),
+                'Despesa esperando aprovação',
+                mb_strimwidth($requester->name . ' lançou R$ ' . number_format((float) $transaction->amount, 2, ',', '.') . ' · ' . $transaction->description, 0, 160, '…'),
+                '/transactions', 'warning', (int) $requester->tenant_id
+            );
+
+            $managers->each(fn($m) => Mail::to($m->email)->queue(
                     new PendingExpenseApprovalMail($transaction, $requester)
                 ));
         } catch (\Throwable $e) {

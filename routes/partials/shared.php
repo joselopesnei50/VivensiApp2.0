@@ -112,6 +112,10 @@ Route::middleware(['auth', 'subscription'])->group(function () {
     Route::post('/notifications/read-all',        [App\Http\Controllers\NotificationController::class, 'markAllAsReadWeb'])->name('notifications.read_all');
     Route::get('/api/notifications',              [App\Http\Controllers\NotificationController::class, 'index']);
     Route::get('/api/notifications/unread-count', [App\Http\Controllers\NotificationController::class, 'unreadCount']);
+    // Avisos no celular (Web Push) deste aparelho
+    Route::post('/push/subscriptions',        [App\Http\Controllers\PushSubscriptionController::class, 'store'])->name('push.subscribe')->middleware('throttle:20,1');
+    Route::post('/push/subscriptions/remove', [App\Http\Controllers\PushSubscriptionController::class, 'destroy'])->name('push.unsubscribe')->middleware('throttle:20,1');
+    Route::post('/push/test',                 [App\Http\Controllers\PushSubscriptionController::class, 'test'])->name('push.test')->middleware('throttle:5,1');
     Route::post('/api/notifications/{id}/read',   [App\Http\Controllers\NotificationController::class, 'markAsRead']);
     Route::post('/api/notifications/read-all',    [App\Http\Controllers\NotificationController::class, 'markAllAsRead']);
 
