@@ -350,8 +350,38 @@ it('a tela mostra a pauta com os botões certos para cada etapa', function () {
         ->assertOk()
         ->assertSee('Pauta do blog')
         ->assertSee('Tema sugerido X')->assertSee('Aprovar tema')
-        ->assertSee('Texto para revisar')->assertSee('Aprovar e publicar em 14/01')
+        ->assertSee('Texto para revisar')->assertSee('Revisar texto')->assertSee('data-when="14/01 às 09:00"', false)
         ->assertDontSee('Tema descartado Z');
+});
+
+it('a tela abre na primeira aba com trabalho e aceita ?aba=', function () {
+    $admin = pautaAdmin();
+    makePauta(['status' => BlogPauta::RASCUNHO, 'post_id' => makePautaPost()->id]);
+
+    $html = $this->actingAs($admin)->get('/admin/blog-pauta')->assertOk()->getContent();
+    expect($html)->toMatch('/class="pt-tab active[^"]*" data-pt-tab="revisar"/');
+
+    $html = $this->actingAs($admin)->get('/admin/blog-pauta?aba=calendario')->assertOk()->getContent();
+    expect($html)->toMatch('/class="active" data-pt-view="calendario"/')
+        ->and($html)->toContain('livre');
+
+    $this->actingAs($admin)->get('/admin/blog-pauta?aba=<script>')->assertOk();
+});
+
+it('a prévia mostra o texto e o que a IA pediu para conferir', function () {
+    $post = Post::create(['title' => 'Texto revisável', 'slug' => 'texto-revisavel', 'is_published' => false,
+        'content' => '<h2>Seção</h2><p>Parágrafo.</p><script>alert(1)</script>', 'ai_notes' => "- Confirmar o prazo no termo\n- Confirmar o artigo 11"]);
+    $p = makePauta(['status' => BlogPauta::RASCUNHO, 'post_id' => $post->id]);
+
+    $this->actingAs(pautaAdmin())->get("/admin/blog-pauta/{$p->id}/previa")
+        ->assertOk()->assertSee('Antes de aprovar, confira')->assertSee('Confirmar o prazo no termo')
+        ->assertSee('<h2>Seção</h2>', false)->assertDontSee('<script>alert(1)</script>', false);
+
+    $semTexto = makePauta(['status' => BlogPauta::APROVADA]);
+    $this->actingAs(pautaAdmin())->get("/admin/blog-pauta/{$semTexto->id}/previa")->assertNotFound();
+
+    $ngo = User::factory()->create(['role' => 'ngo']);
+    $this->actingAs($ngo)->get("/admin/blog-pauta/{$p->id}/previa")->assertStatus(403);
 });
 
 it('só o super admin acessa a pauta', function () {

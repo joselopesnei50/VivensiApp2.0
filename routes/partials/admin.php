@@ -155,6 +155,7 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('/blog-pauta/aprovar-todas',            [App\Http\Controllers\Admin\BlogPautaController::class, 'approveAll'])->name('admin.blog.pauta.approve-all');
         Route::post('/blog-pauta',                          [App\Http\Controllers\Admin\BlogPautaController::class, 'store'])->name('admin.blog.pauta.store');
         Route::post('/blog-pauta/{pauta}/editar',           [App\Http\Controllers\Admin\BlogPautaController::class, 'update'])->whereNumber('pauta')->name('admin.blog.pauta.update');
+        Route::get('/blog-pauta/{pauta}/previa',            [App\Http\Controllers\Admin\BlogPautaController::class, 'preview'])->whereNumber('pauta')->name('admin.blog.pauta.preview');
         Route::post('/blog-pauta/{pauta}/aprovar',          [App\Http\Controllers\Admin\BlogPautaController::class, 'approve'])->whereNumber('pauta')->name('admin.blog.pauta.approve');
         Route::post('/blog-pauta/{pauta}/descartar',        [App\Http\Controllers\Admin\BlogPautaController::class, 'discard'])->whereNumber('pauta')->name('admin.blog.pauta.discard');
         Route::post('/blog-pauta/{pauta}/escrever',         [App\Http\Controllers\Admin\BlogPautaController::class, 'write'])->whereNumber('pauta')->name('admin.blog.pauta.write')->middleware('throttle:6,1');
