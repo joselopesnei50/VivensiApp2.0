@@ -226,6 +226,7 @@ it('suporte: resposta e encerramento avisam o cliente; mensagem do cliente avisa
     expect($equipe->title)->toBe("Suporte #{$num} · OSC Girassol")
         ->and($equipe->message)->toBe('Maria: Não consigo gerar o PIX')
         ->and($equipe->link)->toBe("/support/{$t->id}");
+    expect(Notification::withoutGlobalScopes()->pluck('category')->unique()->all())->toBe(['suporte']);
 });
 
 it('faturas: vencida e paga entram no sininho uma vez', function () {
@@ -242,7 +243,8 @@ it('faturas: vencida e paga entram no sininho uma vez', function () {
     $ns = Notification::withoutGlobalScopes()->where('user_id', $this->ngo->id)->orderBy('id')->get();
     expect($ns->pluck('title')->all())->toBe(['Fatura vencida', 'Pagamento recebido'])
         ->and($ns[0]->message)->toContain('R$ 349,90')->toContain('18/11')
-        ->and($ns[0]->link)->toBe('/minha-conta/faturas');
+        ->and($ns[0]->link)->toBe('/minha-conta/faturas')
+        ->and($ns->pluck('category')->unique()->all())->toBe(['faturas']);
     Carbon::setTestNow();
 });
 
@@ -264,6 +266,7 @@ it('prazos: edital perto do prazo e etapas atrasadas (sem repetir todo dia)', fu
 
     $etapas = Notification::withoutGlobalScopes()->where('user_id', $this->ngo->id)->where('title', 'Etapa de projeto atrasada')->get();
     expect($etapas)->toHaveCount(1)->and($etapas[0]->message)->toBe('"Comprar sementes" · Horta Comunitária');
+    expect($n->category)->toBe('prazos')->and($etapas[0]->category)->toBe('prazos');
 });
 
 it('a mesma situação não repete o resumo antes de 7 dias; mudou, avisa de novo', function () {
@@ -290,7 +293,8 @@ it('beneficiários: resumo diário só com a contagem, sem nome, para os gestore
         ->and($ns[0]->user_id)->toBe($this->ngo->id)
         ->and($ns[0]->title)->toBe('1 caso precisa de atenção')
         ->and($ns[0]->link)->toBe('/ngo/beneficiaries/acompanhamento')
-        ->and($ns[0]->title . $ns[0]->message)->not->toContain('Joana');
+        ->and($ns[0]->title . $ns[0]->message)->not->toContain('Joana')
+        ->and($ns[0]->category)->toBe('beneficiarios');
     expect(Notification::withoutGlobalScopes()->where('user_id', $tecnico->id)->count())->toBe(0);
 });
 
@@ -310,7 +314,8 @@ it('equipe: comentário novo no blog e avaliação baixa vão para o Super Admin
     $ns = Notification::withoutGlobalScopes()->where('user_id', $this->admin->id)->orderBy('id')->get();
     expect($ns->pluck('title')->all())->toBe(['Novo comentário no blog', 'Avaliação 1/5 no suporte · OSC Girassol'])
         ->and($ns[0]->message)->toBe('Carla em "Prestação de contas"')
-        ->and($ns[1]->message)->toBe('Demorou demais');
+        ->and($ns[1]->message)->toBe('Demorou demais')
+        ->and($ns->pluck('category')->all())->toBe(['blog', 'avaliacoes']);
     expect(Notification::withoutGlobalScopes()->where('user_id', $this->ngo->id)->count())->toBe(0);
 });
 

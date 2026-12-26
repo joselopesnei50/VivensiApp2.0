@@ -57,7 +57,7 @@ class StageOverdueAlert extends Command
                     $n === 1
                         ? mb_strimwidth('"' . $first->title . '" · ' . ($first->project->name ?? 'projeto'), 0, 150, '…')
                         : 'Veja quais etapas passaram do prazo e atualize o andamento.',
-                    $n === 1 && $first->project ? '/projects/' . $first->project->id : '/projects', 'warning', (int) $tenantId);
+                    $n === 1 && $first->project ? '/projects/' . $first->project->id : '/projects', 'warning', (int) $tenantId, 'prazos');
             }
 
             foreach ($managers as $manager) {

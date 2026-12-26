@@ -53,7 +53,7 @@ $eixoLabels = [
                     @csrf
                     <div class="mb-3">
                         <label class="form-label fw-semibold small">Arquivo <span class="text-danger">*</span></label>
-                        <input type="file" name="arquivo" class="form-control @error('arquivo') is-invalid @enderror"
+                        <input type="file" name="arquivo" data-camera class="form-control @error('arquivo') is-invalid @enderror"
                                accept=".pdf,.jpg,.jpeg,.png" required>
                         @error('arquivo')
                             <div class="invalid-feedback">{{ $message }}</div>

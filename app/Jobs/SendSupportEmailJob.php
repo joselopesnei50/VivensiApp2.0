@@ -76,15 +76,15 @@ class SendSupportEmailJob implements ShouldQueue
 
         if ($this->kind === 'closed') {
             Notification::toUsers([$ticket->user_id], "Chamado {$num} encerrado",
-                'Conte como foi o atendimento: leva 10 segundos.', $link, 'success', $ticket->tenant_id);
+                'Conte como foi o atendimento: leva 10 segundos.', $link, 'success', $ticket->tenant_id, 'suporte');
         } elseif ($this->isAdminReply) {
             Notification::toUsers([$ticket->user_id], "Respondemos seu chamado {$num}",
-                mb_strimwidth((string) $ticket->subject, 0, 120, '…'), $link, 'info', $ticket->tenant_id);
+                mb_strimwidth((string) $ticket->subject, 0, 120, '…'), $link, 'info', $ticket->tenant_id, 'suporte');
         } else {
             $org = optional(\App\Models\Tenant::find($ticket->tenant_id))->name;
             $quem = $this->replierName ?: ($ticket->user->name ?? 'Cliente');
             Notification::toUsers(Notification::superAdminIds(), "Suporte {$num}".($org ? " · {$org}" : ''),
-                $quem.': '.mb_strimwidth((string) $ticket->subject, 0, 110, '…'), $link, 'warning');
+                $quem.': '.mb_strimwidth((string) $ticket->subject, 0, 110, '…'), $link, 'warning', null, 'suporte');
         }
     }
 }

@@ -1549,6 +1549,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                     @endif
                     <div style="padding: 10px; text-align: center; background: rgba(255,255,255,0.03); border-top: 1px solid rgba(255,255,255,0.06);">
                         <a href="{{ route('notifications.index') }}" style="font-size: 0.8rem; color: #818cf8; text-decoration: none; font-weight: 700;">Ver todas</a>
+                        @if(config('webpush.public_key'))
+                        <span style="color: rgba(255,255,255,0.25); margin: 0 6px;">·</span>
+                        <a href="{{ route('notifications.index') }}#pp-card" style="font-size: 0.8rem; color: #818cf8; text-decoration: none; font-weight: 700;">Escolher avisos</a>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -2659,7 +2663,7 @@ document.querySelectorAll('.menu-group').forEach(function (g) {
     }
 });
 </script>
-    @auth @include('partials.pwa.install') @include('partials.pwa.push') @include('partials.pwa.bottom-nav') @endauth
+    @auth @include('partials.pwa.install') @include('partials.pwa.push') @include('partials.pwa.bottom-nav') @include('partials.pwa.camera') @endauth
 </body>
 </html>
 

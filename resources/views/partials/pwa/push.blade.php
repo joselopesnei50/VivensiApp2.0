@@ -135,6 +135,14 @@
         });
     }
 
+    // para a tela de Avisos poder ligar/desligar este aparelho
+    window.VivensiPush = {
+        supported: supported, isIOS: isIOS, standalone: standalone,
+        enable: function () { return enable().then(function (r) { document.dispatchEvent(new Event('vivensi-push')); return r; }); },
+        disable: function () { return disable().then(function () { document.dispatchEvent(new Event('vivensi-push')); }); },
+        current: current,
+    };
+
     document.addEventListener('DOMContentLoaded', function () {
         var row = document.getElementById('push-row');
         if (row) {

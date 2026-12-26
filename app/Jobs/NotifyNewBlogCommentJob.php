@@ -29,7 +29,7 @@ class NotifyNewBlogCommentJob implements ShouldQueue
 
         if ($this->attempts() <= 1) {
             \App\Models\Notification::toUsers(\App\Models\Notification::superAdminIds(), 'Novo comentário no blog',
-                Str::limit($c->name . ' em "' . $c->post->title . '"', 150), route('admin.blog.comments.index', [], false), 'info');
+                Str::limit($c->name . ' em "' . $c->post->title . '"', 150), route('admin.blog.comments.index', [], false), 'info', null, 'blog');
         }
 
         $to = config('mail.from.address');

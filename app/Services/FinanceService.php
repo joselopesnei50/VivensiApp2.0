@@ -148,7 +148,7 @@ class FinanceService
                 $managers->where('role', '!=', 'super_admin')->where('id', '!=', $requester->id)->pluck('id'),
                 'Despesa esperando aprovação',
                 mb_strimwidth($requester->name . ' lançou R$ ' . number_format((float) $transaction->amount, 2, ',', '.') . ' · ' . $transaction->description, 0, 160, '…'),
-                '/transactions', 'warning', (int) $requester->tenant_id
+                '/transactions', 'warning', (int) $requester->tenant_id, 'despesas'
             );
 
             $managers->each(fn($m) => Mail::to($m->email)->queue(

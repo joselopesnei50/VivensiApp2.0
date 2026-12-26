@@ -184,7 +184,7 @@ $badgeLabel = match($resultado) { 'verde' => 'Verde ✓', 'amarelo' => 'Atençã
                                            placeholder="Descrição da evidência *" required minlength="5" maxlength="500">
                                 </div>
                                 <div class="mb-2">
-                                    <input type="file" name="arquivo" class="form-control form-control-sm"
+                                    <input type="file" name="arquivo" data-camera class="form-control form-control-sm"
                                            accept=".pdf,.jpg,.jpeg,.png" required>
                                     <div class="form-text" style="font-size:.7rem">PDF, JPG ou PNG · máx 10 MB</div>
                                 </div>

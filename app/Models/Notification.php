@@ -14,6 +14,7 @@ class Notification extends Model
         'tenant_id',
         'user_id',
         'title',
+        'category',
         'message',
         'type',
         'link',
@@ -25,14 +26,14 @@ class Notification extends Model
      *
      * @param  iterable<int>  $userIds
      */
-    public static function toUsers(iterable $userIds, string $title, string $message, ?string $link = null, string $type = 'info', ?int $tenantId = null): int
+    public static function toUsers(iterable $userIds, string $title, string $message, ?string $link = null, string $type = 'info', ?int $tenantId = null, ?string $category = null): int
     {
         $n = 0;
         foreach (collect($userIds)->filter()->unique() as $uid) {
             try {
                 static::withoutGlobalScopes()->create([
                     'user_id' => (int) $uid, 'tenant_id' => $tenantId, 'title' => mb_substr($title, 0, 190),
-                    'message' => $message, 'type' => $type, 'link' => $link,
+                    'message' => $message, 'type' => $type, 'link' => $link, 'category' => $category,
                 ]);
                 $n++;
             } catch (\Throwable $e) {
@@ -66,7 +67,9 @@ class Notification extends Model
 
             // o mesmo aviso vai para o celular de quem tem os avisos ligados
             if ($notification->user_id && \App\Services\Push\PushService::configured()
-                && \App\Models\PushSubscription::where('user_id', $notification->user_id)->exists()) {
+                && \App\Models\PushSubscription::where('user_id', $notification->user_id)->exists()
+                && ($u = User::withoutGlobalScopes()->find($notification->user_id))
+                && \App\Services\Push\PushCategories::allowed($u, $notification->category)) {
                 \App\Jobs\SendPushNotificationJob::dispatch($notification->id)->afterCommit();
             }
         });

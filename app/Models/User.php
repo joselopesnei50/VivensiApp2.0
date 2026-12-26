@@ -126,6 +126,7 @@ class User extends Authenticatable
     ];
 
     protected $casts = [
+        'push_prefs'                 => 'array',
         'bot_access'                 => 'boolean',
         'must_change_password'       => 'boolean',
         'email_verified_at'          => 'datetime',

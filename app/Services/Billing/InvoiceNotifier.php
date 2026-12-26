@@ -92,7 +92,7 @@ class InvoiceNotifier
             default => [null, null, null],
         };
         if ($title) {
-            \App\Models\Notification::toUsers($userIds, $title, $msg, route('client.invoices.index', [], false), $type, (int) $invoice->tenant_id);
+            \App\Models\Notification::toUsers($userIds, $title, $msg, route('client.invoices.index', [], false), $type, (int) $invoice->tenant_id, 'faturas');
         }
     }
 }

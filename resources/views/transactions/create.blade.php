@@ -170,7 +170,7 @@
         <div class="form-group" style="margin-bottom: 45px;">
             <label for="attachment" style="display: block; margin-bottom: 10px; color: #1e293b; font-weight: 700; font-size: 0.9rem;">Comprovante ou Documento Relacionado</label>
             <div style="position: relative;">
-                <input type="file" name="attachment" id="attachment" class="form-control" style="padding: 15px; border-radius: 18px; border: 2px dashed #e2e8f0; background: #f8fafc; font-weight: 600;">
+                <input type="file" name="attachment" id="attachment" data-camera accept=".pdf,.jpg,.jpeg,.png,.zip,image/*" class="form-control" style="padding: 15px; border-radius: 18px; border: 2px dashed #e2e8f0; background: #f8fafc; font-weight: 600;">
                 <p style="font-size: 0.75rem; color: #94a3b8; margin-top: 8px; font-weight: 600;">PDF, JPG, PNG ou ZIP (Máx 5MB)</p>
             </div>
         </div>
