@@ -6,7 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 it('o manifesto do app é válido e aponta para ícones que existem', function () {
-    $m = json_decode(file_get_contents(public_path('manifest.webmanifest')), true, 512, JSON_THROW_ON_ERROR);
+    $m = json_decode(file_get_contents(public_path('manifest.json')), true, 512, JSON_THROW_ON_ERROR);
 
     expect($m['name'])->toBe('Vivensi')
         ->and($m['display'])->toBe('standalone')
@@ -40,14 +40,14 @@ it('o service worker nunca guarda páginas, só arquivos estáticos', function (
 
 it('as telas de entrada e o painel carregam o app', function () {
     $this->get('/login')->assertOk()
-        ->assertSee('manifest.webmanifest', false)
+        ->assertSee('manifest.json', false)
         ->assertSee("register('/sw.js'", false)
         ->assertDontSee('id="pwa-install"', false);
 
     $user = User::factory()->create(['role' => 'super_admin', 'two_factor_confirmed_at' => now()]);
     session(['2fa_verified' => true]);
     $this->actingAs($user)->get('/admin/blog-pauta')->assertOk()
-        ->assertSee('manifest.webmanifest', false)
+        ->assertSee('manifest.json', false)
         ->assertSee('id="pwa-install"', false)
         ->assertSee('Instale o app Vivensi');
 });
