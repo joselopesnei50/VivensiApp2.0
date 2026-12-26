@@ -1,5 +1,5 @@
 {{-- App Vivensi (PWA): manifesto, ícones e registro do service worker --}}
-<link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+<link rel="manifest" href="{{ asset('manifest.json') }}">
 <meta name="theme-color" content="#08347a">
 <meta name="application-name" content="Vivensi">
 <meta name="mobile-web-app-capable" content="yes">
