@@ -11,10 +11,82 @@
   "orientation": "any",
   "background_color": "#08347a",
   "theme_color": "#08347a",
-  "categories": ["business", "productivity"],
+  "categories": [
+    "business",
+    "productivity"
+  ],
   "icons": [
-    { "src": "/img/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/img/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/img/app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/img/app/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/app/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/app/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Beneficiários",
+      "short_name": "Beneficiários",
+      "description": "Abrir os beneficiários",
+      "url": "/ngo/beneficiaries?origem=atalho",
+      "icons": [
+        {
+          "src": "/img/app/atalho-beneficiarios.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Financeiro",
+      "short_name": "Financeiro",
+      "description": "Abrir o fluxo de caixa",
+      "url": "/transactions?origem=atalho",
+      "icons": [
+        {
+          "src": "/img/app/atalho-financeiro.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Avisos",
+      "short_name": "Avisos",
+      "description": "Ver os avisos",
+      "url": "/notifications?origem=atalho",
+      "icons": [
+        {
+          "src": "/img/app/atalho-avisos.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Suporte",
+      "short_name": "Suporte",
+      "description": "Falar com o suporte",
+      "url": "/support?origem=atalho",
+      "icons": [
+        {
+          "src": "/img/app/atalho-suporte.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

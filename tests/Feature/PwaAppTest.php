@@ -67,3 +67,40 @@ it('a abertura do app está nas telas de entrada e no painel, desligada no naveg
     $this->actingAs($user)->get('/admin/blog-pauta')->assertOk()->assertSee('id="app-splash"', false);
 });
 
+it('barra de navegação do celular: itens certos para cada tipo de conta', function () {
+    $tenant = \App\Models\Tenant::factory()->create(['type' => 'ngo', 'subscription_status' => 'active']);
+    $gestor = User::factory()->create(['tenant_id' => $tenant->id, 'role' => 'ngo', 'status' => 'active']);
+    $colab = User::factory()->create(['tenant_id' => $tenant->id, 'role' => 'employee', 'status' => 'active']);
+    $labels = function (string $html) {
+        preg_match('#<nav id="bnav".*?</nav>#s', $html, $m);
+        preg_match_all('#<span class="lb">([^<]+)</span>#', $m[0] ?? '', $l);
+        return $l[1];
+    };
+
+    $html = $this->actingAs($gestor)->get('/dashboard')->assertOk()->getContent();
+    expect($labels($html))->toBe(['Início', 'Beneficiários', 'Financeiro', 'Avisos', 'Mais'])
+        ->and($html)->toMatch('#class="bnav-i on"\s+aria-current="page"#');
+
+    // colaborador não vê o financeiro: a barra mostra o que ele pode abrir
+    $html = $this->actingAs($colab)->get('/dashboard')->assertOk()->getContent();
+    expect($labels($html))->toBe(['Início', 'Beneficiários', 'Projetos', 'Avisos', 'Mais']);
+
+    $admin = User::factory()->create(['role' => 'super_admin', 'two_factor_confirmed_at' => now()]);
+    session(['2fa_verified' => true]);
+    $html = $this->actingAs($admin)->get('/admin/blog-pauta')->assertOk()->getContent();
+    expect($labels($html))->toBe(['Início', 'Suporte', 'Pauta', 'Avisos', 'Mais']);
+
+    \App\Models\Notification::toUsers([$gestor->id], 'Teste', 'x');
+    expect($this->actingAs($gestor)->get('/dashboard')->getContent())->toContain('<b class="bdg">1</b>');
+});
+
+it('o ícone do app tem atalhos para telas que existem', function () {
+    $m = json_decode(file_get_contents(public_path('manifest.json')), true);
+    expect(collect($m['shortcuts'])->pluck('name')->all())->toBe(['Beneficiários', 'Financeiro', 'Avisos', 'Suporte']);
+    $routes = collect(app('router')->getRoutes()->getRoutes())->map(fn ($r) => '/' . ltrim($r->uri(), '/'));
+    foreach ($m['shortcuts'] as $sc) {
+        expect($routes)->toContain(parse_url($sc['url'], PHP_URL_PATH));
+        expect(getimagesize(public_path(ltrim($sc['icons'][0]['src'], '/')))[0])->toBe(192);
+    }
+});
+

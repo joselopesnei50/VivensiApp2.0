@@ -2659,7 +2659,7 @@ document.querySelectorAll('.menu-group').forEach(function (g) {
     }
 });
 </script>
-    @auth @include('partials.pwa.install') @include('partials.pwa.push') @endauth
+    @auth @include('partials.pwa.install') @include('partials.pwa.push') @include('partials.pwa.bottom-nav') @endauth
 </body>
 </html>
 
