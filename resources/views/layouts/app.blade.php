@@ -1539,6 +1539,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
                     <div id="notif-list" style="max-height: 340px; overflow-y: auto;">
                         <div style="padding: 20px; text-align: center; color: rgba(255,255,255,0.3); font-size: 0.9rem;">Carregando...</div>
                     </div>
+                    @if(config('webpush.public_key'))
+                    <div id="push-row">
+                        <div class="ic"><i class="fas fa-mobile-screen-button"></i></div>
+                        <div class="tx"><div class="t">Avisos no celular</div><div class="s">Verificando…</div></div>
+                        <button type="button">Ligar</button>
+                    </div>
+                    @endif
                     <div style="padding: 10px; text-align: center; background: rgba(255,255,255,0.03); border-top: 1px solid rgba(255,255,255,0.06);">
                         <a href="{{ route('notifications.index') }}" style="font-size: 0.8rem; color: #818cf8; text-decoration: none; font-weight: 700;">Ver todas</a>
                     </div>
@@ -2651,7 +2658,7 @@ document.querySelectorAll('.menu-group').forEach(function (g) {
     }
 });
 </script>
-    @auth @include('partials.pwa.install') @endauth
+    @auth @include('partials.pwa.install') @include('partials.pwa.push') @endauth
 </body>
 </html>
 

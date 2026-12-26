@@ -39,6 +39,8 @@ class InvoiceNotifier
             }
         }
 
+        $this->notifyBell($invoice, $kind, $users->pluck('id')->all());
+
         $sent[$kind] = now()->toDateTimeString();
         $invoice->forceFill(['notifications_sent' => $sent])->saveQuietly();
         return $ok;
@@ -74,5 +76,23 @@ class InvoiceNotifier
             });
 
         return $count;
+    }
+
+    /** Sininho + celular, junto com o e-mail. */
+    private function notifyBell(Invoice $invoice, string $kind, array $userIds): void
+    {
+        $valor = 'R$ '.number_format($invoice->amount_cents / 100, 2, ',', '.');
+        $dia = $invoice->due_date?->format('d/m');
+        [$title, $msg, $type] = match ($kind) {
+            'nova' => ['Fatura disponível', "Fatura de {$valor} com vencimento em {$dia}. Pague pelo PIX no painel.", 'info'],
+            'lembrete' => ['Sua fatura vence amanhã', "Fatura de {$valor}, vencimento em {$dia}.", 'warning'],
+            'vencida' => ['Fatura vencida', "A fatura de {$valor} venceu em {$dia}. Pague para evitar o bloqueio do painel.", 'warning'],
+            'bloqueio' => ['Acesso restrito por fatura em atraso', "Pague a fatura de {$valor} para liberar o painel.", 'danger'],
+            'paga' => ['Pagamento recebido', "Obrigado! A fatura de {$valor} foi paga.", 'success'],
+            default => [null, null, null],
+        };
+        if ($title) {
+            \App\Models\Notification::toUsers($userIds, $title, $msg, route('client.invoices.index', [], false), $type, (int) $invoice->tenant_id);
+        }
     }
 }

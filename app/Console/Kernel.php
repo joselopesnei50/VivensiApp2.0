@@ -24,6 +24,12 @@ class Kernel extends ConsoleKernel
                  ->withoutOverlapping()
                  ->runInBackground();
 
+        // Beneficiários: resumo dos casos que precisam de atenção (sininho e celular, sem nomes) — 08:20
+        $schedule->command('beneficiaries:alerts-digest')
+                 ->dailyAt('08:20')
+                 ->withoutOverlapping()
+                 ->runInBackground();
+
         // WhatsApp Automações: processa regras de reativação todos os dias às 10:00
         $schedule->job(new \App\Jobs\ProcessWhatsappAutomations())
                  ->dailyAt('10:00')

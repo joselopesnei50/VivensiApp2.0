@@ -82,6 +82,11 @@ class AlertaDocumentoVencendoJob implements ShouldQueue
 
                 $doc->update(['alerta_enviado_em' => now()]);
 
+                \App\Models\Notification::toUsers([$admin->id],
+                    $diasRestantes < 0 ? 'Documento vencido' : ($diasRestantes === 0 ? 'Documento vence hoje' : "Documento vence em {$diasRestantes} " . ($diasRestantes === 1 ? 'dia' : 'dias')),
+                    "\"{$regra->tipo_documento_obrigatorio}\": envie a versão nova na Conformidade.",
+                    '/ngo/conformidade', $diasRestantes <= 0 ? 'danger' : 'warning', $tenantId);
+
                 Log::info("AlertaDocumento: tenant={$tenantId} tipo={$regra->tipo_documento_obrigatorio} dias={$diasRestantes}");
             } catch (\Throwable $e) {
                 Log::error("AlertaDocumento: falha ao enviar para tenant={$tenantId}: {$e->getMessage()}");

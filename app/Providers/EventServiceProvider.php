@@ -24,6 +24,7 @@ class EventServiceProvider extends ServiceProvider
         ],
         Logout::class => [
             RecordLogoutActivity::class,
+            \App\Listeners\ForgetPushDeviceOnLogout::class,
         ],
         Failed::class => [
             RecordFailedLoginActivity::class,

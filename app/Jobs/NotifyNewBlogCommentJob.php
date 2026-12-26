@@ -25,8 +25,15 @@ class NotifyNewBlogCommentJob implements ShouldQueue
     public function handle(): void
     {
         $c = BlogComment::with('post')->find($this->commentId);
+        if (!$c || !$c->post) return;
+
+        if ($this->attempts() <= 1) {
+            \App\Models\Notification::toUsers(\App\Models\Notification::superAdminIds(), 'Novo comentário no blog',
+                Str::limit($c->name . ' em "' . $c->post->title . '"', 150), route('admin.blog.comments.index', [], false), 'info');
+        }
+
         $to = config('mail.from.address');
-        if (!$c || !$c->post || !$to) return;
+        if (!$to) return;
 
         $body = "Novo comentário no blog da Vivensi, aguardando aprovação.\n\n"
             . "Artigo: {$c->post->title}\n"

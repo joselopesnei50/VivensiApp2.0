@@ -558,7 +558,10 @@ class ProcessAbacatePayWebhook implements ShouldQueue
 
         foreach ($users as $u) {
             try {
-                \App\Models\Notification::create([
+                // a fatura paga já avisou agora há pouco ("Pagamento recebido"): não repete no sininho/celular
+                $jaAvisado = \App\Models\Notification::withoutGlobalScopes()->where('user_id', $u->id)
+                    ->where('title', 'Pagamento recebido')->where('created_at', '>=', now()->subMinutes(10))->exists();
+                if (!$jaAvisado) \App\Models\Notification::create([
                     'user_id' => $u->id,
                     'title'   => 'Pagamento confirmado',
                     'message' => 'Sua assinatura Vivensi está ativa. Bom trabalho!',

@@ -17,6 +17,7 @@
         "laravel/sanctum": "^2.14",
         "laravel/tinker": "^2.7",
         "mews/purifier": "3.4.*",
+        "minishlink/web-push": "^9.0",
         "open-pix/php-sdk": "^1.1",
         "pusher/pusher-php-server": "^7.2",
         "sentry/sentry-laravel": "^4.25",
