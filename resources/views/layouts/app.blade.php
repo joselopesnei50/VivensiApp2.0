@@ -100,6 +100,7 @@
     };
 @endphp
 <body data-panel="{{ $panelAttr }}">
+    @include('partials.pwa.splash')
 @if($__gtmId)
 <!-- Google Tag Manager (noscript) -->
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id={{ $__gtmId }}"

@@ -51,3 +51,19 @@ it('as telas de entrada e o painel carregam o app', function () {
         ->assertSee('id="pwa-install"', false)
         ->assertSee('Instale o app Vivensi');
 });
+
+it('a abertura do app está nas telas de entrada e no painel, desligada no navegador comum', function () {
+    $m = json_decode(file_get_contents(public_path('manifest.json')), true);
+    expect($m['background_color'])->toBe('#08347a');
+
+    $html = $this->get('/login')->assertOk()->getContent();
+    expect($html)->toContain('id="app-splash"')
+        ->toContain("matchMedia('(display-mode: standalone)')")
+        ->toContain('html.app-splash-on #app-splash { display: flex; }')
+        ->not->toContain('<html class="app-splash-on"');
+
+    $user = User::factory()->create(['role' => 'super_admin', 'two_factor_confirmed_at' => now()]);
+    session(['2fa_verified' => true]);
+    $this->actingAs($user)->get('/admin/blog-pauta')->assertOk()->assertSee('id="app-splash"', false);
+});
+

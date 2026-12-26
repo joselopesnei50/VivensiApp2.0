@@ -10,6 +10,7 @@
     @include('partials.pwa.head')
 </head>
 <body style="background:#0f172a; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;">
+    @include('partials.pwa.splash')
 
 <div style="width:100%; max-width:420px;">
     <div style="text-align:center; margin-bottom:32px;">

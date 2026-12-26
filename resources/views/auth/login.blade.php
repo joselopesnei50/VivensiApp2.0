@@ -295,6 +295,7 @@
     @include('partials.pwa.head')
 </head>
 <body>
+    @include('partials.pwa.splash')
 
 <!-- LEFT PANEL -->
 <div class="panel-left">
