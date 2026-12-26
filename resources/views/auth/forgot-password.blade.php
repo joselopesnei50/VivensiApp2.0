@@ -29,6 +29,7 @@
         .links { text-align:center; margin-top: 18px; color:#64748B; font-size: 0.9rem; }
         .links a { color: var(--primary-color); font-weight: 700; text-decoration:none; }
     </style>
+    @include('partials.pwa.head')
 </head>
 <body>
 <div class="wrap">

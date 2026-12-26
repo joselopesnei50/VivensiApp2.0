@@ -38,7 +38,7 @@
     
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="{{ asset('img/favicon.png') }}">
-    <link rel="apple-touch-icon" href="{{ asset('img/favicon.png') }}">
+    @include('partials.pwa.head')
     
     <!-- Fonts & Icons -->
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700&display=swap" rel="stylesheet">
@@ -2651,6 +2651,7 @@ document.querySelectorAll('.menu-group').forEach(function (g) {
     }
 });
 </script>
+    @auth @include('partials.pwa.install') @endauth
 </body>
 </html>
 

@@ -292,6 +292,7 @@
             .panel-right { padding: 28px 20px; }
         }
     </style>
+    @include('partials.pwa.head')
 </head>
 <body>
 
