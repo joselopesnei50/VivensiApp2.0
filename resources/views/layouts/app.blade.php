@@ -2663,7 +2663,7 @@ document.querySelectorAll('.menu-group').forEach(function (g) {
     }
 });
 </script>
-    @auth @include('partials.pwa.install') @include('partials.pwa.push') @include('partials.pwa.bottom-nav') @include('partials.pwa.camera') @endauth
+    @auth @include('partials.pwa.install') @include('partials.pwa.push') @include('partials.pwa.bottom-nav') @include('partials.pwa.camera') @include('partials.pwa.mobile-fit') @endauth
 </body>
 </html>
 

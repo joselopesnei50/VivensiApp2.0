@@ -189,7 +189,8 @@
 
 /* ── RESPONSIVE ── */
 @media (max-width: 1280px) { .ms-wrap { grid-template-columns: 240px 1fr 0; } .ms-right { display: none; } }
-@media (max-width: 900px)  { .ms-wrap { grid-template-columns: 0 1fr 0; } .ms-sidebar { display: none; } .ms-right { display: none; } .ms-panel { width: 100%; right: -100%; } .ms-panel.open { right: 0; } }
+@media (max-width: 768px)  { .ms-outer { margin: -20px -20px 0 -20px; height: calc(100dvh - 68px - 84px); } }
+@media (max-width: 900px)  { .ms-wrap { grid-template-columns: minmax(0, 1fr); } .ms-header { flex-wrap: wrap; row-gap: 8px; } .ms-sidebar { display: none; } .ms-right { display: none; } .ms-panel { width: 100%; right: -100%; } .ms-panel.open { right: 0; } }
 </style>
 @endpush
 

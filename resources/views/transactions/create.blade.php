@@ -175,7 +175,14 @@
             </div>
         </div>
 
-        <div style="display: flex; gap: 20px; align-items: center; padding-top: 20px; border-top: 1px solid #f1f5f9;">
+        <style>
+            @media (max-width: 576px) {
+                .tx-actions { flex-direction: column; gap: 14px !important; align-items: stretch !important; }
+                .tx-actions .btn-premium { width: 100%; padding: 17px !important; font-size: 1rem !important; }
+                .tx-actions a { padding: 8px; }
+            }
+        </style>
+        <div class="tx-actions" style="display: flex; gap: 20px; align-items: center; padding-top: 20px; border-top: 1px solid #f1f5f9;">
             <button type="submit" class="btn-premium btn-premium-shine" style="flex: 2; border: none; padding: 20px; font-size: 1.1rem; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 12px;">
                  Confirmar Lançamento <i class="fas fa-check-circle"></i>
             </button>

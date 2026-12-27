@@ -206,8 +206,9 @@
 
     @media (max-width: 1200px) {
         .main-grid {
-            grid-template-columns: 1fr;
+            grid-template-columns: minmax(0, 1fr); /* a coluna não cresce além da tela */
         }
+        .main-grid > * { min-width: 0; }
     }
 </style>
 

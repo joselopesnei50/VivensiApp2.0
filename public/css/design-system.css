@@ -258,6 +258,10 @@ select.form-control option {
     /* color sem !important pra respeitar inline dos botões light */
 }
 .btn-premium:active { transform: translateY(0); }
+/* No celular o texto do botão pode quebrar linha em vez de ser cortado */
+@media (max-width: 576px) {
+    .btn-premium { white-space: normal; text-align: center; line-height: 1.25; }
+}
 .btn-premium:disabled, .btn-premium.disabled {
     opacity: 0.55;
     cursor: not-allowed;
