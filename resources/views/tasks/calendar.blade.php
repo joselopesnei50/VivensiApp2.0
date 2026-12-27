@@ -539,11 +539,16 @@
     .cal2-right { display: none; }
 }
 @media (max-width: 900px) {
-    .cal2-wrap { grid-template-columns: 0 1fr 0; }
+    /* uma coluna só: com as laterais escondidas, o calendário caía na coluna de largura 0 */
+    .cal2-wrap { grid-template-columns: minmax(0, 1fr); }
+    .cal2-header { flex-wrap: wrap; row-gap: 8px; padding: 10px 12px; }
     .cal2-sidebar { display: none; }
     .cal2-right { display: none; }
     .cal2-panel { width: 100%; right: -100%; }
     .cal2-panel.open { right: 0; }
+}
+@media (max-width: 768px) {
+    .cal2-outer { margin: -20px -20px 0 -20px; height: calc(100dvh - 68px - 84px); }
 }
 </style>
 @endpush

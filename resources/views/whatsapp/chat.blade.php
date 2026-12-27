@@ -547,6 +547,29 @@
             .intelligence-panel { display: none; }
         }
 
+        /* ── Celular: uma coluna por vez (lista → conversa) ── */
+        .chat-back { display: none; }
+        @media (max-width: 768px) {
+            .crm-layout { width: 100%; height: 100dvh; }
+            .crm-sidebar { width: 100%; border-right: 0; }
+            .crm-layout > .chat-main { display: none; }
+            body.chat-open .crm-layout > .crm-sidebar { display: none; }
+            body.chat-open .crm-layout > .chat-main { display: flex; width: 100%; }
+            .chat-header { padding: 0 10px; gap: 8px; }
+            .chat-actions { gap: 6px !important; flex: none; }
+            /* botões só com o ícone, para sobrar espaço ao nome do contato */
+            #bot-status-text { display: none; }
+            .btn-header-bot, .btn-assume { padding: 0 !important; width: 36px; height: 36px; justify-content: center; }
+            .btn-assume { font-size: 0 !important; }
+            .btn-assume i, .btn-header-bot i { font-size: 1rem !important; margin: 0 !important; }
+            .chat-back { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 38px; height: 38px;
+                border: 0; border-radius: 12px; background: #f0f2f5; color: #111b21; font-size: 1.5rem; line-height: 1; margin-right: 2px; }
+            /* sem conversas: lista em cima e boas-vindas embaixo */
+            .crm-layout:has(> .empty-state) { flex-direction: column; overflow-y: auto; }
+            .crm-layout:has(> .empty-state) > .crm-sidebar { flex: none; }
+            .crm-layout > .empty-state { padding: 20px 16px 32px; }
+        }
+
         /* ── Sidebar accent bar ── */
         .sidebar-accent {
             height: 2px;
@@ -885,6 +908,7 @@
         <div class="chat-main" id="chat-main-area">
             <!-- Header -->
             <div class="chat-header">
+                <button type="button" class="chat-back" onclick="document.body.classList.remove('chat-open')" aria-label="Voltar para a lista">&#8249;</button>
                 <div class="chat-user-profile">
                     <div class="header-avatar-dynamic" id="header-avatar"
                          style="background: linear-gradient(135deg, {{ ['#4F46E5','#10B981','#F59E0B','#EF4444','#8B5CF6','#EC4899'][$chats[0]->id % 6] }}, {{ ['#7c3aed','#059669','#d97706','#dc2626','#7c3aed','#db2777'][$chats[0]->id % 6] }});">
@@ -1618,6 +1642,7 @@
 
         function selectChat(el, id) {
             currentChatId = id;
+            document.body.classList.add('chat-open'); // no celular, abre a conversa em tela cheia
             $('.contact-item').removeClass('active');
             $(el).addClass('active');
             // Mark as read visually

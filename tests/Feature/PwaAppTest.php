@@ -104,3 +104,30 @@ it('o ícone do app tem atalhos para telas que existem', function () {
     }
 });
 
+
+it('celular: o painel ajusta linhas e tabelas que não cabem; o computador não muda', function () {
+    $t = \App\Models\Tenant::factory()->create(['type' => 'ngo', 'subscription_status' => 'active']);
+    $u = User::factory()->create(['tenant_id' => $t->id, 'role' => 'ngo', 'status' => 'active']);
+
+    $html = $this->actingAs($u)->get('/transactions/create')->assertOk()->getContent();
+    expect($html)->toContain('vv-tscroll')
+        ->toContain('var MAX = 768')
+        ->toContain('if (window.innerWidth > MAX) return;')
+        ->toMatch('#class="tx-actions"#');
+
+    $this->get('/login')->assertOk()->assertDontSee('vv-tscroll');
+
+    // botões destacados podem quebrar linha no celular em vez de cortar o texto
+    expect(file_get_contents(public_path('css/design-system.css')))
+        ->toMatch('#@media \(max-width: 576px\) \{\s*\.btn-premium \{ white-space: normal;#');
+});
+
+it('celular: calendários usam uma coluna só e o chat mostra lista ou conversa', function () {
+    expect(file_get_contents(resource_path('views/tasks/calendar.blade.php')))->toContain('.cal2-wrap { grid-template-columns: minmax(0, 1fr); }')
+        ->and(file_get_contents(resource_path('views/manager/schedule.blade.php')))->toContain('.ms-wrap { grid-template-columns: minmax(0, 1fr); }');
+
+    $chat = file_get_contents(resource_path('views/whatsapp/chat.blade.php'));
+    expect($chat)->toContain('class="chat-back"')
+        ->toContain("document.body.classList.add('chat-open')")
+        ->toContain('body.chat-open .crm-layout > .chat-main { display: flex;');
+});
