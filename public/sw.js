@@ -8,7 +8,7 @@
  *   - só arquivos estáticos (CSS, JS, fontes, imagens do sistema) ficam
  *     guardados, e mesmo eles vêm primeiro da rede (versão sempre nova).
  */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const STATIC_CACHE = 'vivensi-static-' + VERSION;
 const OFFLINE_URL = '/offline.html';
 const PRECACHE = [OFFLINE_URL, '/img/app/icon-192.png', '/img/favicon.png'];
@@ -26,8 +26,37 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// ── Compartilhar para a Vivensi (Android) ──────────────────────────────────
+// O celular envia a foto ou o PDF para /compartilhar. Os arquivos ficam só
+// neste aparelho (caixa "share-inbox", até 30 min) e a pessoa escolhe na
+// tela seguinte onde eles entram. Nada vai para o servidor sem ela salvar.
+const SHARE_CACHE = 'share-inbox';
+async function receiveShare(req) {
+  try {
+    const fd = await req.formData();
+    const files = fd.getAll('arquivos').filter((f) => f && typeof f === 'object' && f.size > 0).slice(0, 5);
+    const c = await caches.open(SHARE_CACHE);
+    for (const k of await c.keys()) await c.delete(k);
+    const meta = { at: Date.now(), files: [] };
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      await c.put('/compartilhar/arquivo/' + i, new Response(f, { headers: { 'Content-Type': f.type || 'application/octet-stream' } }));
+      meta.files.push({ name: f.name || ('arquivo-' + (i + 1)), type: f.type || '', size: f.size });
+    }
+    await c.put('/compartilhar/meta', new Response(JSON.stringify(meta), { headers: { 'Content-Type': 'application/json' } }));
+    return Response.redirect('/compartilhar?recebido=' + files.length, 303);
+  } catch (e) {
+    return Response.redirect('/compartilhar?erro=1', 303);
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
+  if (req.method === 'POST') {
+    const u = new URL(req.url);
+    if (u.origin === self.location.origin && u.pathname === '/compartilhar') event.respondWith(receiveShare(req));
+    return;
+  }
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;

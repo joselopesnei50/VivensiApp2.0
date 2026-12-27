@@ -33,7 +33,13 @@ it('o service worker nunca guarda páginas, só arquivos estáticos', function (
         ->toContain("fetch(req).catch(() => caches.match(OFFLINE_URL))")
         ->toContain("if (req.method !== 'GET') return;")
         ->toContain('url.origin !== self.location.origin');
-    expect(substr_count($sw, 'c.put('))->toBe(1);
+    // fora da caixa de arquivos compartilhados, só os arquivos estáticos são guardados
+    $share = substr($sw, strpos($sw, '// ── Compartilhar para a Vivensi'), strpos($sw, "self.addEventListener('fetch'") - strpos($sw, '// ── Compartilhar para a Vivensi'));
+    expect(substr_count(str_replace($share, '', $sw), 'c.put('))->toBe(1);
+    // a caixa de compartilhados só recebe os arquivos que o celular mandou
+    preg_match_all("#c\.put\('([^']+)'#", $share, $m);
+    expect($m[1])->toBe(['/compartilhar/arquivo/', '/compartilhar/meta'])
+        ->and($share)->toContain("caches.open(SHARE_CACHE)");
     expect(file_exists(public_path('offline.html')))->toBeTrue();
     expect(file_get_contents(public_path('offline.html')))->toContain('Sem conexão');
 });
