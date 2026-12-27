@@ -6,6 +6,11 @@ Route::post('/onboarding/complete/{step_id}', [App\Http\Controllers\DashboardCon
 Route::get('/export/csv', [App\Http\Controllers\ExportController::class, 'csv'])->middleware(['auth', 'throttle:web_export'])->name('export.csv');
 
 // ── PDF Reports (async) ───────────────────────────────────────────────────────
+// Compartilhar para a Vivensi: o celular envia o arquivo aqui. Quem recebe é o
+// app (service worker), que guarda o arquivo no aparelho. Se o app ainda não
+// estiver ativo, o pedido chega ao servidor: só redireciona, não guarda nada.
+Route::post('/compartilhar', fn () => redirect('/compartilhar?erro=1', 303))->name('share.receive')->middleware('throttle:30,1');
+
 Route::middleware('auth')->group(function () {
     Route::get('/reports/{id}/status',   [App\Http\Controllers\GeneratedReportController::class, 'status'])->name('reports.status');
     Route::get('/reports/{id}/download', [App\Http\Controllers\GeneratedReportController::class, 'download'])->name('reports.download');
@@ -117,6 +122,8 @@ Route::middleware(['auth', 'subscription'])->group(function () {
     Route::post('/push/subscriptions/remove', [App\Http\Controllers\PushSubscriptionController::class, 'destroy'])->name('push.unsubscribe')->middleware('throttle:20,1');
     Route::post('/push/test',                 [App\Http\Controllers\PushSubscriptionController::class, 'test'])->name('push.test')->middleware('throttle:5,1');
     Route::post('/push/preferencias',         [App\Http\Controllers\PushPreferencesController::class, 'update'])->name('push.preferences')->middleware('throttle:60,1');
+    // Compartilhar para a Vivensi: escolher onde entra o arquivo recebido do celular
+    Route::get('/compartilhar',               [App\Http\Controllers\ShareTargetController::class, 'index'])->name('share.index');
     Route::post('/api/notifications/{id}/read',   [App\Http\Controllers\NotificationController::class, 'markAsRead']);
     Route::post('/api/notifications/read-all',    [App\Http\Controllers\NotificationController::class, 'markAllAsRead']);
 

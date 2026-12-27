@@ -113,6 +113,8 @@
             show(null);
         });
         cam.addEventListener('change', function () { if (cam.files[0]) put(cam.files[0], true); });
+        // arquivo vindo do "Compartilhar para a Vivensi"
+        input.addEventListener('vivensi:file', function (e) { if (e.detail) { back(); put(e.detail, false); } });
         input.addEventListener('change', function (e) {
             if (!e.isTrusted) return; // a troca feita aqui mesmo
             back();

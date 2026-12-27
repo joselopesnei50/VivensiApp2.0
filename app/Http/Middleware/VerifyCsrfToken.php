@@ -12,6 +12,7 @@ class VerifyCsrfToken extends Middleware
      * @var array<int, string>
      */
     protected $except = [
+        '/compartilhar',           // vem do menu Compartilhar do celular; só redireciona
         '/api/whatsapp/webhook',
         '/api/whatsapp/bot',       // Bot de Gestão Interna
         '/api/webhooks/asaas',
