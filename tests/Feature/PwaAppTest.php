@@ -131,3 +131,15 @@ it('celular: calendários usam uma coluna só e o chat mostra lista ou conversa'
         ->toContain("document.body.classList.add('chat-open')")
         ->toContain('body.chat-open .crm-layout > .chat-main { display: flex;');
 });
+
+it('proteção de leitura: o painel corrige só texto quase invisível e refaz ao trocar o tema', function () {
+    $t = \App\Models\Tenant::factory()->create(['type' => 'ngo', 'subscription_status' => 'active']);
+    $u = User::factory()->create(['tenant_id' => $t->id, 'role' => 'ngo', 'status' => 'active']);
+
+    $html = $this->actingAs($u)->get('/ngo/donors')->assertOk()->getContent();
+    expect($html)->toContain('var MIN_SMALL = 2.2, MIN_BIG = 3;')
+        ->toContain("attributeFilter: ['data-theme']")
+        ->toContain("document.querySelector('.main-content')");
+
+    $this->get('/login')->assertOk()->assertDontSee('MIN_SMALL', false);
+});
