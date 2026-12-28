@@ -16,6 +16,7 @@
         "laravel/horizon": "^5.0",
         "laravel/sanctum": "^2.14",
         "laravel/tinker": "^2.7",
+        "lbuchs/webauthn": "^2.2",
         "mews/purifier": "3.4.*",
         "minishlink/web-push": "^9.0",
         "open-pix/php-sdk": "^1.1",

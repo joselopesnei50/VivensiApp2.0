@@ -279,6 +279,10 @@
         }
         .divider::before, .divider::after { content:''; flex:1; height:1px; background:#e5e7eb; }
 
+        .btn-bio { display:none; width:100%; margin-top:12px; padding:14px 18px; border-radius:14px; border:1.5px solid #e5e7eb; background:#fff; color:#111827; font-weight:700; font-size:.92rem; cursor:pointer; align-items:center; justify-content:center; gap:10px; }
+        .btn-bio:hover { border-color:#9ca3af; }
+        .btn-bio i { font-size:1.15rem; color:#6d28d9; }
+        .bio-msg { display:none; margin-top:10px; font-size:.82rem; color:#b91c1c; text-align:center; }
         .register-row { text-align: center; font-size: .85rem; color: #9ca3af; margin-top: 14px; }
         .register-row a { color: #0f0f0f; font-weight: 700; text-decoration: none; transition: opacity .2s; }
         .register-row a:hover { opacity: .6; }
@@ -446,6 +450,12 @@
         </button>
     </form>
 
+    {{-- Entrar com digital ou rosto: só aparece no aparelho que já ativou --}}
+    <button type="button" class="btn-bio" id="bioBtn">
+        <i class="fas fa-fingerprint"></i> Entrar com digital ou rosto
+    </button>
+    <div class="bio-msg" id="bioMsg" role="alert"></div>
+
     <div class="divider">ou</div>
 
     <div class="register-row">
@@ -454,6 +464,27 @@
 
 </div>
 
+<script src="{{ asset('js/biometria.js') }}?v={{ @filemtime(public_path('js/biometria.js')) }}"></script>
+<script>
+(function () {
+    var btn = document.getElementById('bioBtn'), msg = document.getElementById('bioMsg');
+    if (!btn || !window.VivensiBiometria || !VivensiBiometria.ativadoAqui()) return;
+    VivensiBiometria.suportado().then(function (ok) {
+        if (!ok) return;
+        btn.style.display = 'flex';
+        btn.addEventListener('click', function () {
+            msg.style.display = 'none';
+            btn.disabled = true;
+            VivensiBiometria.entrar().catch(function (e) {
+                btn.disabled = false;
+                if (e.message === 'Cancelado.') return;
+                msg.textContent = e.message;
+                msg.style.display = 'block';
+            });
+        });
+    });
+})();
+</script>
 <script>
 document.getElementById('togglePw').addEventListener('click', function () {
     var input = document.getElementById('password');

@@ -12,6 +12,11 @@ Route::get('/login', function () {
 Route::post('/login',  [App\Http\Controllers\LoginController::class, 'authenticate'])->middleware('throttle:10,1');
 Route::post('/logout', [App\Http\Controllers\LoginController::class, 'logout'])->name('logout');
 
+// ── Entrar com digital ou rosto (WebAuthn) ───────────────────────────────────
+// (sem 'guest': quem já está logado recebe o endereço do painel em JSON, não um redirecionamento)
+Route::post('/login/biometria/opcoes', [App\Http\Controllers\PasskeyController::class, 'loginOptions'])->name('passkey.login.options')->middleware('throttle:20,1');
+Route::post('/login/biometria',        [App\Http\Controllers\PasskeyController::class, 'login'])->name('passkey.login')->middleware('throttle:10,1');
+
 // ── 2FA Challenge ─────────────────────────────────────────────────────────────
 Route::middleware('auth')->group(function () {
     Route::get('/2fa/challenge',  [App\Http\Controllers\TwoFactorChallengeController::class, 'show'])->name('2fa.challenge');

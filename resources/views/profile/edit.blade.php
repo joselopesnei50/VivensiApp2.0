@@ -258,6 +258,8 @@
     </div>
 </div>
 
+@include('profile.partials.biometria', ['passkeys' => $passkeys ?? collect()])
+
 {{-- ===== Atividade de Login ===== --}}
 @if($loginActivities->isNotEmpty())
 <div style="background: white; border-radius: 20px; padding: 32px; border: 1px solid #e2e8f0; box-shadow: 0 2px 15px rgba(0,0,0,0.06); margin-top: 28px;">
