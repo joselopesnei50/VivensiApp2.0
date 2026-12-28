@@ -19,6 +19,9 @@
                 <i class="fas fa-arrow-left me-2"></i> Voltar ao Projeto
             </a>
             @if(in_array(auth()->user()->role, ['manager','super_admin','ngo']))
+                <a href="{{ $basePath . '/projects/' . $project->id . '/carteirinhas' }}" class="btn-ds btn-ds-ghost" style="text-decoration: none; font-weight: 700;">
+                    <i class="fas fa-id-card me-2"></i> Carteirinhas
+                </a>
                 <a href="{{ $basePath . '/projects/' . $project->id . '/class-sessions/create' }}" class="btn-ds btn-ds-primary" style="text-decoration: none; font-weight: 700;">
                     <i class="fas fa-plus me-2"></i> Nova Sessão
                 </a>

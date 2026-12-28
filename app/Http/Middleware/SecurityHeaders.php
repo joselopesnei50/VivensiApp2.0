@@ -32,10 +32,12 @@ class SecurityHeaders
             }
             $response->header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
             $response->header('Content-Security-Policy', $this->buildCsp());
-            // microphone=(self) libera gravação de audio no chat WhatsApp
+            // microphone=(self) libera gravação de audio no chat WhatsApp e
+            // camera=(self) libera o leitor de carteirinhas da chamada
             // (Permissions-Policy `()` vazio bloqueia inclusive o proprio site,
-            // resultando em Permission denied no getUserMedia).
-            $response->header('Permissions-Policy', 'geolocation=(), microphone=(self), camera=(), payment=()');
+            // resultando em Permission denied no getUserMedia). Sites de fora
+            // continuam sem acesso, e o navegador ainda pede permissão à pessoa.
+            $response->header('Permissions-Policy', 'geolocation=(), microphone=(self), camera=(self), payment=()');
         }
 
         return $response;

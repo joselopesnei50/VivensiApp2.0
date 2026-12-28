@@ -221,7 +221,6 @@ class ClassSessionController extends Controller
             ->with('success', 'Chamada salva.');
     }
 
-    // Gera/regenera token publico + expiracao no fim do dia da sessao.
     /**
      * Contagem ao vivo para a tela do QR da chamada: quantos já marcaram
      * presença. Só números (a tela pode estar num projetor, à vista da turma).
@@ -240,6 +239,7 @@ class ClassSessionController extends Controller
         return response()->json(['presentes' => $presentes, 'total' => $total]);
     }
 
+    // Gera/regenera token publico + expiracao no fim do dia da sessao.
     public function generateToken(int $projectId, int $sessionId)
     {
         abort_unless(in_array(auth()->user()->role, self::ROLES_WRITE, true), 403);

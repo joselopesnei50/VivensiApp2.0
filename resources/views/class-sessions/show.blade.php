@@ -181,6 +181,129 @@
     @endif
 @endif
 
+@if($canWrite)
+{{-- Chamada pela carteirinha: a equipe lê o QR da carteirinha com a câmera --}}
+<div class="vivensi-card" style="background: var(--ds-surface); padding:18px 22px; border-radius:20px; margin-bottom:20px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+    <div style="flex:1; min-width:220px;">
+        <div style="font-weight:800; color:var(--ds-text);"><i class="fas fa-id-card" style="color:#4f46e5;"></i>&nbsp; Chamada pela carteirinha</div>
+        <div style="font-size:0.85rem; color:var(--ds-text-muted); margin-top:4px;">Para quem não tem celular: leia o QR da carteirinha com a câmera e a presença é marcada na hora.</div>
+    </div>
+    <button type="button" id="cart-abrir" class="btn-ds btn-ds-primary" style="font-weight:800;"><i class="fas fa-camera"></i>&nbsp; Ler carteirinhas</button>
+    <a href="{{ $basePath . '/projects/' . $project->id . '/carteirinhas' . ($session->project_class_id ? '?turma=' . $session->project_class_id : '') }}" class="btn-ds btn-ds-ghost" style="font-weight:700; text-decoration:none;"><i class="fas fa-print"></i>&nbsp; Imprimir carteirinhas</a>
+</div>
+
+<div id="cart-tela" hidden role="dialog" aria-modal="true" aria-label="Ler carteirinhas"
+     style="position:fixed; inset:0; z-index:10070; background:#0b1220; color:#fff; display:flex; flex-direction:column;">
+    <div style="display:flex; align-items:center; gap:10px; padding:14px 16px;">
+        <div style="flex:1; min-width:0;">
+            <div style="font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ $session->title }}</div>
+            <div style="font-size:.85rem; opacity:.8;"><span id="cart-n">0</span> presentes</div>
+        </div>
+        <button type="button" id="cart-fechar" style="border:0; background:rgba(255,255,255,.12); color:#fff; font-weight:800; border-radius:12px; padding:10px 16px;"><i class="fas fa-times"></i>&nbsp; Concluir</button>
+    </div>
+    <div style="position:relative; flex:1; min-height:0; overflow:hidden; background:#000;">
+        <video id="cart-video" playsinline muted style="width:100%; height:100%; object-fit:cover;"></video>
+        <div style="position:absolute; left:50%; top:50%; width:min(70vw, 60vh); height:min(70vw, 60vh); transform:translate(-50%,-50%); border:4px solid rgba(255,255,255,.85); border-radius:28px; box-shadow:0 0 0 9999px rgba(0,0,0,.35); pointer-events:none;"></div>
+        <div id="cart-msg" style="position:absolute; left:16px; right:16px; bottom:18px; text-align:center; font-weight:700; text-shadow:0 1px 3px rgba(0,0,0,.6);">Aponte para o QR da carteirinha</div>
+        <div id="cart-res" style="position:absolute; left:16px; right:16px; top:16px; display:none; padding:14px 16px; border-radius:16px; font-weight:800; font-size:1.05rem; text-align:center;"></div>
+    </div>
+    <div id="cart-lista" style="max-height:28vh; overflow:auto; padding:10px 16px 18px; font-size:.92rem;"></div>
+</div>
+<script>
+(function () {
+    var URL_MARCAR = @json($basePath . '/projects/' . $project->id . '/class-sessions/' . $session->id . '/carteirinha');
+    var JSQR = @json(asset('js/vendor/jsqr-1.4.0.js'));
+    var CSRF = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+    var tela = document.getElementById('cart-tela'), video = document.getElementById('cart-video');
+    var res = document.getElementById('cart-res'), msg = document.getElementById('cart-msg'), lista = document.getElementById('cart-lista');
+    var stream = null, det = null, rodando = false, ultimo = {}, feitos = {}, erros = {}, mudou = false, enviando = false, cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+
+    function som(ok) {
+        try {
+            var a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+            o.frequency.value = ok ? 880 : 220; o.connect(g); g.connect(a.destination); g.gain.value = 0.15; o.start(); o.stop(a.currentTime + (ok ? 0.12 : 0.3));
+        } catch (e) {}
+        try { if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80]); } catch (e) {}
+    }
+    function mostra(txt, cor) {
+        res.textContent = txt; res.style.background = cor; res.style.display = 'block';
+        clearTimeout(mostra.t); mostra.t = setTimeout(function () { res.style.display = 'none'; }, 2600);
+    }
+    function anota(txt, ok) {
+        var li = document.createElement('div'); li.style.cssText = 'padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08);';
+        li.innerHTML = '<i class="fas ' + (ok ? 'fa-check-circle' : 'fa-exclamation-circle') + '" style="color:' + (ok ? '#34d399' : '#fbbf24') + '"></i>&nbsp; ';
+        li.appendChild(document.createTextNode(txt)); lista.insertBefore(li, lista.firstChild);
+    }
+    function lido(raw) {
+        var m = /\/carteirinha\/(\d{1,10}-[a-f0-9]{12})/.exec(raw || '') || /^(\d{1,10}-[a-f0-9]{12})$/.exec(raw || '');
+        var cod = m ? m[1] : null, agora = Date.now();
+        if (!cod) { if (!ultimo.x || agora - ultimo.x > 3000) { ultimo.x = agora; mostra('Este QR não é de uma carteirinha da Vivensi', '#b45309'); som(false); } return; }
+        if (feitos[cod] || enviando || (ultimo[cod] && agora - ultimo[cod] < 4000)) return;  // já lida nesta leitura: ignora
+        ultimo[cod] = agora; enviando = true;
+        fetch(URL_MARCAR, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF }, body: JSON.stringify({ codigo: raw }) })
+            .then(function (r) { return r.json().catch(function () { return { ok: false, erro: 'Não deu para marcar agora. Tente de novo.' }; }); })
+            .then(function (d) {
+                if (d.ok) {
+                    mudou = true; feitos[cod] = true; document.getElementById('cart-n').textContent = d.presentes;
+                    var t = d.ja ? d.nome + ' já estava presente' : '✓ ' + d.nome;
+                    mostra(t, d.ja ? '#1d4ed8' : '#059669'); anota(d.ja ? d.nome + ' (já estava)' : d.nome, true); som(true);
+                } else {
+                    mostra(d.erro || 'Não deu para marcar.', '#b91c1c'); som(false);
+                    if (!erros[cod]) { erros[cod] = true; anota(d.erro || 'Não deu para marcar.', false); }  // na lista, uma vez só
+                }
+            })
+            .catch(function () { mostra('Sem conexão. Tente de novo.', '#b91c1c'); som(false); })
+            .then(function () { enviando = false; });
+    }
+    function quadro() {
+        if (!rodando) return;
+        if (video.readyState < 2) return setTimeout(quadro, 150);
+        if (det) {
+            det.detect(video).then(function (c) { if (c && c[0]) lido(c[0].rawValue); }).catch(function () {}).then(function () { setTimeout(quadro, 120); });
+            return;
+        }
+        var w = 480, h = Math.round(video.videoHeight * w / (video.videoWidth || w)) || 360;
+        cv.width = w; cv.height = h; ctx.drawImage(video, 0, 0, w, h);
+        var c = window.jsQR && window.jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+        if (c && c.data) lido(c.data);
+        setTimeout(quadro, 150);
+    }
+    function leitor() {
+        if ('BarcodeDetector' in window) {
+            return window.BarcodeDetector.getSupportedFormats().then(function (f) { if (f.indexOf('qr_code') >= 0) det = new window.BarcodeDetector({ formats: ['qr_code'] }); }).catch(function () {}).then(function () { return det || carregaJsqr(); });
+        }
+        return carregaJsqr();
+    }
+    function carregaJsqr() {
+        if (window.jsQR) return Promise.resolve();
+        return new Promise(function (ok, fail) { var s = document.createElement('script'); s.src = JSQR; s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
+    }
+    function abrir() {
+        tela.hidden = false; document.body.style.overflow = 'hidden'; msg.textContent = 'Abrindo a câmera…';
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.textContent = 'Este navegador não abre a câmera. Use o app Vivensi ou o Chrome.'; return; }
+        leitor().then(function () {
+            return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        }).then(function (s) {
+            stream = s; video.srcObject = s; return video.play();
+        }).then(function () {
+            msg.textContent = 'Aponte para o QR da carteirinha'; rodando = true; quadro();
+        }).catch(function (e) {
+            msg.textContent = (e && e.name === 'NotAllowedError') ? 'Permita o uso da câmera para ler as carteirinhas.' : 'Não deu para abrir a câmera neste aparelho.';
+        });
+    }
+    function fechar() {
+        rodando = false; tela.hidden = true; document.body.style.overflow = '';
+        if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+        // a lista da chamada abaixo foi carregada antes: recarrega para não salvar por cima
+        if (mudou) location.reload();
+    }
+    document.getElementById('cart-abrir').addEventListener('click', abrir);
+    document.getElementById('cart-fechar').addEventListener('click', fechar);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !tela.hidden) fechar(); });
+})();
+</script>
+@endif
+
 <div class="vivensi-card" style="background: var(--ds-surface); padding:0; border-radius:20px; box-shadow:0 10px 30px rgba(0,0,0,0.03); overflow:hidden;">
     @if($students->isEmpty())
         <div style="padding:60px 30px; text-align:center; color: var(--ds-text-muted);">
