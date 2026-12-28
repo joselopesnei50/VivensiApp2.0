@@ -11,6 +11,10 @@ Route::get('/export/csv', [App\Http\Controllers\ExportController::class, 'csv'])
 // estiver ativo, o pedido chega ao servidor: só redireciona, não guarda nada.
 Route::post('/compartilhar', fn () => redirect('/compartilhar?erro=1', 303))->name('share.receive')->middleware('throttle:30,1');
 
+// Versão no ar (o app avisa "Nova versão disponível"). Só o código do commit.
+Route::get('/app-versao', fn () => response()->json(['v' => \App\Support\AppVersion::current()])
+    ->header('Cache-Control', 'no-store'))->name('app.version')->middleware('throttle:60,1');
+
 Route::middleware('auth')->group(function () {
     Route::get('/reports/{id}/status',   [App\Http\Controllers\GeneratedReportController::class, 'status'])->name('reports.status');
     Route::get('/reports/{id}/download', [App\Http\Controllers\GeneratedReportController::class, 'download'])->name('reports.download');

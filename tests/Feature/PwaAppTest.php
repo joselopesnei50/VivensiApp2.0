@@ -183,3 +183,22 @@ it('com internet: o painel avisa das despesas guardadas e só para quem pode lan
     $html = $this->actingAs($employee)->get('/dashboard')->getContent();
     expect($html)->toContain("localStorage.setItem('vv-user'")->not->toContain('id="rd-wait"');
 });
+
+it('nova versão: o servidor informa a versão no ar e o painel avisa quando muda', function () {
+    \App\Support\AppVersion::forget();
+    $v = \App\Support\AppVersion::current();
+
+    $r = $this->getJson('/app-versao')->assertOk()->assertExactJson(['v' => $v]);
+    expect($r->headers->get('Cache-Control'))->toContain('no-store');
+    expect($v)->toMatch('/^([0-9a-f]{12}|t\d+)$/');          // commit do deploy (ou data do sw.js sem Git)
+
+    $t = \App\Models\Tenant::factory()->create(['type' => 'ngo', 'subscription_status' => 'active']);
+    $u = User::factory()->create(['tenant_id' => $t->id, 'role' => 'ngo', 'status' => 'active']);
+    $html = $this->actingAs($u)->get('/dashboard')->assertOk()->getContent();
+    expect($html)->toContain('id="vv-update"')
+        ->toContain('var V = ' . json_encode($v))
+        ->toContain("fetch('/app-versao'")
+        ->not->toContain('setTimeout(function () { location.reload()');  // nunca recarrega sozinho
+
+    $this->get('/login')->assertDontSee('id="vv-update"', false);
+});
