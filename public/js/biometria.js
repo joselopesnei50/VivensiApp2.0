@@ -38,6 +38,15 @@
     return so + (nav ? ' · ' + nav : '');
   }
   function cancelou(e) { return e && (e.name === 'NotAllowedError' || e.name === 'AbortError'); }
+  // qualquer erro do aparelho vira uma frase simples, sem instruções técnicas
+  var NAO_ACEITOU = 'Este celular não aceitou a digital. Sem problema: você continua entrando normalmente.';
+  function traduz(e) {
+    if (!e || e.status) return e;          // erro do servidor já vem em português
+    if (e.name === 'InvalidStateError') return new Error('Este aparelho já está ativado.');
+    var err = new Error(NAO_ACEITOU);
+    err.naoAceitou = true;
+    return err;
+  }
 
   window.VivensiBiometria = {
     // aparelho com digital/rosto e navegador compatível
@@ -45,6 +54,7 @@
       if (!window.PublicKeyCredential || !navigator.credentials || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return Promise.resolve(false);
       return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; });
     },
+    NAO_ACEITOU: NAO_ACEITOU,
     ativadoAqui: function () { try { return localStorage.getItem('vv-passkey') === '1'; } catch (e) { return false; } },
 
     ativar: function () {
@@ -64,9 +74,9 @@
         try { localStorage.setItem('vv-passkey', '1'); } catch (e) {}
         return d;
       }).catch(function (e) {
-        if (e && e.name === 'InvalidStateError') { try { localStorage.setItem('vv-passkey', '1'); } catch (x) {} throw new Error('Este aparelho já está ativado.'); }
+        if (e && e.name === 'InvalidStateError') { try { localStorage.setItem('vv-passkey', '1'); } catch (x) {} }
         if (cancelou(e)) throw new Error('Cancelado.');
-        throw e;
+        throw traduz(e);
       });
     },
 
@@ -91,7 +101,7 @@
       }).catch(function (e) {
         if (e && e.status === 404) { try { localStorage.removeItem('vv-passkey'); } catch (x) {} }
         if (cancelou(e)) throw new Error('Cancelado.');
-        throw e;
+        throw traduz(e);
       });
     },
   };

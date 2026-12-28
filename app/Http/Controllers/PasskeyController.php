@@ -37,7 +37,9 @@ class PasskeyController extends Controller
             ->map(fn ($c) => PasskeyService::unb64u($c))->all();
 
         // aparelho com digital/rosto embutido; a chave fica guardada nele
-        $args = $w->getCreateArgs((string) $u->id, (string) $u->email, (string) $u->name, 90, true, true, false, $exclude);
+        $args = PasskeyService::plainCreateArgs(
+            $w->getCreateArgs((string) $u->id, (string) $u->email, (string) $u->name, 90, true, true, false, $exclude)
+        );
         $this->pk->keepChallenge($w);
 
         return response()->json($args);
@@ -156,7 +158,7 @@ class PasskeyController extends Controller
 
         $cred->update(['sign_count' => (int) ($w->getSignatureCounter() ?? $cred->sign_count), 'last_used_at' => now()]);
 
-        Auth::login($user);
+        Auth::login($user, true);   // quem entra com a digital fica conectado
         $request->session()->regenerate();
         $request->session()->put('2fa_verified', true);   // aparelho + biometria = duas provas
         $user->update(['last_login_at' => now()]);

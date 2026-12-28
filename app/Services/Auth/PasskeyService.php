@@ -25,6 +25,25 @@ class PasskeyService
         return new WebAuthn('Vivensi', $this->rpId(), ['none', 'packed', 'android-key', 'android-safetynet', 'apple', 'fido-u2f', 'tpm'], true);
     }
 
+    /**
+     * Deixa o pedido de cadastro no padrão mais simples, que todo gerenciador
+     * de chaves aceita (Android/Google, Samsung, iPhone, Windows):
+     * sem a extensão inventada "exts" da biblioteca, sem pedir atestado do
+     * fabricante e só com ES256 (todos têm) e RS256 (Windows).
+     */
+    public static function plainCreateArgs(object $args): object
+    {
+        $pk = $args->publicKey;
+        unset($pk->extensions);
+        $pk->attestation = 'none';
+        $pk->pubKeyCredParams = array_values(array_filter($pk->pubKeyCredParams, fn ($p) => in_array($p->alg, [-7, -257], true)));
+        foreach ($pk->excludeCredentials ?? [] as $c) {
+            $c->transports = ['internal', 'hybrid'];
+        }
+
+        return $args;
+    }
+
     public static function b64u(string $bin): string
     {
         return rtrim(strtr(base64_encode($bin), '+/', '-_'), '=');

@@ -466,6 +466,12 @@
 
 <script src="{{ asset('js/biometria.js') }}?v={{ @filemtime(public_path('js/biometria.js')) }}"></script>
 <script>
+// no app instalado, "Manter-me conectado" já vem marcado
+(function () {
+    var cb = document.getElementById('remember');
+    var app = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    if (cb && app) cb.checked = true;
+})();
 (function () {
     var btn = document.getElementById('bioBtn'), msg = document.getElementById('bioMsg');
     if (!btn || !window.VivensiBiometria || !VivensiBiometria.ativadoAqui()) return;

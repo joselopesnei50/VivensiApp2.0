@@ -39,6 +39,9 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // "Manter-me conectado": vale 90 dias (o padrão do Laravel é 400).
+            // Sair, trocar a senha ou ser suspenso desconecta antes disso.
+            'remember' => (int) env('AUTH_REMEMBER_MINUTES', 60 * 24 * 90),
         ],
     ],
 
