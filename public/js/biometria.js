@@ -38,6 +38,18 @@
     return so + (nav ? ' · ' + nav : '');
   }
   function cancelou(e) { return e && (e.name === 'NotAllowedError' || e.name === 'AbortError'); }
+  // erros do gerenciador de chaves do aparelho, em português
+  function traduz(e) {
+    if (!e || !e.name || e.status) return e;
+    var m = {
+      NotReadableError: 'O celular não conseguiu guardar a chave. Confira se o bloqueio de tela com digital está ativo e se "Gerenciador de senhas do Google" (ou outro serviço de senhas e chaves de acesso) está ligado nas configurações do celular. Depois tente de novo.',
+      UnknownError: 'O celular não conseguiu guardar a chave agora. Tente de novo em alguns instantes.',
+      NotSupportedError: 'Este aparelho não aceita entrar com digital ou rosto.',
+      SecurityError: 'Abra a Vivensi pelo endereço vivensi.app.br para usar a digital.',
+      ConstraintError: 'Cadastre uma digital ou o rosto no desbloqueio de tela do celular e tente de novo.',
+    };
+    return m[e.name] ? new Error(m[e.name]) : e;
+  }
 
   window.VivensiBiometria = {
     // aparelho com digital/rosto e navegador compatível
@@ -66,7 +78,7 @@
       }).catch(function (e) {
         if (e && e.name === 'InvalidStateError') { try { localStorage.setItem('vv-passkey', '1'); } catch (x) {} throw new Error('Este aparelho já está ativado.'); }
         if (cancelou(e)) throw new Error('Cancelado.');
-        throw e;
+        throw traduz(e);
       });
     },
 
@@ -91,7 +103,7 @@
       }).catch(function (e) {
         if (e && e.status === 404) { try { localStorage.removeItem('vv-passkey'); } catch (x) {} }
         if (cancelou(e)) throw new Error('Cancelado.');
-        throw e;
+        throw traduz(e);
       });
     },
   };

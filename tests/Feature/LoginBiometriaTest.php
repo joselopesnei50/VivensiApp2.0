@@ -117,7 +117,12 @@ it('só quem está logado cadastra aparelho; as opções pedem digital/rosto do 
         ->and($o['authenticatorSelection']['userVerification'])->toBe('required')
         ->and($o['authenticatorSelection']['authenticatorAttachment'])->toBe('platform')
         ->and($o['authenticatorSelection']['residentKey'])->toBe('required')
-        ->and(session(PasskeyService::SESSION_CHALLENGE))->toBe($o['challenge']);
+        ->and(session(PasskeyService::SESSION_CHALLENGE))->toBe($o['challenge'])
+        // pedido no padrão simples que o Android aceita
+        ->and($o)->not->toHaveKey('extensions')
+        ->and($o['attestation'])->toBe('none')
+        ->and(array_column($o['pubKeyCredParams'], 'alg'))->toBe([-7, -257])
+        ->and($o['timeout'])->toBe(90000);
 });
 
 it('cadastra o aparelho guardando só a chave pública, e entra com a digital sem pedir o código de 2 etapas', function () {

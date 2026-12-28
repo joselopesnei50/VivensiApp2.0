@@ -37,7 +37,9 @@ class PasskeyController extends Controller
             ->map(fn ($c) => PasskeyService::unb64u($c))->all();
 
         // aparelho com digital/rosto embutido; a chave fica guardada nele
-        $args = $w->getCreateArgs((string) $u->id, (string) $u->email, (string) $u->name, 90, true, true, false, $exclude);
+        $args = PasskeyService::plainCreateArgs(
+            $w->getCreateArgs((string) $u->id, (string) $u->email, (string) $u->name, 90, true, true, false, $exclude)
+        );
         $this->pk->keepChallenge($w);
 
         return response()->json($args);
