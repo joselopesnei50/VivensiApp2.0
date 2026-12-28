@@ -19,7 +19,9 @@ class ProfileController extends Controller
             ->limit(10)
             ->get();
 
-        return view('profile.edit', compact('user', 'loginActivities'));
+        $passkeys = \App\Models\WebauthnCredential::where('user_id', $user->id)->latest()->get();
+
+        return view('profile.edit', compact('user', 'loginActivities', 'passkeys'));
     }
 
     public function update(Request $request)

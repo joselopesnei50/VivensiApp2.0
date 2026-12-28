@@ -44,24 +44,30 @@ class LoginController extends Controller
             $user = Auth::user();
             $user->update(['last_login_at' => now()]);
 
-            if ($user->isSuperAdmin() || $user->is_platform_team) {
-                return redirect('/admin');
-            }
-
-            // Credenciado nao tem acesso ao dashboard nem a nenhum outro painel;
-            // vai direto pro painel proprio /credenciado (que auto-redireciona
-            // ao workspace se so ha 1 projeto vinculado).
-            if ($user->isCredenciado()) {
-                return redirect('/credenciado');
-            }
-
-            return redirect('/dashboard');
+            return redirect(self::homeFor($user));
         }
 
         LoginLockout::failed($email, $request->ip());
 
         return back()->with('error', 'As credenciais fornecidas estão incorretas.')
                      ->withInput($request->only('email'));
+    }
+
+    /** Para onde vai quem acabou de entrar (senha ou digital). */
+    public static function homeFor(\App\Models\User $user): string
+    {
+        if ($user->isSuperAdmin() || $user->is_platform_team) {
+            return '/admin';
+        }
+
+        // Credenciado nao tem acesso ao dashboard nem a nenhum outro painel;
+        // vai direto pro painel proprio /credenciado (que auto-redireciona
+        // ao workspace se so ha 1 projeto vinculado).
+        if ($user->isCredenciado()) {
+            return '/credenciado';
+        }
+
+        return '/dashboard';
     }
 
     public function logout(Request $request)
