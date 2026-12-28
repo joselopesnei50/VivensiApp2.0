@@ -77,6 +77,7 @@
         return post(@json(route('push.subscribe', [], false)), { endpoint: j.endpoint, keys: j.keys, contentEncoding: encoding() });
     }
     function reg() { return navigator.serviceWorker.ready; }
+    var SYNCED = @json(session()->has(\App\Http\Controllers\PushSubscriptionController::SESSION_KEY));
     function current() { return reg().then(function (r) { return r.pushManager.getSubscription(); }); }
 
     function subscribe() {
@@ -156,14 +157,15 @@
         render();
         if (!supported) return;
 
-        // confirma o aparelho para quem está logado agora (uma vez por sessão)
+        // confirma o aparelho para quem está logado agora, uma vez a cada login.
+        // Vale pela sessão do servidor (não pela do app): ao sair, o servidor
+        // esquece o aparelho; ao entrar de novo, mesmo sem fechar o app, ele
+        // volta a ser cadastrado para quem entrou.
         if (Notification.permission === 'granted') {
+            if (SYNCED) return;
             current().then(function (sub) {
                 if (!sub) return;
-                try { if (sessionStorage.getItem('vivensi-push-sync') === '1') return; } catch (e) {}
-                (sameKey(sub) ? Promise.resolve(sub) : subscribe()).then(save).then(function () {
-                    try { sessionStorage.setItem('vivensi-push-sync', '1'); } catch (e) {}
-                });
+                (sameKey(sub) ? Promise.resolve(sub) : subscribe()).then(save);
             });
             return;
         }

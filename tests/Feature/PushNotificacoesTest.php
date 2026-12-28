@@ -332,3 +332,19 @@ it('o painel mostra a linha de avisos no sininho só com as chaves configuradas'
     config(['webpush.public_key' => null]);
     $this->actingAs($this->admin)->get('/admin/blog-pauta')->assertOk()->assertDontSee('id="push-row"', false);
 });
+
+it('a cada login o app volta a cadastrar o aparelho, mesmo sem fechar o app', function () {
+    $t = Tenant::factory()->create(['type' => 'ngo', 'subscription_status' => 'active']);
+    $u = User::factory()->create(['tenant_id' => $t->id, 'role' => 'ngo', 'status' => 'active']);
+
+    // sessão nova (acabou de entrar): o app confirma o aparelho
+    $html = $this->actingAs($u)->get('/dashboard')->assertOk()->getContent();
+    expect($html)->toContain('var SYNCED = false;')
+        ->toContain('if (SYNCED) return;')
+        ->not->toContain('vivensi-push-sync');   // não depende mais da memória do app
+
+    // já confirmado nesta sessão: não repete
+    $html = $this->withSession([\App\Http\Controllers\PushSubscriptionController::SESSION_KEY => 'abc'])
+        ->actingAs($u)->get('/dashboard')->getContent();
+    expect($html)->toContain('var SYNCED = true;');
+});
