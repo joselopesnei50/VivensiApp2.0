@@ -222,6 +222,24 @@ class ClassSessionController extends Controller
     }
 
     // Gera/regenera token publico + expiracao no fim do dia da sessao.
+    /**
+     * Contagem ao vivo para a tela do QR da chamada: quantos já marcaram
+     * presença. Só números (a tela pode estar num projetor, à vista da turma).
+     */
+    public function presencas(int $projectId, int $sessionId)
+    {
+        abort_unless(in_array(auth()->user()->role, self::ROLES_WRITE, true), 403);
+
+        $project = $this->findProject($projectId);
+        $session = $this->findSession($sessionId);
+        abort_if($session->project_id !== $project->id, 404);
+
+        $presentes = ClassAttendance::where('class_session_id', $session->id)->where('status', 'presente')->count();
+        $total = $session->mode === 'fechada' ? $session->rosterQuery()->count() : null;
+
+        return response()->json(['presentes' => $presentes, 'total' => $total]);
+    }
+
     public function generateToken(int $projectId, int $sessionId)
     {
         abort_unless(in_array(auth()->user()->role, self::ROLES_WRITE, true), 403);
