@@ -190,6 +190,7 @@ Route::middleware(['auth', 'subscription'])->group(function () {
     // ── Entrar com digital ou rosto: cadastrar e remover aparelhos ───────────
     Route::post('/profile/biometria/opcoes',   [App\Http\Controllers\PasskeyController::class, 'registerOptions'])->name('passkey.register.options')->middleware('throttle:20,1');
     Route::post('/profile/biometria',          [App\Http\Controllers\PasskeyController::class, 'register'])->name('passkey.register')->middleware('throttle:10,1');
+    Route::post('/profile/biometria/falha',    [App\Http\Controllers\PasskeyController::class, 'falha'])->name('passkey.falha')->middleware('throttle:5,1');
     Route::delete('/profile/biometria/{id}',   [App\Http\Controllers\PasskeyController::class, 'destroy'])->name('passkey.destroy')->where('id', '[0-9]+')->middleware('throttle:20,1');
 
     // ── Perfil do Usuário ─────────────────────────────────────────────────────
