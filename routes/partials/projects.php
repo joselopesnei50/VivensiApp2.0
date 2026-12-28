@@ -73,6 +73,7 @@ Route::middleware(['auth', 'subscription'])->group(function () {
     Route::delete('/projects/{project}/class-sessions/{session}',              [App\Http\Controllers\ClassSessionController::class, 'destroy'])->name('class-sessions.destroy')->middleware('throttle:web_write');
     Route::post('/projects/{project}/class-sessions/{session}/attendance',     [App\Http\Controllers\ClassSessionController::class, 'saveAttendance'])->name('class-sessions.save-attendance')->middleware('throttle:web_write');
     Route::post('/projects/{project}/class-sessions/{session}/token/generate', [App\Http\Controllers\ClassSessionController::class, 'generateToken'])->name('class-sessions.token.generate')->middleware('throttle:web_write');
+    Route::get('/projects/{project}/class-sessions/{session}/presencas',       [App\Http\Controllers\ClassSessionController::class, 'presencas'])->name('class-sessions.presencas')->middleware('throttle:60,1');
     Route::post('/projects/{project}/class-sessions/{session}/token/revoke',   [App\Http\Controllers\ClassSessionController::class, 'revokeToken'])->name('class-sessions.token.revoke')->middleware('throttle:web_write');
     Route::get('/projects/{project}/attendance/report',                        [App\Http\Controllers\AttendanceReportController::class, 'show'])->name('attendance.report');
     Route::get('/projects/{project}/attendance/report.csv',                    [App\Http\Controllers\AttendanceReportController::class, 'exportReport'])->name('attendance.report.csv')->middleware('throttle:web_export');
