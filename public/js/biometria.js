@@ -38,17 +38,14 @@
     return so + (nav ? ' · ' + nav : '');
   }
   function cancelou(e) { return e && (e.name === 'NotAllowedError' || e.name === 'AbortError'); }
-  // erros do gerenciador de chaves do aparelho, em português
+  // qualquer erro do aparelho vira uma frase simples, sem instruções técnicas
+  var NAO_ACEITOU = 'Este celular não aceitou a digital. Sem problema: você continua entrando normalmente.';
   function traduz(e) {
-    if (!e || !e.name || e.status) return e;
-    var m = {
-      NotReadableError: 'O celular não conseguiu guardar a chave. Confira se o bloqueio de tela com digital está ativo e se "Gerenciador de senhas do Google" (ou outro serviço de senhas e chaves de acesso) está ligado nas configurações do celular. Depois tente de novo.',
-      UnknownError: 'O celular não conseguiu guardar a chave agora. Tente de novo em alguns instantes.',
-      NotSupportedError: 'Este aparelho não aceita entrar com digital ou rosto.',
-      SecurityError: 'Abra a Vivensi pelo endereço vivensi.app.br para usar a digital.',
-      ConstraintError: 'Cadastre uma digital ou o rosto no desbloqueio de tela do celular e tente de novo.',
-    };
-    return m[e.name] ? new Error(m[e.name]) : e;
+    if (!e || e.status) return e;          // erro do servidor já vem em português
+    if (e.name === 'InvalidStateError') return new Error('Este aparelho já está ativado.');
+    var err = new Error(NAO_ACEITOU);
+    err.naoAceitou = true;
+    return err;
   }
 
   window.VivensiBiometria = {
@@ -57,6 +54,7 @@
       if (!window.PublicKeyCredential || !navigator.credentials || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return Promise.resolve(false);
       return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; });
     },
+    NAO_ACEITOU: NAO_ACEITOU,
     ativadoAqui: function () { try { return localStorage.getItem('vv-passkey') === '1'; } catch (e) { return false; } },
 
     ativar: function () {
@@ -76,7 +74,7 @@
         try { localStorage.setItem('vv-passkey', '1'); } catch (e) {}
         return d;
       }).catch(function (e) {
-        if (e && e.name === 'InvalidStateError') { try { localStorage.setItem('vv-passkey', '1'); } catch (x) {} throw new Error('Este aparelho já está ativado.'); }
+        if (e && e.name === 'InvalidStateError') { try { localStorage.setItem('vv-passkey', '1'); } catch (x) {} }
         if (cancelou(e)) throw new Error('Cancelado.');
         throw traduz(e);
       });

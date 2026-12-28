@@ -158,7 +158,7 @@ class PasskeyController extends Controller
 
         $cred->update(['sign_count' => (int) ($w->getSignatureCounter() ?? $cred->sign_count), 'last_used_at' => now()]);
 
-        Auth::login($user);
+        Auth::login($user, true);   // quem entra com a digital fica conectado
         $request->session()->regenerate();
         $request->session()->put('2fa_verified', true);   // aparelho + biometria = duas provas
         $user->update(['last_login_at' => now()]);

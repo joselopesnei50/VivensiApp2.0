@@ -272,3 +272,53 @@ it('a entrada com senha continua mandando cada um para o seu painel', function (
     $u->role = 'super_admin';
     expect(\App\Http\Controllers\LoginController::homeFor($u))->toBe('/admin');
 });
+
+it('"Manter-me conectado" funciona: marcado, fica conectado por 90 dias; desmarcado, não', function () {
+    $u = bioUser(['password' => bcrypt('Senha@12345'), 'email' => 'ana@exemplo.org']);
+    $nome = auth()->guard('web')->getRecallerName();
+
+    $r = $this->post('/login', ['email' => 'ana@exemplo.org', 'password' => 'Senha@12345', 'remember' => 'on']);
+    $r->assertRedirect('/dashboard');
+    $c = collect($r->headers->getCookies())->first(fn ($c) => $c->getName() === $nome);
+    expect($c)->not->toBeNull();
+    $dias = ($c->getExpiresTime() - time()) / 86400;
+    expect($dias)->toBeGreaterThan(89)->toBeLessThan(91);
+
+    auth()->logout();
+    $this->flushSession();
+    $r = $this->post('/login', ['email' => 'ana@exemplo.org', 'password' => 'Senha@12345']);
+    $r->assertRedirect('/dashboard');
+    expect(collect($r->headers->getCookies())->first(fn ($c) => $c->getName() === $nome))->toBeNull();
+});
+
+it('quem entra com a digital também fica conectado', function () {
+    $u = bioUser();
+    $ap = new FakeAparelho();
+    bioCadastra($u, $ap);
+    auth()->logout();
+    $this->flushSession();
+
+    $opts = $this->postJson('/login/biometria/opcoes')->json();
+    $r = $this->postJson('/login/biometria', $ap->get($opts, (string) $u->id))->assertOk();
+    $nome = auth()->guard('web')->getRecallerName();
+    expect(collect($r->headers->getCookies())->first(fn ($c) => $c->getName() === $nome))->not->toBeNull();
+});
+
+it('depois de entrar com a senha aparece o convite da digital uma vez só', function () {
+    $u = bioUser(['password' => bcrypt('Senha@12345'), 'email' => 'bia@exemplo.org', 'welcome_dismissed_at' => now()]);
+    $this->post('/login', ['email' => 'bia@exemplo.org', 'password' => 'Senha@12345'])->assertRedirect('/dashboard');
+
+    $this->get('/dashboard')->assertOk()->assertSee('id="digital-convite"', false)
+        ->assertSee('Entrar com a digital da próxima vez?');
+    $this->get('/dashboard')->assertOk()->assertDontSee('id="digital-convite"', false);
+});
+
+it('com 2 etapas ligada, o convite espera o código e aparece depois dele', function () {
+    $u = bioUser(['password' => bcrypt('Senha@12345'), 'email' => 'caio@exemplo.org', 'welcome_dismissed_at' => now(),
+        'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'), 'two_factor_confirmed_at' => now()]);
+    $this->post('/login', ['email' => 'caio@exemplo.org', 'password' => 'Senha@12345']);
+    $this->get('/dashboard')->assertRedirect();          // vai para o código
+    expect(session('convite_digital'))->toBeTrue();       // o convite continua guardado
+
+    $this->withSession(['2fa_verified' => true])->get('/dashboard')->assertOk()->assertSee('id="digital-convite"', false);
+});

@@ -2663,7 +2663,7 @@ document.querySelectorAll('.menu-group').forEach(function (g) {
     }
 });
 </script>
-    @auth @include('partials.pwa.install') @include('partials.pwa.push') @include('partials.pwa.bottom-nav') @include('partials.pwa.camera') @include('partials.pwa.share-inbox') @include('partials.pwa.despesas-offline') @include('partials.pwa.update') @include('partials.pwa.mobile-fit') @include('partials.theme-contrast') @endauth
+    @auth @include('partials.pwa.install') @include('partials.pwa.push') @include('partials.pwa.digital-convite') @include('partials.pwa.bottom-nav') @include('partials.pwa.camera') @include('partials.pwa.share-inbox') @include('partials.pwa.despesas-offline') @include('partials.pwa.update') @include('partials.pwa.mobile-fit') @include('partials.theme-contrast') @endauth
 </body>
 </html>
 

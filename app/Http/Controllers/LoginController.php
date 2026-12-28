@@ -29,7 +29,8 @@ class LoginController extends Controller
             )->withInput($request->only('email'));
         }
 
-        if (Auth::attempt(['email' => $request->email, 'password' => $request->password])) {
+        // "Manter-me conectado" (antes a caixinha era ignorada e a sessão caía em 2h)
+        if (Auth::attempt(['email' => $request->email, 'password' => $request->password], $request->boolean('remember'))) {
             LoginLockout::succeeded($email, $request->ip());
 
             // Membro suspenso pelo administrador não entra (antes entrava normalmente).
@@ -43,6 +44,8 @@ class LoginController extends Controller
 
             $user = Auth::user();
             $user->update(['last_login_at' => now()]);
+            // convite de um toque para entrar com a digital da próxima vez
+            $request->session()->put('convite_digital', true);   // o convite lê e apaga (depois do código de 2 etapas, se houver)
 
             return redirect(self::homeFor($user));
         }
