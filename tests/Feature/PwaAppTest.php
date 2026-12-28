@@ -149,3 +149,37 @@ it('proteção de leitura: o painel corrige só texto quase invisível e refaz a
 
     $this->get('/login')->assertOk()->assertDontSee('MIN_SMALL', false);
 });
+
+it('sem internet: a tela "Sem conexão" lança despesa e guarda só no aparelho', function () {
+    $off = file_get_contents(public_path('offline.html'));
+    expect($off)->toContain('Lançar despesa sem internet')
+        ->toContain('<script src="/js/despesas-offline.js"></script>')
+        ->toContain('capture="environment"')
+        ->toContain("if (!u || !u.id) return;");   // só se alguém já entrou neste aparelho
+
+    $js = file_get_contents(public_path('js/despesas-offline.js'));
+    expect($js)->toContain("var CACHE = 'despesas-offline';")   // não começa com "vivensi-": a limpeza do app não apaga
+        ->toContain('user: u.id')
+        ->not->toContain('fetch(');                           // nada é enviado sozinho
+
+    $sw = file_get_contents(public_path('sw.js'));
+    expect($sw)->toContain("'/js/despesas-offline.js'")->toMatch("/const PRECACHE = \\[OFFLINE_URL, '\\/js\\/despesas-offline.js'/");
+});
+
+it('com internet: o painel avisa das despesas guardadas e só para quem pode lançar', function () {
+    $t = \App\Models\Tenant::factory()->create(['type' => 'ngo', 'subscription_status' => 'active']);
+    $ngo = User::factory()->create(['tenant_id' => $t->id, 'role' => 'ngo', 'status' => 'active']);
+
+    $html = $this->actingAs($ngo)->get('/transactions/create')->assertOk()->getContent();
+    expect($html)->toContain('js/despesas-offline.js')
+        ->toContain("localStorage.setItem('vv-user', JSON.stringify({ id: USER }))")
+        ->toContain('var USER = ' . $ngo->id . ';')
+        ->toContain('despesas guardadas sem internet')
+        ->toContain("if (!r || r.meta.user !== USER) return;")          // despesa de outra pessoa não preenche
+        ->toContain("sessionStorage.setItem('vv-rascunho-enviando'");   // sai do celular só depois de salvar
+
+    // equipe não lança despesa: marca o aparelho, mas não mostra o aviso
+    $employee = User::factory()->create(['tenant_id' => $t->id, 'role' => 'employee', 'status' => 'active']);
+    $html = $this->actingAs($employee)->get('/dashboard')->getContent();
+    expect($html)->toContain("localStorage.setItem('vv-user'")->not->toContain('id="rd-wait"');
+});

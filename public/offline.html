@@ -10,21 +10,108 @@
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; }
-  .card { max-width: 380px; width: 100%; text-align: center; background: #fff; border: 1px solid #e2e8f0; border-radius: 24px; padding: 36px 28px; box-shadow: 0 20px 50px -24px rgba(15,23,42,.25); }
-  img { width: 72px; height: 72px; border-radius: 18px; }
-  h1 { font-size: 1.35rem; margin: 20px 0 8px; }
-  p { color: #64748b; line-height: 1.55; margin: 0 0 24px; font-size: .95rem; }
-  button { width: 100%; border: 0; border-radius: 999px; background: #08347a; color: #fff; font-weight: 700; font-size: 1rem; padding: 14px 20px; cursor: pointer; }
+  .card { max-width: 400px; width: 100%; text-align: center; background: #fff; border: 1px solid #e2e8f0; border-radius: 24px; padding: 32px 24px; box-shadow: 0 20px 50px -24px rgba(15,23,42,.25); }
+  img.logo { width: 72px; height: 72px; border-radius: 18px; }
+  h1 { font-size: 1.35rem; margin: 18px 0 8px; }
+  h2 { font-size: 1.15rem; margin: 0 0 4px; }
+  p { color: #64748b; line-height: 1.55; margin: 0 0 20px; font-size: .95rem; }
+  button { width: 100%; border: 0; border-radius: 999px; background: #08347a; color: #fff; font-weight: 700; font-size: 1rem; padding: 14px 20px; cursor: pointer; font-family: inherit; }
   button:hover { background: #0b4aa8; }
+  button.alt { background: #10b981; margin-top: 10px; }
+  button.ghost { background: #f1f5f9; color: #334155; margin-top: 10px; }
+  form { text-align: left; }
+  label { display: block; font-size: .85rem; font-weight: 700; color: #334155; margin: 14px 0 6px; }
+  input[type=text], input[type=date] { width: 100%; border: 1px solid #cbd5e1; border-radius: 14px; padding: 13px 14px; font-size: 1rem; font-family: inherit; color: #0f172a; background: #fff; }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; min-width: 0; }
+  .file { display: flex; gap: 8px; }
+  .file label.btn { flex: 1; margin: 0; text-align: center; border-radius: 14px; padding: 12px; font-weight: 700; cursor: pointer; }
+  .file label.cam { background: #4f46e5; color: #fff; }
+  .file label.pick { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
+  .file input { display: none; }
+  .prev { display: none; align-items: center; gap: 10px; margin-top: 10px; padding: 8px; border: 1px solid #e2e8f0; border-radius: 12px; font-size: .85rem; color: #334155; }
+  .prev .th { width: 48px; height: 48px; border-radius: 8px; background: #e2e8f0 center/cover no-repeat; flex: none; }
+  .note { font-size: .8rem; color: #94a3b8; margin-top: 12px; text-align: center; }
+  .ok { background: #ecfdf5; color: #065f46; border-radius: 14px; padding: 12px 14px; font-weight: 600; font-size: .92rem; margin-bottom: 14px; text-align: left; }
+  .err { color: #b91c1c; font-size: .85rem; margin-top: 8px; display: none; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
   <div class="card">
-    <img src="/img/app/icon-192.png" alt="Vivensi">
-    <h1>Sem conexão com a internet</h1>
-    <p>A Vivensi precisa de internet para mostrar os dados da sua organização. Confira o Wi-Fi ou os dados móveis e tente de novo.</p>
-    <button type="button" onclick="location.reload()">Tentar de novo</button>
+    <div id="tela-sem">
+      <img class="logo" src="/img/app/icon-192.png" alt="Vivensi">
+      <h1>Sem conexão com a internet</h1>
+      <p>A Vivensi precisa de internet para mostrar os dados da sua organização. Confira o Wi-Fi ou os dados móveis e tente de novo.</p>
+      <div id="guardadas" class="ok" hidden></div>
+      <button type="button" onclick="location.reload()">Tentar de novo</button>
+      <button type="button" class="alt" id="abrir-form" hidden>Lançar despesa sem internet</button>
+    </div>
+
+    <form id="form" hidden novalidate>
+      <h2>Despesa sem internet</h2>
+      <p style="margin-bottom:4px">Fica guardada só neste celular. Quando a internet voltar, a Vivensi abre o lançamento preenchido para você conferir e salvar.</p>
+      <label for="d">Descrição</label>
+      <input type="text" id="d" maxlength="255" placeholder="Ex.: Material da oficina" autocomplete="off">
+      <div class="row">
+        <div><label for="v">Valor (R$)</label><input type="text" id="v" inputmode="decimal" placeholder="0,00" autocomplete="off"></div>
+        <div><label for="dt">Data</label><input type="date" id="dt"></div>
+      </div>
+      <label>Nota ou comprovante</label>
+      <div class="file">
+        <label class="btn cam" for="f-cam">📷 Tirar foto</label>
+        <label class="btn pick" for="f-arq">📎 Escolher</label>
+        <input type="file" id="f-cam" accept="image/*" capture="environment">
+        <input type="file" id="f-arq" accept="image/*,application/pdf">
+      </div>
+      <div class="prev" id="prev"><div class="th" id="th"></div><span id="nm"></span></div>
+      <div class="err" id="err"></div>
+      <button type="submit" style="margin-top:18px">Guardar no celular</button>
+      <button type="button" class="ghost" id="voltar">Voltar</button>
+    </form>
   </div>
-  <script>window.addEventListener('online', function () { location.reload(); });</script>
+
+  <script src="/js/despesas-offline.js"></script>
+  <script>
+  (function () {
+    window.addEventListener('online', function () { location.reload(); });
+    var R = window.VivensiRascunhos, $ = function (id) { return document.getElementById(id); };
+    if (!R || !('caches' in window)) return;
+    var u = R.user(), arquivo = null;
+    if (!u || !u.id) return;   // nunca entrou na conta neste aparelho com internet
+
+    function mostraGuardadas() {
+      R.list(u.id).then(function (l) {
+        var g = $('guardadas');
+        if (!l.length) { g.hidden = true; return; }
+        g.hidden = false;
+        g.textContent = (l.length === 1 ? '1 despesa guardada' : l.length + ' despesas guardadas') + ' neste celular. Quando a internet voltar, a Vivensi pede para você completar e enviar.';
+      });
+    }
+    function hoje() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function escolhe(input) {
+      var f = input.files[0]; if (!f) return; arquivo = f;
+      $('prev').style.display = 'flex'; $('nm').textContent = f.name || 'Foto da nota';
+      $('th').style.backgroundImage = /^image\//.test(f.type) ? 'url(' + URL.createObjectURL(f) + ')' : 'none';
+    }
+    $('abrir-form').hidden = false;
+    mostraGuardadas();
+    $('abrir-form').onclick = function () { $('tela-sem').hidden = true; $('form').hidden = false; $('dt').value = hoje(); $('d').focus(); };
+    $('voltar').onclick = function () { $('form').hidden = true; $('tela-sem').hidden = false; };
+    $('f-cam').onchange = function () { escolhe(this); };
+    $('f-arq').onchange = function () { escolhe(this); };
+    $('form').onsubmit = function (e) {
+      e.preventDefault();
+      var d = $('d').value.trim(), v = $('v').value.trim(), dt = $('dt').value, err = $('err');
+      var faltam = [!d && 'a descrição', !/\d/.test(v) && 'o valor', !dt && 'a data'].filter(Boolean);
+      if (faltam.length) { err.textContent = 'Preencha ' + faltam.join(', ') + '.'; err.style.display = 'block'; return; }
+      err.style.display = 'none';
+      R.save({ description: d, amount: v, date: dt, type: 'expense' }, arquivo).then(function () {
+        $('form').reset(); arquivo = null; $('prev').style.display = 'none';
+        $('form').hidden = true; $('tela-sem').hidden = false; mostraGuardadas();
+      }).catch(function () { err.textContent = 'Não deu para guardar neste celular.'; err.style.display = 'block'; });
+    };
+  })();
+  </script>
 </body>
 </html>

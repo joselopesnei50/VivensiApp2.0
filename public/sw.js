@@ -8,10 +8,10 @@
  *   - só arquivos estáticos (CSS, JS, fontes, imagens do sistema) ficam
  *     guardados, e mesmo eles vêm primeiro da rede (versão sempre nova).
  */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const STATIC_CACHE = 'vivensi-static-' + VERSION;
 const OFFLINE_URL = '/offline.html';
-const PRECACHE = [OFFLINE_URL, '/img/app/icon-192.png', '/img/favicon.png'];
+const PRECACHE = [OFFLINE_URL, '/js/despesas-offline.js', '/img/app/icon-192.png', '/img/favicon.png'];
 const STATIC_PATHS = ['/css/', '/js/', '/fonts/', '/img/', '/vendor/', '/build/'];
 
 self.addEventListener('install', (event) => {
