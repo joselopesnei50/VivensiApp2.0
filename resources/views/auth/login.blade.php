@@ -467,6 +467,10 @@
 <script>window.VV_PASSKEY_SERVIDOR = @json(request()->cookie(\App\Http\Controllers\PasskeyController::COOKIE) === '1');</script>
 <script src="{{ asset('js/biometria.js') }}?v={{ @filemtime(public_path('js/biometria.js')) }}"></script>
 <script>
+// fora da conta, o ícone do app não mostra número de avisos
+try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(function () {}); } catch (e) {}
+</script>
+<script>
 // no app instalado, "Manter-me conectado" já vem marcado
 (function () {
     var cb = document.getElementById('remember');
