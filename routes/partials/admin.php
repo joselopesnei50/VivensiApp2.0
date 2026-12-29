@@ -100,6 +100,8 @@ Route::middleware(['auth', 'subscription'])->group(function () {
 
         // Academy
         Route::resource('academy', App\Http\Controllers\Admin\AcademyController::class, ['as' => 'admin'])->except(['show']);
+        Route::post('academy/{id}/destaque', [App\Http\Controllers\Admin\AcademyController::class, 'feature'])->whereNumber('id')->name('admin.academy.feature');
+        Route::post('academy/{id}/mover',    [App\Http\Controllers\Admin\AcademyController::class, 'move'])->whereNumber('id')->name('admin.academy.move');
         Route::get('academy/{course}/modules',      [App\Http\Controllers\Admin\AcademyModuleController::class, 'index'])->name('admin.academy.modules.index');
         Route::post('academy/{course}/modules',     [App\Http\Controllers\Admin\AcademyModuleController::class, 'storeModule'])->name('admin.academy.modules.store');
         Route::put('academy/modules/{id}',          [App\Http\Controllers\Admin\AcademyModuleController::class, 'updateModule'])->name('admin.academy.modules.update');

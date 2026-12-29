@@ -40,10 +40,17 @@
                 <!-- Right: Featured Course Card -->
                 <div class="col-md-6">
                     @if($courses->count() > 0)
-                        @php $featured = $courses->first(); @endphp
+                        @php $featured = $featured ?? $courses->first(); @endphp
                         <div style="background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(20px); border-radius: 24px; padding: 25px; border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);">
                             <div style="position: relative; border-radius: 16px; overflow: hidden; margin-bottom: 20px;">
-                                <img loading="lazy" src="{{ $featured->thumbnail_url }}" alt="{{ $featured->title }}" style="width: 100%; height: 250px; object-fit: cover;">
+                                @if($featured->thumbnail_url)
+                                    <img loading="lazy" src="{{ $featured->thumbnail_url }}" alt="{{ $featured->title }}" style="width: 100%; height: 250px; object-fit: cover;">
+                                @else
+                                    {{-- curso sem capa: fundo com o ícone, em vez de imagem quebrada --}}
+                                    <div style="width: 100%; height: 250px; background: linear-gradient(135deg, #312e81, #4338ca); display: flex; align-items: center; justify-content: center;">
+                                        <i class="fas fa-graduation-cap" style="font-size: 4rem; color: rgba(255,255,255,.35);"></i>
+                                    </div>
+                                @endif
                                 <div style="position: absolute; top: 15px; left: 15px; background: rgba(99, 102, 241, 0.9); backdrop-filter: blur(10px); padding: 8px 16px; border-radius: 20px; font-weight: 700; color: white; font-size: 0.8rem;">
                                     <i class="fas fa-star"></i> EM DESTAQUE
                                 </div>

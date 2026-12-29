@@ -17,7 +17,8 @@ class AcademyController extends Controller
      */
     public function index()
     {
-        $courses = Course::latest()->paginate(10);
+        // mesma ordem que os clientes veem em /academy
+        $courses = Course::withCount('modules')->ordered()->paginate(20);
         return view('admin.academy.index', compact('courses'));
     }
 
@@ -51,9 +52,47 @@ class AcademyController extends Controller
             $data['thumbnail_url'] = Storage::url($path);
         }
 
+        $data['position'] = Course::nextTopPosition();   // curso novo entra no começo da lista
         Course::create($data);
 
         return redirect()->route('admin.academy.index')->with('success', 'Curso criado com sucesso!');
+    }
+
+    /** Escolhe o curso em destaque no topo de /academy (só um por vez). Tocar de novo tira o destaque. */
+    public function feature($id)
+    {
+        $course = Course::findOrFail($id);
+        $novo = !$course->is_featured;
+        \Illuminate\Support\Facades\DB::transaction(function () use ($course, $novo) {
+            Course::where('is_featured', true)->update(['is_featured' => false]);
+            if ($novo) {
+                $course->update(['is_featured' => true]);
+            }
+        });
+
+        return back()->with('success', $novo
+            ? "“{$course->title}” agora é o destaque da Academy."
+            : 'Destaque removido: a Academy mostra o primeiro curso da lista.');
+    }
+
+    /** Sobe ou desce o curso uma posição na lista. */
+    public function move(Request $request, $id)
+    {
+        $dir = $request->validate(['dir' => 'required|in:up,down'])['dir'];
+        $ids = Course::ordered()->pluck('id')->all();
+        $i = array_search((int) $id, $ids, true);
+        abort_if($i === false, 404);
+        $j = $dir === 'up' ? $i - 1 : $i + 1;
+        if ($j >= 0 && $j < count($ids)) {
+            [$ids[$i], $ids[$j]] = [$ids[$j], $ids[$i]];
+            \Illuminate\Support\Facades\DB::transaction(function () use ($ids) {
+                foreach ($ids as $pos => $cid) {
+                    Course::whereKey($cid)->update(['position' => $pos + 1]);
+                }
+            });
+        }
+
+        return back();
     }
 
     /**
