@@ -5,7 +5,7 @@
     <div>
         <h6 style="color: #6366f1; font-weight: 700; text-transform: uppercase; margin: 0 0 5px 0;">Vivensi Academy</h6>
         <h2 style="margin: 0; color: #111827;">Cursos Disponíveis</h2>
-        <p style="color: #6b7280; margin: 5px 0 0 0;">Gerencie os cursos e treinamentos da plataforma.</p>
+        <p style="color: #6b7280; margin: 5px 0 0 0;">Gerencie os cursos e treinamentos da plataforma. A ordem abaixo é a mesma da página da Academy; a estrela escolhe o curso em destaque no topo.</p>
     </div>
     <a href="{{ route('admin.academy.create') }}" class="btn-premium">
         <i class="fas fa-plus me-2"></i> Novo Curso
@@ -16,6 +16,7 @@
     <table class="table" style="margin: 0;">
         <thead style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
             <tr>
+                <th style="padding: 15px 10px 15px 25px; font-weight: 700; color: #475569; font-size: 0.85rem; text-transform: uppercase; width: 1%; white-space: nowrap;">Ordem</th>
                 <th style="padding: 15px 25px; font-weight: 700; color: #475569; font-size: 0.85rem; text-transform: uppercase;">Curso</th>
                 <th style="padding: 15px 25px; font-weight: 700; color: #475569; font-size: 0.85rem; text-transform: uppercase;">Instrutor</th>
                 <th style="padding: 15px 25px; font-weight: 700; color: #475569; font-size: 0.85rem; text-transform: uppercase;">Status</th>
@@ -25,6 +26,20 @@
         <tbody>
             @forelse($courses as $course)
             <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding: 20px 10px 20px 25px; white-space: nowrap;">
+                    @php $pos = ($courses->firstItem() ?? 1) + $loop->index; @endphp
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                        <span style="min-width: 22px; font-weight: 800; color: #94a3b8;">{{ $pos }}</span>
+                        <form action="{{ route('admin.academy.move', $course->id) }}" method="POST" style="margin:0">
+                            @csrf <input type="hidden" name="dir" value="up">
+                            <button type="submit" class="btn btn-sm btn-light" title="Subir na lista" aria-label="Subir {{ $course->title }}" @if($pos === 1) disabled @endif><i class="fas fa-arrow-up"></i></button>
+                        </form>
+                        <form action="{{ route('admin.academy.move', $course->id) }}" method="POST" style="margin:0">
+                            @csrf <input type="hidden" name="dir" value="down">
+                            <button type="submit" class="btn btn-sm btn-light" title="Descer na lista" aria-label="Descer {{ $course->title }}" @if($pos === $courses->total()) disabled @endif><i class="fas fa-arrow-down"></i></button>
+                        </form>
+                    </div>
+                </td>
                 <td style="padding: 20px 25px;">
                     <div style="display: flex; align-items: center; gap: 15px;">
                         @if($course->thumbnail_url)
@@ -48,7 +63,13 @@
                         <span style="background: #f1f5f9; color: #64748b; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 700;">RASCUNHO</span>
                     @endif
                 </td>
-                <td style="padding: 20px 25px; text-align: right;">
+                <td style="padding: 20px 25px; text-align: right; white-space: nowrap;">
+                    <form action="{{ route('admin.academy.feature', $course->id) }}" method="POST" style="display: inline-block; margin-right: 5px;">
+                        @csrf
+                        <button type="submit" class="btn btn-sm {{ $course->is_featured ? 'btn-warning' : 'btn-light' }}" title="{{ $course->is_featured ? 'Tirar do destaque' : 'Pôr em destaque na Academy' }}">
+                            <i class="{{ $course->is_featured ? 'fas' : 'far' }} fa-star"></i> {{ $course->is_featured ? 'Em destaque' : 'Destacar' }}
+                        </button>
+                    </form>
                     <a href="{{ route('admin.academy.edit', $course->id) }}" class="btn btn-sm btn-light" style="margin-right: 5px;">
                         <i class="fas fa-edit"></i> Editar
                     </a>
@@ -63,7 +84,7 @@
             </tr>
             @empty
             <tr>
-                <td colspan="4" style="padding: 40px; text-align: center; color: #94a3b8;">
+                <td colspan="5" style="padding: 40px; text-align: center; color: #94a3b8;">
                     <i class="fas fa-graduation-cap" style="font-size: 2rem; margin-bottom: 10px; display: block;"></i>
                     Nenhum curso criado ainda.
                 </td>

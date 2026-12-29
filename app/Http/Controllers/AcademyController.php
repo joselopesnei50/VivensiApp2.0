@@ -30,6 +30,7 @@ class AcademyController extends Controller
                     ->where('lesson_user.user_id', $userId)
                     ->whereNotNull('lesson_user.finished_at'),
             ])
+            ->ordered()
             ->get();
 
         foreach ($courses as $course) {
@@ -38,7 +39,10 @@ class AcademyController extends Controller
             $course->progress      = $total > 0 ? (int) round(($completed / $total) * 100) : 0;
         }
 
-        return view('academy.index', compact('courses'));
+        // destaque escolhido pelo admin; sem escolha, o primeiro da lista
+        $featured = $courses->firstWhere('is_featured', true) ?? $courses->first();
+
+        return view('academy.index', compact('courses', 'featured'));
     }
 
     /**
