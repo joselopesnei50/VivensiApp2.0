@@ -256,3 +256,43 @@ it('gatilhos de spam: sem acento, palavra inteira e sem contar CSS', function ()
         'html_content' => '<html><head><title>Oferta imperdível</title><style>.free{}</style></head><body><p>Somos freelancers e o atendimento é sem custo.</p></body></html>'], 1);
     expect(collect($r['risks'])->pluck('msg')->implode(' '))->not->toContain('Palavras que filtros');
 });
+
+it('o Bruce lê o e-mail inteiro e vê os botões (antes só os primeiros 900 caracteres)', function () {
+    Http::fake([
+        'api.deepseek.com/*' => Http::response([
+            'choices' => [['message' => ['content' => json_encode(['notes' => 'ok', 'suggestions' => ['s1']])]]],
+        ], 200),
+    ]);
+
+    $meio = str_repeat('Texto do meio do e-mail sobre o dia a dia das organizações. ', 40);   // ~2.400 caracteres
+    $html = '<html><body><p>Começo do e-mail.</p><p>' . $meio . '</p>'
+        . '<a href="https://vivensi.app.br/app" style="padding:15px">Ver como instalar o app</a>'
+        . '<p>FRASE-FINAL-DO-EMAIL Com carinho, Equipe Vivensi</p>'
+        . '<a href="{unsubscribe_url}">descadastre-se</a></body></html>';
+
+    app(EmailCampaignAiService::class)->analyzeBeforeSend([
+        'subject' => 'URGENTE!!! OFERTA IMPERDIVEL GRATIS SO HOJE',   // força a chamada à IA
+        'html_content' => $html,
+    ], 1);
+
+    Http::assertSent(function ($req) {
+        $prompt = (string) data_get($req->data(), 'messages.0.content');
+        return str_contains($prompt, 'FRASE-FINAL-DO-EMAIL')
+            && str_contains($prompt, '"Ver como instalar o app" → https://vivensi.app.br/app')
+            && !str_contains($prompt, 'descadastre-se" →')
+            && !str_contains($prompt, 'foi cortado');
+    });
+});
+
+it('e-mail muito longo: o Bruce avisa a IA que o texto foi cortado', function () {
+    Http::fake([
+        'api.deepseek.com/*' => Http::response([
+            'choices' => [['message' => ['content' => json_encode(['notes' => 'ok', 'suggestions' => ['s1']])]]],
+        ], 200),
+    ]);
+    $html = '<html><body><p>' . str_repeat('palavra ', 1500) . '</p></body></html>';   // ~12.000 caracteres
+
+    app(EmailCampaignAiService::class)->analyzeBeforeSend(['subject' => 'URGENTE!!! OFERTA IMPERDIVEL GRATIS SO HOJE', 'html_content' => $html], 1);
+
+    Http::assertSent(fn ($req) => str_contains((string) data_get($req->data(), 'messages.0.content'), 'foi cortado'));
+});

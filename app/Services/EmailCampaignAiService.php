@@ -161,7 +161,7 @@ class EmailCampaignAiService
         // IA só quando há risco relevante (economiza cota)
         $aiNotes = null;
         if ($penaltySum >= 10) {
-            $aiResult = $this->askAiForImprovements($subject, $visible, $risks, $own, $tenantId);
+            $aiResult = $this->askAiForImprovements($subject, $visible, $risks, $own, $tenantId, $html);
             if (!isset($aiResult['error'])) {
                 $aiNotes = $aiResult['notes'] ?: null;
                 $suggestions = array_values(array_unique(array_slice(array_merge($suggestions, $aiResult['suggestions']), 0, 6)));
@@ -177,6 +177,28 @@ class EmailCampaignAiService
             'suggestions' => $suggestions,
             'ai_notes'    => $aiNotes,
         ];
+    }
+
+    /** Botões e links do e-mail ("texto → endereço"), para a IA saber qual é a chamada para ação. */
+    public static function buttonsList(string $html): string
+    {
+        if (!preg_match_all('~<a\b[^>]*href\s*=\s*(["\'])(.*?)\1[^>]*>(.*?)</a>~is', $html, $m, PREG_SET_ORDER)) {
+            return '';
+        }
+        $out = [];
+        foreach ($m as $a) {
+            $txt = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($a[3]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+            $url = trim($a[2]);
+            if ($txt === '' || str_starts_with($url, 'mailto:') || str_contains($url, 'unsubscribe')) {
+                continue;
+            }
+            $out[] = '"' . mb_substr($txt, 0, 80) . '" → ' . mb_substr($url, 0, 120);
+            if (count($out) >= 8) {
+                break;
+            }
+        }
+
+        return implode('; ', array_unique($out));
     }
 
     /** Texto que o leitor vê (sem <head>, estilos, scripts nem pré-cabeçalho oculto). */
@@ -291,9 +313,16 @@ class EmailCampaignAiService
      * Chama a IA para dar sugestões contextualizadas ao rascunho.
      * Retorna ['notes' => string, 'suggestions' => string[]] ou ['error' => ...].
      */
-    private function askAiForImprovements(string $subject, string $visibleText, array $risks, bool $own, int $tenantId): array
+    /** Até quantos caracteres do texto do e-mail o Bruce lê (antes eram 900: ele não via o botão nem o fim). */
+    public const AI_TEXT_LIMIT = 6000;
+
+    private function askAiForImprovements(string $subject, string $visibleText, array $risks, bool $own, int $tenantId, string $html = ''): array
     {
-        $textPreview = mb_substr($visibleText, 0, 900);
+        $textPreview = mb_substr($visibleText, 0, self::AI_TEXT_LIMIT);
+        $cortado = mb_strlen($visibleText) > self::AI_TEXT_LIMIT
+            ? "\n(O texto acima foi cortado por ser longo: não comente que o e-mail termina no meio, nem que falta chamada para ação por causa disso.)"
+            : '';
+        $botoes = self::buttonsList($html);
         $risksStr    = collect($risks)->where('penalty', '>', 0)->pluck('msg')->implode('; ');
         $motor = $own
             ? 'O envio é feito pelo sistema próprio (Amazon SES). Variáveis aceitas: {nome}, {primeiro_nome}, {email}, {unsubscribe_url} (link de descadastro), {codigo}. Se faltar descadastro, o sistema acrescenta um rodapé sozinho. Não mencione Brevo nem {{unsubscribe}}.'
@@ -303,7 +332,8 @@ class EmailCampaignAiService
                 . "{$motor}\n"
                 . "Não repita as sugestões que já resolvem os riscos listados; traga ideias concretas para este texto (assunto, chamada para ação, clareza).\n\n"
                 . "Assunto: {$subject}\n\n"
-                . "Texto do e-mail: {$textPreview}\n\n"
+                . "Texto do e-mail (completo): {$textPreview}{$cortado}\n\n"
+                . "Botões e links do e-mail: " . ($botoes ?: 'nenhum') . "\n\n"
                 . "Riscos já detectados: {$risksStr}\n\n"
                 . "Responda APENAS JSON válido: {\"notes\": \"...\", \"suggestions\": [\"...\", \"...\"]}";
 
