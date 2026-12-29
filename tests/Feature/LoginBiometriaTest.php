@@ -322,3 +322,42 @@ it('com 2 etapas ligada, o convite espera o código e aparece depois dele', func
 
     $this->withSession(['2fa_verified' => true])->get('/dashboard')->assertOk()->assertSee('id="digital-convite"', false);
 });
+
+it('ao ativar, o servidor guarda o aviso no aparelho e a tela de entrada mostra o botão mesmo sem a marca do celular', function () {
+    $u = bioUser();
+    $ap = new FakeAparelho();
+    $opts = $this->actingAs($u)->postJson('/profile/biometria/opcoes')->json();
+    $r = $this->postJson('/profile/biometria', $ap->create($opts))->assertOk();
+    $c = collect($r->headers->getCookies())->first(fn ($c) => $c->getName() === 'vv_passkey');
+    expect($c)->not->toBeNull()->and($c->isHttpOnly())->toBeTrue()
+        ->and(($c->getExpiresTime() - time()) / 86400)->toBeGreaterThan(300);
+
+    auth()->logout();
+    $this->flushSession();
+    $this->withCookie('vv_passkey', '1')->get('/login')->assertOk()->assertSee('window.VV_PASSKEY_SERVIDOR = true', false);
+    $this->withCookie('vv_passkey', 'x')->get('/login')->assertOk()->assertSee('window.VV_PASSKEY_SERVIDOR = false', false);
+});
+
+it('aparelho que não está mais cadastrado apaga o aviso guardado', function () {
+    bioUser();
+    $outro = new FakeAparelho();
+    $opts = $this->postJson('/login/biometria/opcoes')->json();
+    $r = $this->postJson('/login/biometria', $outro->get($opts, '1'))->assertStatus(404);
+    $c = collect($r->headers->getCookies())->first(fn ($c) => $c->getName() === 'vv_passkey');
+    expect($c)->not->toBeNull()->and($c->getExpiresTime())->toBeLessThan(time());
+});
+
+it('quando o celular recusa, o motivo técnico vai para o registro (sem dado pessoal) — só para quem está logado', function () {
+    \Illuminate\Support\Facades\Log::spy();
+    $this->postJson('/profile/biometria/falha', ['name' => 'NotReadableError'])->assertStatus(401);
+
+    $u = bioUser();
+    $this->actingAs($u)->postJson('/profile/biometria/falha', [
+        'name' => 'NotReadableError', 'message' => 'An unknown error occurred while talking to the credential manager.', 'etapa' => 'ativar',
+    ])->assertOk();
+    \Illuminate\Support\Facades\Log::shouldHaveReceived('warning')->withArgs(fn ($msg, $ctx) => $msg === 'Digital recusada pelo aparelho'
+        && $ctx['erro'] === 'NotReadableError' && $ctx['etapa'] === 'ativar' && !array_key_exists('email', $ctx));
+
+    $this->postJson('/profile/biometria/falha', ['name' => str_repeat('x', 61)])->assertStatus(422);
+    $this->postJson('/profile/biometria/falha', ['etapa' => 'outra'])->assertStatus(422);
+});

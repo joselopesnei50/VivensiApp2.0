@@ -464,6 +464,7 @@
 
 </div>
 
+<script>window.VV_PASSKEY_SERVIDOR = @json(request()->cookie(\App\Http\Controllers\PasskeyController::COOKIE) === '1');</script>
 <script src="{{ asset('js/biometria.js') }}?v={{ @filemtime(public_path('js/biometria.js')) }}"></script>
 <script>
 // no app instalado, "Manter-me conectado" já vem marcado

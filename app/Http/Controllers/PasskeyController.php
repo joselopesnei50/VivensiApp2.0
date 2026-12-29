@@ -22,6 +22,14 @@ class PasskeyController extends Controller
     {
     }
 
+    /** Aviso guardado no aparelho pelo servidor: "este aparelho tem digital ativada" (400 dias). */
+    public const COOKIE = 'vv_passkey';
+
+    private function lembraAparelho($response)
+    {
+        return $response->withCookie(cookie(self::COOKIE, '1', 60 * 24 * 400, null, null, null, true, false, 'lax'));
+    }
+
     private function fail(string $msg, int $status = 422)
     {
         return response()->json(['ok' => false, 'erro' => $msg], $status);
@@ -82,7 +90,7 @@ class PasskeyController extends Controller
             ]
         );
 
-        return response()->json(['ok' => true, 'id' => $cred->id]);
+        return $this->lembraAparelho(response()->json(['ok' => true, 'id' => $cred->id]));
     }
 
     public function destroy(Request $request, int $id)
@@ -128,7 +136,8 @@ class PasskeyController extends Controller
 
         $cred = WebauthnCredential::where('credential_id', $data['id'])->first();
         if (!$cred) {
-            return $this->fail('Este aparelho não está mais cadastrado. Entre com e-mail e senha e ative a digital de novo.', 404);
+            return $this->fail('Este aparelho não está mais cadastrado. Entre com e-mail e senha e ative a digital de novo.', 404)
+                ->withCookie(cookie()->forget(self::COOKIE));
         }
         if (!empty($data['userHandle']) && PasskeyService::unb64u($data['userHandle']) !== (string) $cred->user_id) {
             return $this->fail('Não deu para confirmar. Entre com e-mail e senha.');
@@ -163,6 +172,34 @@ class PasskeyController extends Controller
         $request->session()->put('2fa_verified', true);   // aparelho + biometria = duas provas
         $user->update(['last_login_at' => now()]);
 
-        return response()->json(['ok' => true, 'redirect' => LoginController::homeFor($user)]);
+        return $this->lembraAparelho(response()->json(['ok' => true, 'redirect' => LoginController::homeFor($user)]));
+    }
+
+    /**
+     * O celular recusou criar a chave (erro do próprio aparelho, antes de falar
+     * com o servidor). Manda o motivo técnico ao Sentry para a equipe ver,
+     * sem dado pessoal: só o nome/mensagem do erro e o modelo do navegador.
+     */
+    public function falha(Request $request)
+    {
+        $d = $request->validate([
+            'name'    => 'nullable|string|max:60',
+            'message' => 'nullable|string|max:300',
+            'etapa'   => 'nullable|string|in:ativar,entrar',
+        ]);
+        $ua = substr((string) $request->userAgent(), 0, 300);
+        $nome = preg_replace('/[^A-Za-z]/', '', (string) ($d['name'] ?? 'Erro')) ?: 'Erro';
+
+        \Illuminate\Support\Facades\Log::warning('Digital recusada pelo aparelho', ['erro' => $nome, 'mensagem' => $d['message'] ?? null, 'etapa' => $d['etapa'] ?? null, 'ua' => $ua]);
+        if (app()->bound('sentry')) {
+            \Sentry\withScope(function (\Sentry\State\Scope $scope) use ($d, $nome, $ua) {
+                $scope->setTag('area', 'digital');
+                $scope->setTag('erro_aparelho', $nome);
+                $scope->setContext('digital', ['mensagem' => $d['message'] ?? null, 'etapa' => $d['etapa'] ?? null, 'navegador' => $ua]);
+                \Sentry\captureMessage('Digital recusada pelo aparelho: ' . $nome, \Sentry\Severity::warning());
+            });
+        }
+
+        return response()->json(['ok' => true]);
     }
 }
