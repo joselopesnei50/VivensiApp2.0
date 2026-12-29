@@ -348,3 +348,28 @@ it('a cada login o app volta a cadastrar o aparelho, mesmo sem fechar o app', fu
         ->actingAs($u)->get('/dashboard')->getContent();
     expect($html)->toContain('var SYNCED = true;');
 });
+
+it('o aviso leva quantos avisos a pessoa ainda não leu (número no ícone do app)', function () {
+    pushDevice($this->ngo);
+    $sent = [];
+    fakeWebPush([], $sent);
+    \App\Models\Notification::withoutEvents(function () {
+        foreach ([null, null, now()] as $lido) {
+            \App\Models\Notification::create(['tenant_id' => $this->tenant->id, 'user_id' => $this->ngo->id, 'title' => 'Aviso', 'message' => 'Texto', 'type' => 'info', 'read_at' => $lido]);
+        }
+        // de outra pessoa: não conta
+        \App\Models\Notification::create(['tenant_id' => $this->tenant->id, 'user_id' => $this->admin->id, 'title' => 'Aviso', 'message' => 'Texto', 'type' => 'info']);
+    });
+
+    app(PushService::class)->sendToUser($this->ngo->id, ['title' => 'Novo aviso', 'body' => 'x']);
+    expect($sent[0]['unread'])->toBe(2);
+});
+
+it('o app mostra no ícone o mesmo número da sininho, e a tela de entrada limpa', function () {
+    $sw = file_get_contents(public_path('sw.js'));
+    expect($sw)->toContain("typeof d.unread === 'number'")->toContain('self.navigator.setAppBadge(d.unread)')->toContain('clearAppBadge');
+
+    $this->actingAs($this->ngo)->get('/dashboard')->assertOk()->assertSee('navigator.setAppBadge(n)', false);
+    auth()->logout();
+    $this->get('/login')->assertOk()->assertSee('navigator.clearAppBadge()', false);
+});

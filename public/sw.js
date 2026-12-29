@@ -8,7 +8,7 @@
  *   - só arquivos estáticos (CSS, JS, fontes, imagens do sistema) ficam
  *     guardados, e mesmo eles vêm primeiro da rede (versão sempre nova).
  */
-const VERSION = 'v4';
+const VERSION = 'v5';
 const STATIC_CACHE = 'vivensi-static-' + VERSION;
 const OFFLINE_URL = '/offline.html';
 const PRECACHE = [OFFLINE_URL, '/js/despesas-offline.js', '/img/app/icon-192.png', '/img/favicon.png'];
@@ -96,6 +96,11 @@ self.addEventListener('push', (event) => {
     tag: d.tag || undefined,
     lang: 'pt-BR',
     data: { url: d.url || '/dashboard' },
+  }).then(() => {
+    // número de avisos não lidos no ícone (iPhone e app no computador)
+    if (typeof d.unread === 'number' && self.navigator && self.navigator.setAppBadge) {
+      return (d.unread > 0 ? self.navigator.setAppBadge(d.unread) : self.navigator.clearAppBadge()).catch(() => {});
+    }
   }));
 });
 

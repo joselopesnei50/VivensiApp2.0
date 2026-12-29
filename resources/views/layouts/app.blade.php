@@ -1937,6 +1937,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         const n = Math.max(0, parseInt(count || 0, 10));
         badge.textContent = n > 99 ? '99+' : String(n);
         badge.style.display = n > 0 ? 'flex' : 'none';
+        // o mesmo número no ícone do app instalado (iPhone e computador; o Android mostra só a bolinha)
+        try {
+            if (navigator.setAppBadge) (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {});
+        } catch (e) {}
     }
 
     async function updateBadge() {

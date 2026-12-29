@@ -60,6 +60,8 @@ class PushService
             'tag' => $payload['tag'] ?? null,
             'icon' => '/img/app/icon-192.png',
             'badge' => '/img/app/badge-96.png',
+            // número no ícone do app (iPhone e app no computador; o Android mostra só a bolinha)
+            'unread' => self::unreadFor($userId),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         $client = $this->client();
@@ -95,6 +97,16 @@ class PushService
     }
 
     /** Só links do próprio sistema; o resto vira o painel. */
+    /** Avisos não lidos da pessoa (para o número no ícone do app). */
+    public static function unreadFor(int $userId): ?int
+    {
+        try {
+            return \App\Models\Notification::where('user_id', $userId)->unread()->count();
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
     public static function safeUrl(?string $url): string
     {
         $url = trim((string) $url);
