@@ -41,6 +41,8 @@ Route::prefix('chat')->name('web_chat.')->group(function () {
 Route::get('/pagina/{slug}', [App\Http\Controllers\PageController::class, 'show'])->name('public.page');
 Route::view('/termos',       'legal.terms')->name('legal.terms');
 Route::view('/privacidade',  'legal.privacy')->name('legal.privacy');
+// Guia do app (como instalar e usar) — link dos e-mails para os clientes
+Route::view('/app',          'public.app-guia')->name('app.guia');
 Route::get('/lgpd/status/{code}', [App\Http\Controllers\PublicLgpdController::class, 'status'])->middleware('throttle:30,1')->name('lgpd.public-status');
 Route::post('/cookie/accept',  [App\Http\Controllers\CookieConsentController::class, 'accept'])->name('cookie.accept');
 Route::post('/cookie/dismiss', [App\Http\Controllers\CookieConsentController::class, 'dismiss'])->name('cookie.dismiss');
