@@ -34,6 +34,7 @@ class GenerateSocialPostJob implements ShouldQueue
     public function handle(SocialAIContentService $aiService)
     {
         $post = AiSocialPost::find($this->postId);
+        \App\Services\AiCosts\AiUsageContext::setTenant($post?->tenant_id);
         if (!$post) return;
 
         try {

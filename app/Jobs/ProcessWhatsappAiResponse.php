@@ -75,6 +75,7 @@ class ProcessWhatsappAiResponse implements ShouldQueue
         }
 
         $tenantId = $config->tenant_id;
+        \App\Services\AiCosts\AiUsageContext::setTenant($tenantId);
         $tenant = Tenant::find($tenantId);
         $orgName = $tenant->name ?? ('Tenant #' . $tenantId);
 

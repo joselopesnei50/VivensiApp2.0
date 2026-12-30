@@ -68,6 +68,7 @@ class DeepSeekService
 
         if ($tenantId !== null) {
             $this->quota->consume($tenantId);
+            AiCosts\AiUsageContext::setTenant($tenantId);
         }
 
         try {

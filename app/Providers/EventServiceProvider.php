@@ -29,10 +29,14 @@ class EventServiceProvider extends ServiceProvider
         Failed::class => [
             RecordFailedLoginActivity::class,
         ],
+        \Illuminate\Http\Client\Events\ResponseReceived::class => [
+            \App\Listeners\RecordAiUsage::class,
+        ],
     ];
 
     public function boot()
     {
-        //
+        // O worker atende vários jobs no mesmo processo: a organização de um não pode vazar para o outro
+        Event::listen(\Illuminate\Queue\Events\JobProcessing::class, fn () => \App\Services\AiCosts\AiUsageContext::setTenant(null));
     }
 }

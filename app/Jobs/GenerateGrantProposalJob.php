@@ -23,6 +23,8 @@ class GenerateGrantProposalJob implements ShouldQueue
 
     public function handle(): void
     {
+        \App\Services\AiCosts\AiUsageContext::setTenant($this->tenantId);
+
         $grant = NgoGrant::where('id', $this->grantId)
             ->where('tenant_id', $this->tenantId)
             ->first();

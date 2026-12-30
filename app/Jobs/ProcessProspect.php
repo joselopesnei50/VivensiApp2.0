@@ -75,6 +75,7 @@ class ProcessProspect implements ShouldQueue
             return;
         }
 
+        \App\Services\AiCosts\AiUsageContext::setTenant($prospect->tenant_id);
         $ai->analyze($prospect);
     }
 }

@@ -78,6 +78,7 @@ class SendWeeklyReportJob implements ShouldQueue
         $toEmail = $tenant->report_email ?: $adminUser->email;
         $toName  = $adminUser->name;
         $tid     = $tenant->id;
+        \App\Services\AiCosts\AiUsageContext::setTenant($tid);
         $role    = $adminUser->role;
 
         $activities = $this->collectActivities($tid, $role, $start, $end);

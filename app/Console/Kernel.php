@@ -171,6 +171,9 @@ class Kernel extends ConsoleKernel
         $schedule->call(fn () => \App\Models\PageVisit::prune(400))
                  ->dailyAt('04:10')->name('analytics:prune-page-visits')->withoutOverlapping();
 
+        // Custos de IA: saldo da DeepSeek de hora em hora, com aviso quando estiver baixo
+        $schedule->command('ia:saldo')->hourlyAt(12)->withoutOverlapping();
+
         // Health-check: confirma que o scheduler está rodando a cada hora
         $schedule->call(function () {
             \Illuminate\Support\Facades\Log::info('🟢 Scheduler alive — ' . now()->toDateTimeString());
