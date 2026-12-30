@@ -26,6 +26,7 @@ class ProcessMarketingPlan implements ShouldQueue
     public function handle(MarketingAIService $ai): void
     {
         $plan = MarketingPlan::find($this->planId);
+        \App\Services\AiCosts\AiUsageContext::setTenant($plan?->tenant_id);
         if (!$plan) return;
 
         $plan->update(['status' => 'processing']);

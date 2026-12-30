@@ -694,6 +694,7 @@ class WhatsappController extends Controller
         $prompt .= "Instrução: Responda ao cliente de forma curta e objetiva. Se não souber a resposta, peça para ele aguardar um atendente humano.\n";
         $prompt .= "Usuário: {$userMessage}";
 
+        \App\Services\AiCosts\AiUsageContext::setTenant($config->tenant_id);
         $ds = new \App\Services\DeepSeekService();
         $dsRes = $ds->chat([['role' => 'user', 'content' => $prompt]]);
         $replyText = $dsRes['choices'][0]['message']['content']
